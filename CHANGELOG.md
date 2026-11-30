@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.5 — 2026-11-30
+
+Release carries the site bundle.
+
+No database migrations are added in this release.
+
 ## 0.1.4
 
 Locket 0.1.4 is the first release since 0.1.3 to come from main: it carries everything built since, on rer 0.2.134.
