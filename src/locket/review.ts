@@ -1,4 +1,4 @@
-import { signaturePacketContext } from './signature-packets'
+import { requireCurrentPacketOrderForms, signaturePacketContext } from './signature-packets'
 import { applicableRecommendationPlaybook } from './playbook-recommendations'
 import { ruleRequirements, approvalSample, ruleDecision } from './approval-rules'
 import { approvalNotifications } from './notification-events'
@@ -102,6 +102,7 @@ const decide: Handler = async (c, p) => {
   requireRole(c.actor, target.roles, `decide ${target.label.toLowerCase()}`)
   const customChecks = decision === 'approved' ? await requiredCustomFields(c, a.id, a.type, 'approved') : []
   if (c.actor.role !== 'owner' && a.requester_id === c.actor.id) fail('SELF_APPROVAL', 'The requester cannot approve their own request; ask another approver or the owner.', 403)
+  if (decision === 'approved') await requireCurrentPacketOrderForms(c.db, a)
   const { context, digest } = await decisionContext(c.db, a, v)
   const live = (await c.db.prepare('SELECT kind, deviation_id, decision, context_digest FROM lk_approvals WHERE agreement_id=? AND version_id=? AND version_digest=? AND invalidated_at IS NULL').bind(a.id, v.id, v.digest).all<any>()).results
   const counted = live.filter(x => x.context_digest === digest)

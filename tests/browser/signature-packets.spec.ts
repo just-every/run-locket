@@ -31,8 +31,16 @@ test('Coordinator generates and downloads a priced order form and attaches its r
    await page.getByRole('button',{name:'Generate order form DOCX',exact:true}).click()
    const docx=page.getByRole('link',{name:'Download generated order form DOCX',exact:true})
    await expect(docx).toBeVisible()
+   const sourceId=(await docx.getAttribute('href'))!.split('/').at(-1)!
+   await h.owner.command('package.document.generate',{
+    agreementId:request.id,version:(await agreement(h.owner,request.id)).version,
+    templateVersionId:template.versionId,fields:template.fields,lineItems:[{...lineItems[0],quantity:'2'}],
+   })
    await page.reload()
    await page.getByText('Generate a priced order form',{exact:true}).click()
+   await expect(docx).toHaveCount(0)
+   await expect(page.getByLabel('Reviewed order form PDF',{exact:true})).toHaveCount(0)
+   await page.getByLabel('Generated order form',{exact:true}).selectOption(sourceId)
    await expect(docx).toBeVisible()
    const [download]=await Promise.all([page.waitForEvent('download'),docx.click()])
    expect(download.suggestedFilename()).toBe('order-form-v1.docx')
@@ -41,6 +49,8 @@ test('Coordinator generates and downloads a priced order form and attaches its r
    await page.getByLabel('Reviewed order form PDF',{exact:true}).setInputFiles({name:'reviewed-order-form.pdf',mimeType:'application/pdf',buffer:reviewedPdf})
    await page.getByRole('button',{name:'Attach reviewed order form PDF',exact:true}).click()
    await expect(page.getByRole('checkbox',{name:'reviewed-order-form.pdf',exact:true})).toBeChecked()
+   const attachment=(await h.owner.state()).artifacts.find(f=>f.agreement_id===request.id&&f.filename==='reviewed-order-form.pdf')
+   expect(JSON.parse(attachment.provenance).generatedDocumentId).toBe(sourceId)
    await page.getByLabel('Packet recipient 1 name').fill(recipient.name)
    await page.getByLabel('Packet recipient 1 email').fill(recipient.email)
    await page.getByLabel('Reason for packet changes').fill('Reviewed the PDF exported from the priced order form.')

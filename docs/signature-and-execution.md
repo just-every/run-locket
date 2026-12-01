@@ -4,7 +4,7 @@ Locket does not sign. It prepares the approved version for the signing service y
 
 On the agreement’s **Signature** tab, open **Generate a priced order form**. Choose an approved Word order-form template with a pricing table, fill its fields, and enter the USD line items. Generate and download the DOCX, then export and review it as a PDF in your document editor.
 
-Choose **Attach reviewed order form PDF**, then **Save signing packet** with the PDF included as a signable attachment. On **Approvals**, review its SHA-256 digest and template signature blocks alongside the main agreement before approving.
+If you generated several DOCX files, select the one you exported from. Choose **Attach reviewed order form PDF**, then **Save signing packet** with the PDF included as a signable attachment. On **Approvals**, review its SHA-256 digest and template signature blocks alongside the main agreement before approving. If the agreement changes contracting entity, generate and review a new order form for that entity.
 
 ## Prepare the signature package
 

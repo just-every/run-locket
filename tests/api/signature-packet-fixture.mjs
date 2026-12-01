@@ -7,12 +7,12 @@ import { approvedWordFixture,wordLineItems } from './word-template-fixture.mjs'
 export const digest=bytes=>createHash('sha256').update(bytes).digest('hex')
 export const agreement=async(client,id)=>(await client.state()).agreements.find(a=>a.id===id)
 export const recipient={name:'Synthetic counterparty signer',email:'signer@example.test',action:'sign',partyRole:'counterparty'}
-export async function pricedOrderForm(h) {
+export async function pricedOrderForm(h,{entityId}={}) {
  const blocks=[
   {id:'order_signature',kind:'signature',partyRole:'counterparty',anchor:'/order_signature/'},
   {id:'order_date',kind:'date',partyRole:'counterparty',anchor:'/order_date/'},
  ]
- const template=await approvedWordFixture(h,{type:'order_form',pricing:true,signatureBlocks:blocks})
+ const template=await approvedWordFixture(h,{type:'order_form',pricing:true,signatureBlocks:blocks,entityId})
  const document=await PDFDocument.create(),page=document.addPage()
  const lines=['SERVICE ORDER FORM','Support 125.50','Training 400.50','Total 526.00',...blocks.map(b=>b.anchor)]
  lines.forEach((line,index)=>page.drawText(line,{x:56,y:780-30*index,size:11}))

@@ -3,10 +3,11 @@ import { fail } from './model'
 
 type Matrix = number[]
 type Point = [number, number]
+type Bounds = {left:number;top:number;right:number;bottom:number}
 interface Font { fontMatrix?:number[]; vertical?:boolean; isType3Font?:boolean; isInvalidPDFjsFont?:boolean }
 interface TextState {
  ctm:Matrix; matrix:Matrix; x:number; y:number; lineX:number; lineY:number
- font:Font|null; size:number; scale:number; charSpacing:number; wordSpacing:number; rise:number; leading:number; unsupported?:string
+ font:Font|null; size:number; scale:number; charSpacing:number; wordSpacing:number; rise:number; leading:number; unsupported?:string; clip?:Bounds
 }
 interface GlyphBox { start:number; end:number; x:number; y:number; right:number; bottom:number; unsupported?:string }
 interface Run { text:string; glyphs:GlyphBox[]; cursor:Point; top:number; height:number }
@@ -21,6 +22,19 @@ const multiply=(a:Matrix,b:ArrayLike<number>):Matrix=>[
 const point=(m:Matrix,x:number,y:number):Point=>[m[0]*x+m[2]*y+m[4],m[1]*x+m[3]*y+m[5]]
 const near=(a:number,b:number)=>Math.abs(a-b)<.0001
 
+function rectangularClip(path:Float32Array|undefined,matrix:Matrix):Bounds|undefined {
+ // PDF.js 6 packs a closed four-corner path as move (0), three lines (1) and close (4).
+ if(path?.length!==13||path[0]!==0||path[3]!==1||path[6]!==1||path[9]!==1||path[12]!==4)return
+ const corners=[1,4,7,10].map(i=>point(matrix,path[i],path[i+1]))
+ if(!corners.flat().every(Number.isFinite))return
+ const [a,b,c,d]=corners
+ const horizontal=(p:Point,q:Point)=>p[1]===q[1]&&p[0]!==q[0]
+ const vertical=(p:Point,q:Point)=>p[0]===q[0]&&p[1]!==q[1]
+ if(!((horizontal(a,b)&&vertical(b,c)&&horizontal(c,d)&&vertical(d,a))||
+      (vertical(a,b)&&horizontal(b,c)&&vertical(c,d)&&horizontal(d,a))))return
+ return {left:Math.min(a[0],c[0]),top:Math.min(a[1],c[1]),right:Math.max(a[0],c[0]),bottom:Math.max(a[1],c[1])}
+}
+
 /** Replay only text positioning. Glyph widths and TJ adjustments come from the PDF,
  * never from browser fonts or a proportional share of a combined text item. */
 async function textRuns(page:PdfPage,viewport:Matrix,readWordGaps=false):Promise<Run[]> {
@@ -29,6 +43,7 @@ async function textRuns(page:PdfPage,viewport:Matrix,readWordGaps=false):Promise
  let state:TextState={ctm:identity(),matrix:identity(),x:0,y:0,lineX:0,lineY:0,font:null,size:0,scale:1,charSpacing:0,wordSpacing:0,rise:0,leading:0}
  const stack:TextState[]=[],runs:Run[]=[],fonts=new Map<string,Font>()
  let previous:Run|undefined
+ let pendingClip=false
  const save=()=>stack.push({...state,ctm:[...state.ctm],matrix:[...state.matrix]})
  const restore=()=>{const saved=stack.pop();if(!saved)throw new Error('Unbalanced PDF graphics state');state=saved}
  const setFont=async(ref:string,size:number)=>{
@@ -50,7 +65,21 @@ async function textRuns(page:PdfPage,viewport:Matrix,readWordGaps=false):Promise
    case OPS.paintFormXObjectEnd:restore();break
    case OPS.beginGroup:save();state.unsupported='transparency-group text';break
    case OPS.endGroup:restore();break
-   case OPS.clip:case OPS.eoClip:state.unsupported='clipped text';break
+   case OPS.clip:case OPS.eoClip:pendingClip=true;break
+   case OPS.constructPath:
+    if(pendingClip){
+     pendingClip=false
+     const bounds=args[1]?.length===1?rectangularClip(args[1][0],multiply(viewport,state.ctm)):undefined
+     if(!bounds)state.unsupported='clipped text'
+     else{
+      const prior=state.clip
+      state.clip=prior?{
+       left:Math.max(bounds.left,prior.left),top:Math.max(bounds.top,prior.top),
+       right:Math.min(bounds.right,prior.right),bottom:Math.min(bounds.bottom,prior.bottom),
+      }:bounds
+     }
+    }
+    break
    case OPS.beginText:state.matrix=identity();state.x=state.y=state.lineX=state.lineY=0;break
    case OPS.setTextMatrix:
     // PDF.js 6 packs Tm into one Float32Array argument.
@@ -75,7 +104,7 @@ async function textRuns(page:PdfPage,viewport:Matrix,readWordGaps=false):Promise
     const {font,size,scale}=state
     if(!font)throw new Error('Text has no font')
     const matrix=multiply(viewport,multiply(state.ctm,state.matrix)),direction=size<0?-1:1,fontSize=Math.abs(size)
-    const reason=state.unsupported??(font.vertical?'vertical text':font.isType3Font?'Type3 text':font.isInvalidPDFjsFont?'invalid font':
+    const reason=state.unsupported??(pendingClip?'clipped text':font.vertical?'vertical text':font.isType3Font?'Type3 text':font.isInvalidPDFjsFont?'invalid font':
      size<=0||scale<=0||(font.fontMatrix?.[0]??.001)<=0?'nonstandard font scaling':
      !near(matrix[1],0)||!near(matrix[2],0)||matrix[0]<=0||matrix[3]>=0?'rotated, skewed or mirrored text':undefined)
     const cursor=point(matrix,state.x,state.y+state.rise),top=point(matrix,state.x,state.y+state.rise+fontSize)[1],height=Math.abs(matrix[3]*fontSize)
@@ -103,7 +132,13 @@ async function textRuns(page:PdfPage,viewport:Matrix,readWordGaps=false):Promise
      gap=0
      const start=run.text.length
      run.text+=unicode
-     if(unicode)run.glyphs.push({start,end:run.text.length,x:Math.min(origin[0],end[0],upper[0],upperEnd[0]),y:Math.min(origin[1],end[1],upper[1],upperEnd[1]),right:Math.max(origin[0],end[0],upper[0],upperEnd[0]),bottom:Math.max(origin[1],end[1],upper[1],upperEnd[1]),unsupported:reason??(!Number.isFinite(advance)||glyph.width<0?'invalid glyph advance':undefined)})
+     if(unicode){
+      const x=Math.min(origin[0],end[0],upper[0],upperEnd[0]),y=Math.min(origin[1],end[1],upper[1],upperEnd[1])
+      const right=Math.max(origin[0],end[0],upper[0],upperEnd[0]),bottom=Math.max(origin[1],end[1],upper[1],upperEnd[1])
+      const clip=state.clip,clipped=clip&&(x<clip.left||y<clip.top||right>clip.right||bottom>clip.bottom)
+      const unsupported=reason??(clipped?'clipped text':!Number.isFinite(advance)||glyph.width<0?'invalid glyph advance':undefined)
+      run.glyphs.push({start,end:run.text.length,x,y,right,bottom,unsupported})
+     }
      const spacing=state.charSpacing+(glyph.isSpace?state.wordSpacing:0)
      if(font.vertical)state.y+=(glyph.vmetric?.[0]??0)*unit+spacing*direction
      else state.x+=advance+spacing*scale

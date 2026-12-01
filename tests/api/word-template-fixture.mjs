@@ -13,10 +13,10 @@ export function wordTemplateFixture({title='MUTUAL NON-DISCLOSURE AGREEMENT',sig
  return {source,parts,text,marks,file:file('firm-nda.docx',source),fields:{firm:'North & South LLP',customer:'Ridgeway Services',effective:'February 2, 2027',purpose:'Joint evaluation'}}
 }
 export const wordLineItems=[{description:'Support',quantity:'1',unitPrice:'125.50'},{description:'Training',quantity:'2',unitPrice:'200.25'},{description:'Migration',quantity:'3',unitPrice:'300.00'}]
-export async function approvedWordFixture(h,{type='nda',pricing=false,signatureBlocks=[]}={}){
+export async function approvedWordFixture(h,{type='nda',pricing=false,signatureBlocks=[],entityId}={}){
  const title={supplier:'MASTER SERVICES AGREEMENT',order_form:'SERVICE ORDER FORM'}[type]
  const name={supplier:'Supplier MSA',order_form:'Service order form'}[type]??'Firm NDA'
- const f=wordTemplateFixture({title,signatureBlocks}),draft=await h.owner.command('template.word.upload',{name,type,file:f.file})
+ const f=wordTemplateFixture({title,signatureBlocks}),draft=await h.owner.command('template.word.upload',{name,type,entityId,file:f.file})
  let marked=await h.owner.command('template.word.mark',{versionId:draft.versionId,revision:1,marks:f.marks})
  if(pricing)marked=await h.owner.command('template.word.pricing',{...marked,tableIndex:0,prototypeRow:1,totalRow:4})
  if(signatureBlocks.length)await h.owner.command('template.signature.blocks',{templateVersionId:draft.versionId,revision:0,blocks:signatureBlocks})

@@ -18,8 +18,15 @@ function PacketOrderForm({state,a,locket,onAttach}:{state:LocketState;a:Row;lock
  const templates=state.templates.filter(t=>t.type==='order_form'&&(!t.entity_id||t.entity_id===a.entity_id))
  const approved=state.templateVersions.filter(t=>t.status==='approved'&&templates.some(x=>x.id===t.template_id)&&state.wordTemplates.some(w=>w.id===t.id&&w.pricing))
  const template=approved.find(t=>t.id===templateId)
- const generated=state.artifacts.filter(f=>f.agreement_id===a.id&&f.role==='attachment'&&parse(f.provenance).kind==='signature_packet_order_form')
- const source=generated.find(f=>f.id===sourceId)??generated.at(-1)
+ const entity=state.entities.find(e=>e.id===a.entity_id)
+ const signatory=entity?parse<{name:string;title:string}[]>(entity.signatories)[0]:null
+ const automatic={our_entity:entity?.legal_name??'',our_notice_address:entity?.notice_address??'',our_signatory:signatory?`${signatory.name}, ${signatory.title}`:''}
+ const defaults={title:a.title,counterparty:state.parties.find(p=>p.id===a.party_id)?.name??''}
+ const generated=state.artifacts.filter(f=>f.agreement_id===a.id&&f.role==='attachment').filter(f=>{
+  const provenance=parse(f.provenance)
+  return provenance.kind==='signature_packet_order_form'&&(provenance.entityId===undefined||provenance.entityId===a.entity_id)
+ })
+ const source=generated.find(f=>f.id===sourceId)??(generated.length===1?generated[0]:null)
  return <details>
   <summary>Generate a priced order form</summary>
   {approved.length>0?<Form busy={locket.busy||!template} submit="Generate order form DOCX" onSubmit={async data=>{
@@ -35,16 +42,17 @@ function PacketOrderForm({state,a,locket,onAttach}:{state:LocketState;a:Row;lock
     <option value="">Choose a template</option>
     {approved.map(t=><option key={t.id} value={t.id}>{templates.find(x=>x.id===t.template_id)?.name} v{t.number}</option>)}
    </select></Field>
-   {template&&<><TemplateFields key={template.id} template={template} entityId={a.entity_id}/><PricingLines items={items} onChange={setItems}/></>}
+   {template&&<><TemplateFields key={template.id} template={template} entityId={a.entity_id} defaults={defaults} automatic={automatic}/><PricingLines items={items} onChange={setItems}/></>}
   </Form>:<p>No approved Word order-form template with a pricing table is available for this agreement.</p>}
+  {generated.length>1&&<Field label="Generated order form"><select value={source?.id??''} onChange={e=>setSourceId(e.target.value)}>
+   <option value="">Choose the DOCX for this PDF</option>
+   {generated.map(f=><option key={f.id} value={f.id}>{f.filename} · {inCurrency(parse(f.provenance).totalCents,'USD')} · {f.sha256.slice(0,8)}</option>)}
+  </select></Field>}
   {source&&<Form busy={locket.busy} submit="Attach reviewed order form PDF" onSubmit={async(data,form)=>{
    const pdf=data.get('pdf') as File
    const result=await locket.run('package.document.add',{agreementId:a.id,version:a.version,generatedDocumentId:source.id,file:await fileToPayload(pdf)})
    if(result){onAttach(result.artifactId);form.reset()}
   }}>
-   {generated.length>1&&<Field label="Generated order form"><select value={source.id} onChange={e=>setSourceId(e.target.value)}>
-    {generated.map(f=><option key={f.id} value={f.id}>{f.filename} · {inCurrency(parse(f.provenance).totalCents,'USD')} · {f.sha256.slice(0,8)}</option>)}
-   </select></Field>}
    <p><a href={`/api/locket/files/${source.id}`} download>Download generated order form DOCX</a> · {inCurrency(parse(source.provenance).totalCents,'USD')}</p>
    <Field key={source.id} label="Reviewed order form PDF" hint="Export and review the DOCX as a PDF in your document editor, then attach it and save the signing packet."><input type="file" name="pdf" accept=".pdf" required/></Field>
   </Form>}

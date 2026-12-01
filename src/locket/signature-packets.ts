@@ -2,7 +2,7 @@ import { may } from './access'
 import { populate } from './agreements'
 import { DOCX, PDF, fileInput, isPdf, readArtifactBytes, storeArtifact } from './artifacts'
 import type { Ctx, Handler } from './commands'
-import { entityById, entityValues, requireEntityScope, signatoriesOf } from './entities'
+import { entityById, entityFields, entityValues, requireEntityScope, signatoriesOf } from './entities'
 import { canonical, fail, integer, json, list, object, oneOf, optionalText, sha256, sql, text, type Sql } from './model'
 import { textPdf } from './pdf'
 import { agreementGuards, bump, currentVersion, invalidateApprovals, requireStatus, statusAfterChange, visibleAgreement, type AgreementRow, type VersionRow } from './records'
@@ -12,6 +12,31 @@ import { populateWord } from './word-templates'
 
 export interface PacketDocument {id:string;artifactId:string;filename:string;sha256:string;purpose:'sign'|'reference';templateVersionId:string|null;blocks:SignatureBlock[]}
 export interface PacketRecipient {order:number;name:string;email:string;action:'sign'|'copy';partyRole:string;signingFor:string|null}
+type OrderFormProvenance = {templateVersionId:string;entityId?:string|null}
+
+async function orderFormTemplate(db:D1Database,id:string) {
+ return db.prepare('SELECT v.id,v.number,v.status,v.fields,t.entity_id,t.type,w.pricing FROM lk_template_versions v JOIN lk_templates t ON t.id=v.template_id LEFT JOIN lk_word_templates w ON w.id=v.id WHERE v.id=?').bind(id).first<{id:string;number:number;status:string;fields:string;entity_id:string|null;type:string;pricing:string|null}>()
+}
+
+async function requireOrderFormEntity(db:D1Database,a:AgreementRow,form:OrderFormProvenance) {
+ if(form.entityId!==undefined){
+  if(form.entityId!==a.entity_id)fail('ENTITY_SCOPE','Generate the order form again for the current contracting entity.',409)
+  return
+ }
+ // Older artifacts recorded their template but did not record the generation entity.
+ const template=await orderFormTemplate(db,form.templateVersionId)
+ if(!template)fail('ORDER_FORM_TEMPLATE','The order-form template is unavailable. Generate and review a new order form.',409)
+ requireEntityScope(template.entity_id,a,'Packet template')
+ if(!template.entity_id&&JSON.parse(template.fields).some((field:{name:string})=>entityFields.some(name=>name===field.name))){
+  fail('ENTITY_SCOPE','Generate the order form again to confirm the current contracting entity.',409)
+ }
+}
+
+export async function requireCurrentPacketOrderForms(db:D1Database,a:AgreementRow) {
+ const rows=await db.prepare("SELECT f.provenance FROM lk_signature_packets p JOIN json_each(p.documents) d JOIN lk_artifacts f ON f.id=json_extract(d.value,'$.artifactId') AND f.agreement_id=p.agreement_id WHERE p.agreement_id=? AND json_extract(f.provenance,'$.generatedDocumentId') IS NOT NULL").bind(a.id).all<{provenance:string}>()
+ for(const row of rows.results)await requireOrderFormEntity(db,a,JSON.parse(row.provenance))
+}
+
 export const packetRow=(db:D1Database,id:string)=>db.prepare('SELECT * FROM lk_signature_packets WHERE agreement_id=?').bind(id).first<any>()
 export function packetRecipients(input:unknown[]):PacketRecipient[] {
  const recipients=input.map((value,i)=>{const r=object(value),address=text(r,'email',200).toLowerCase();if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(address))fail('INVALID','Each recipient needs a valid email address.');return {order:i+1,name:text(r,'name',200),email:address,action:oneOf(r,'action',['sign','copy'] as const),partyRole:optionalText(r,'partyRole',200)??`counterparty:${address}`,signingFor:optionalText(r,'signingFor',200)}})
@@ -41,6 +66,7 @@ const configure:Handler=async(c,p)=>{
   const d=object(input),id=text(d,'artifactId',100),artifact=await c.db.prepare('SELECT * FROM lk_artifacts WHERE id=? AND agreement_id=?').bind(id,a.id).first<any>()
   if(!artifact||!['attachment'].includes(artifact.role)||artifact.media_type!==PDF)fail('PACKET_DOCUMENT','Choose a retained PDF attachment on this agreement.')
   const provenance=JSON.parse(artifact.provenance),templateId=provenance.templateVersionId??null,blocks=await templateBlocks(c.db,templateId)
+  if(provenance.generatedDocumentId)await requireOrderFormEntity(c.db,a,provenance)
   documents.push({id,artifactId:id,filename:artifact.filename,sha256:artifact.sha256,purpose:oneOf(d,'purpose',['sign','reference'] as const),templateVersionId:templateId,blocks:blocks?JSON.parse(blocks.definition):[]})
   checks.push(sql('EXISTS(SELECT 1 FROM lk_artifacts WHERE id=? AND agreement_id=? AND sha256=?)',id,a.id,artifact.sha256))
  }
@@ -68,7 +94,7 @@ const generateOrderForm:Handler=async(c,p)=>{
  requireStatus(a,['draft','in_review','approved'],'generate a packet order form')
  const checks=[...agreementGuards(c,a,p),coordinator]
  const id=text(p,'templateVersionId',100)
- const template=await c.db.prepare('SELECT v.id,v.number,v.status,v.fields,t.entity_id,t.type,w.pricing FROM lk_template_versions v JOIN lk_templates t ON t.id=v.template_id LEFT JOIN lk_word_templates w ON w.id=v.id WHERE v.id=?').bind(id).first<{id:string;number:number;status:string;fields:string;entity_id:string|null;type:string;pricing:string|null}>()
+ const template=await orderFormTemplate(c.db,id)
  if(!template||template.status!=='approved')fail('TEMPLATE_NOT_APPROVED','Use an approved template version.',409)
  if(template.type!=='order_form'||!template.pricing)fail('ORDER_FORM_TEMPLATE','Use a Word order-form template with an approved pricing table.',409)
  requireEntityScope(template.entity_id,a,'Packet template')
@@ -82,9 +108,11 @@ const generateOrderForm:Handler=async(c,p)=>{
  const filename=`order-form-v${template.number}.docx`
  const artifact=await storeArtifact({bytes:filled.bytes,filename,mediaType:DOCX},{
   agreementId:a.id,role:'attachment',actorId:c.actor.id,at:c.now,
-  provenance:{kind:'signature_packet_order_form',templateVersionId:id,totalCents},
+  provenance:{kind:'signature_packet_order_form',templateVersionId:id,entityId:a.entity_id,totalCents},
  })
  checks.push(sql("(SELECT status FROM lk_template_versions WHERE id=?)='approved'",id))
+ if(entity)checks.push(sql('(SELECT version FROM lk_entities WHERE id=?)=?',entity.id,entity.version))
+ if(party)checks.push(sql('(SELECT name FROM lk_parties WHERE id=?)=?',a.party_id,party.name))
  return {
   allowed:may.signature,result:{artifactId:artifact.id,sha256:artifact.sha256,totalCents},checks,
   writes:[...artifact.writes,bump(c,a)],
@@ -100,17 +128,23 @@ const addDocument:Handler=async(c,p)=>{
  if(p.generatedDocumentId!==undefined){
   const id=text(p,'generatedDocumentId',100)
   const source=await c.db.prepare("SELECT sha256,provenance FROM lk_artifacts WHERE id=? AND agreement_id=? AND role='attachment' AND media_type=?").bind(id,a.id,DOCX).first<{sha256:string;provenance:string}>()
-  const generated=source&&JSON.parse(source.provenance)
-  if(!source||generated.kind!=='signature_packet_order_form')fail('PACKET_DOCUMENT','Choose a generated order form on this agreement.',404)
+  const generated=source&&JSON.parse(source.provenance) as (OrderFormProvenance&{kind:string})|null
+  if(!source||generated?.kind!=='signature_packet_order_form')fail('PACKET_DOCUMENT','Choose a generated order form on this agreement.',404)
+  await requireOrderFormEntity(c.db,a,generated)
+  const template=await orderFormTemplate(c.db,generated.templateVersionId)
+  if(template?.status!=='approved')fail('TEMPLATE_NOT_APPROVED','Generate the order form again using an approved template version.',409)
   if(p.templateVersionId!==undefined)fail('INVALID','The generated order form already identifies its template version.')
   if(!p.file)fail('NEEDS_PDF','Attach the reviewed PDF exported from the generated Word order form.',409)
   const f=fileInput(p.file)
   if(!isPdf(f))fail('FILE_TYPE','Packet documents must be PDFs.')
-  await pdfPages(f.bytes)
+  const blocks=await templateBlocks(c.db,template.id)
+  const definition:SignatureBlock[]=blocks?JSON.parse(blocks.definition):[]
+  if(definition.length)await fieldsForPdf(f.bytes,id,definition,[])
+  else await pdfPages(f.bytes)
   bytes=f.bytes
   filename=f.filename
-  provenance={...provenance,templateVersionId:generated.templateVersionId,generatedDocumentId:id,generatedDocumentSha256:source.sha256}
-  checks.push(sql('EXISTS(SELECT 1 FROM lk_artifacts WHERE id=? AND agreement_id=? AND sha256=?)',id,a.id,source.sha256))
+  provenance={...provenance,templateVersionId:template.id,entityId:a.entity_id,generatedDocumentId:id,generatedDocumentSha256:source.sha256}
+  checks.push(sql('EXISTS(SELECT 1 FROM lk_artifacts WHERE id=? AND agreement_id=? AND sha256=?)',id,a.id,source.sha256),sql("(SELECT status FROM lk_template_versions WHERE id=?)='approved'",template.id))
  }else if(p.templateVersionId){
   const id=text(p,'templateVersionId',100),t=await c.db.prepare('SELECT v.*,t.entity_id FROM lk_template_versions v JOIN lk_templates t ON t.id=v.template_id WHERE v.id=?').bind(id).first<any>()
   if(!t||t.status!=='approved')fail('TEMPLATE_NOT_APPROVED','Use an approved template version.',409)
@@ -134,6 +168,7 @@ const addDocument:Handler=async(c,p)=>{
 export async function buildPacket(c:Ctx,a:AgreementRow,v:VersionRow,primary:{id:string;filename:string;sha256:string;bytes?:Uint8Array},inputRecipients:PacketRecipient[],signatoryEmail:string|null=null) {
  const row=await packetRow(c.db,a.id)
  if(row&&row.version_id!==v.id)fail('PACKET_VERSION','Review and save the packet against the current version before preparing it.',409)
+ if(row)await requireCurrentPacketOrderForms(c.db,a)
  const captured=await ruleDraft(c.db),rulesetId=row?row.ruleset_id:await frozenSignatureRules(c.db,a.id)
  const selection=await agreementSigner(c.db,a,rulesetId)
  const recipients=row?JSON.parse(row.recipients) as PacketRecipient[]:inputRecipients
