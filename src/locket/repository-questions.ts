@@ -13,9 +13,19 @@ import { evaluation, modelPrompts, modelSettings, requestModel, settingsGuard, t
 import { fullFieldsCheck, hiddenFields, policyVersionCheck, repositoryPolicy, requireFullFields } from './repository-access'
 
 const people = ['owner','counsel','approver','requester','viewer'] as const
-interface QuestionTerm {id:string;key:string;value:string;status:string;quote:string;start?:number}
-interface Source {id:string;revision:number;title:string;reference:string;type:string;status:string;counterparty:string;versionId:string;versionNumber:number;digest:string;text:string;documents:string[];terms:QuestionTerm[];renditionId?:string|null;timezone?:string;created_at?:number;renewal?:string|null}
+interface QuestionTerm {id:string;key:string;value:string;status:string;quote:string;start?:number;renditionId?:string|null}
+interface Source {id:string;revision:number;title:string;reference:string;type:string;status:string;counterparty:string;versionId:string;versionNumber:number;digest:string;text:string;documents:string[];terms:QuestionTerm[];renditionId?:string|null;versionText?:string|null;timezone?:string;created_at?:number;renewal?:string|null}
 interface QuestionRow {id:string;requested_by:string;question:string;sources:string;input_digests:string;provider:string;model:string;prompt_version:string;settings_version:number;simulated:number;status:string;content:string|null;input_tokens:number|null;output_tokens:number|null;estimated_usd_micros:number|null;accepted_by:string|null;accepted_at:number|null;created_at:number}
+
+function groupRows<T>(rows:T[],key:(row:T)=>string) {
+ const groups=new Map<string,T[]>()
+ for(const row of rows){
+  const id=key(row),group=groups.get(id)
+  if(group)group.push(row)
+  else groups.set(id,[row])
+ }
+ return groups
+}
 
 function sourceQuery(local: boolean) {
  const from = 'lk_agreements a JOIN lk_versions v ON v.id=a.current_version_id'
@@ -24,6 +34,7 @@ function sourceQuery(local: boolean) {
  const joins = local ? `LEFT JOIN lk_pdf_renditions r ON r.id=(
   SELECT rendition.id FROM lk_pdf_renditions rendition JOIN lk_artifacts f ON f.id=rendition.artifact_id
   WHERE rendition.version_id=v.id AND rendition.agreement_id=a.id AND rendition.status IN ('ready','partial')
+  AND f.version_id=v.id AND f.agreement_id=a.id
   AND length(rendition.text)>0 AND rendition.version_digest=v.digest AND f.sha256=rendition.source_sha256
   ORDER BY rendition.id LIMIT 1)
   LEFT JOIN lk_renewals n ON n.agreement_id=a.id` : ''
@@ -35,20 +46,30 @@ async function sources(c: Ctx, disabledTypes: string[], local = false) {
  const query = sourceQuery(local)
  const rows = (await c.db.prepare(`SELECT a.id,a.version AS revision,a.title,a.reference,a.type,a.status,p.name AS counterparty,
   v.id AS versionId,v.number AS versionNumber,v.digest,${query.text} AS text
-  ${local ? `,r.id AS renditionId,a.timezone,a.created_at,${query.renewal} AS renewal` : ''}
+  ${local ? `,r.id AS renditionId,CASE WHEN r.id IS NOT NULL THEN v.text END AS versionText,a.timezone,a.created_at,${query.renewal} AS renewal` : ''}
   FROM ${query.from} JOIN lk_parties p ON p.id=a.party_id
-  WHERE (${access.sql}) AND length(${query.text})>0 AND a.type NOT IN (SELECT value FROM json_each(?)) ORDER BY a.id`)
+  WHERE (${access.sql}) AND length(${query.text})>0 AND a.type NOT IN (SELECT value FROM json_each(?)) ORDER BY a.id LIMIT 201`)
   .bind(...access.params,json(disabledTypes)).all<Omit<Source,'documents'|'terms'>>()).results
+ const ids=json(rows.map(row=>row.id)),versionIds=json(rows.map(row=>row.versionId))
+ const [termRows,artifactRows]=await Promise.all([
+  c.db.prepare("SELECT agreement_id,id,key,value,status,citation FROM lk_terms WHERE agreement_id IN (SELECT value FROM json_each(?)) AND status IN ('confirmed','proposed') ORDER BY id").bind(ids).all<Omit<QuestionTerm,'quote'> & {agreement_id:string;citation:string}>(),
+  c.db.prepare('SELECT version_id,sha256 FROM lk_artifacts WHERE version_id IN (SELECT value FROM json_each(?)) ORDER BY id').bind(versionIds).all<{version_id:string;sha256:string}>(),
+ ])
+ const termsByAgreement=groupRows(termRows.results,term=>term.agreement_id)
+ const artifactsByVersion=groupRows(artifactRows.results,artifact=>artifact.version_id)
  const result:Source[] = []
  for (const row of rows) {
-  const terms = (await c.db.prepare("SELECT id,key,value,status,citation FROM lk_terms WHERE agreement_id=? AND status IN ('confirmed','proposed') ORDER BY id").bind(row.id).all<any>()).results
-  const documents = (await c.db.prepare('SELECT sha256 FROM lk_artifacts WHERE version_id=? ORDER BY id').bind(row.versionId).all<{sha256:string}>()).results.map(r=>r.sha256)
+  const terms = termsByAgreement.get(row.id)??[]
+  const documents = (artifactsByVersion.get(row.versionId)??[]).map(r=>r.sha256)
   result.push({...row,documents,terms:terms.flatMap(t=>{
    const citation=parse<{versionId?:string;quote?:string;renditionId?:string;start?:number}>(t.citation)
    if(citation.versionId!==row.versionId || !citation.quote)return []
-   const start = local && citation.renditionId===row.renditionId ? citation.start : row.text.indexOf(citation.quote)
-   if(start===undefined || start<0 || !row.text.startsWith(citation.quote,start))return []
-   return [{id:t.id,key:t.key,value:t.value,status:t.status,quote:citation.quote,...(local?{start}:{})}]
+   if(local && citation.renditionId && citation.renditionId!==row.renditionId)return []
+   const useVersionText=local && !citation.renditionId && row.versionText?.includes(citation.quote)
+   const body = useVersionText ? row.versionText! : row.text
+   const start = local && citation.renditionId ? citation.start : body.indexOf(citation.quote)
+   if(start===undefined || start<0 || !body.startsWith(citation.quote,start))return []
+   return [{id:t.id,key:t.key,value:t.value,status:t.status,quote:citation.quote,...(local?{start,renditionId:useVersionText?null:row.renditionId}: {})}]
   })})
  }
  return result
@@ -65,7 +86,7 @@ function sourceCheck(c: Ctx, snapshot: Sources, disabledTypes: string[], local: 
   JOIN lk_parties p ON p.id=a.party_id WHERE a.version=json_extract(saved.value,'$.revision')
   AND v.id=json_extract(saved.value,'$.versionId') AND p.name=json_extract(saved.value,'$.counterparty')
   AND v.digest=json_extract(saved.value,'$.digest') AND ${query.text}=json_extract(saved.value,'$.text')
-  ${local ? `AND r.id IS json_extract(saved.value,'$.renditionId') AND ${query.renewal} IS json_extract(saved.value,'$.renewal')` : ''})=json_array_length(?)`,
+  ${local ? `AND r.id IS json_extract(saved.value,'$.renditionId') AND (CASE WHEN r.id IS NOT NULL THEN v.text END) IS json_extract(saved.value,'$.versionText') AND ${query.renewal} IS json_extract(saved.value,'$.renewal')` : ''})=json_array_length(?)`,
   ...access.params,json(disabledTypes),json(snapshot),json(snapshot),json(snapshot))
 }
 async function guards(c: Ctx, snapshot: Sources, settingsVersion: number, disabledTypes: string[], command='question.ask', local=false) {
@@ -74,7 +95,7 @@ async function guards(c: Ctx, snapshot: Sources, settingsVersion: number, disabl
  return [...await integrationCommandChecks(c,command),fullFieldsCheck(c.actor),policyVersionCheck(policy.version),settings,visibleSetSql(c.actor,snapshot.map(s=>s.id)),sourceCheck(c,snapshot,disabledTypes,local)]
 }
 
-function checkContext(snapshot: Sources) {
+function checkContext(snapshot: readonly unknown[]) {
  // Refuse an oversized repository explicitly; never silently answer a subset.
  if(snapshot.length>200 || new TextEncoder().encode(json(snapshot)).length>1500000)fail('QUESTION_LIMIT','This repository exceeds the current question context limit (200 agreements / 1.5 MB of source context).',409)
 }
@@ -96,24 +117,31 @@ const ask: Handler = async (c,p) => {
 }
 
 function passage(source: Source, quote: string, start: number, term?: QuestionTerm | null) {
- return {versionId:source.versionId,versionNumber:source.versionNumber,quote,start,end:start+quote.length,termId:term?.id??null,key:term?.key??null,value:term?.value??null,status:term?.status??'proposed',...(source.renditionId?{renditionId:source.renditionId}:{})}
+ const renditionId=term ? term.renditionId : source.renditionId
+ return {versionId:source.versionId,versionNumber:source.versionNumber,quote,start,end:start+quote.length,termId:term?.id??null,key:term?.key??null,value:term?.value??null,status:term?.status??'proposed',...(renditionId?{renditionId}:{})}
 }
 
 function answerMatch(source: Source, value: string, citations: ReturnType<typeof passage>[], status='proposed') {
  return {agreementId:source.id,title:source.title,reference:source.reference,value,status,reliesOnProposed:citations.some(c=>c.status!=='confirmed'),citations}
 }
 
+function nextQuarter(now: number) {
+ const date=new Date(now),month=Math.floor(date.getUTCMonth()/3)*3+3
+ const boundary=(offset:number)=>new Date(Date.UTC(date.getUTCFullYear(),month+offset,1)).toISOString().slice(0,10)
+ return {start:boundary(0),end:boundary(3)}
+}
+
 function parseLocalQuestion(question: string) {
  const plain=question.trim().replace(/[‘’]/g,"'").replace(/[‐‑–—]/g,'-').replace(/[?.]+$/,'').replace(/\s+/g,' ')
  const renewal=plain.match(/^(?:which|list|show me) (?:the )?(?:(supplier|customer|nda|amendment|order form|other) )?agreements? (?:that )?(?:will )?(?:auto[- ]?renew|automatically renew) (?:in the )?next quarter (?:with|and require) (?:(more than|over|at least|a minimum of) )?(\d+)(\+)? days?'? (?:of )?notice$/i)
- if(renewal && (!renewal[4] || !renewal[2])) {
+ if(renewal && (!renewal[4] || !renewal[2]) && Number.isSafeInteger(Number(renewal[3]))) {
   const [,type,comparison,days,plus]=renewal
   const minimum=Number(days)+(comparison&&/^(more than|over)$/i.test(comparison)?1:0)
   return {kind:'renewal' as const,type:type?.toLowerCase().replace(' ','_'),minimum,exact:!comparison&&!plus}
  }
  const liability=plain.match(/^(?:what(?:'s| is) (?:our|the) (?:aggregate )?liability cap|show (?:me )?(?:our|the) liability cap) (?:with|for|under) (.+)$/i)
  if(liability)return {kind:'liability' as const,counterparty:liability[1]}
- fail('QUESTION_UNSUPPORTED',"Ask which agreements auto-renew next quarter with a given notice period, or ask for the liability cap with a named counterparty.")
+ return null
 }
 
 function renewalMatch(source: Source, query: Extract<ReturnType<typeof parseLocalQuestion>,{kind:'renewal'}>, now: number, roll: boolean) {
@@ -132,13 +160,11 @@ function renewalMatch(source: Source, query: Extract<ReturnType<typeof parseLoca
  const renewal=source.renewal?parse<{id:string;termination_date:string|null}>(source.renewal):null
  const inputs=[auto,notice,end,renewalMonths,limit,effective,initialMonths].flatMap(t=>t?[{...t,agreement_id:source.id,status:'confirmed'}]:[])
  const current=lifecycle(source,inputs,renewal?[{...renewal,agreement_id:source.id}]:[],[],now,roll)
- const date=new Date(now),month=Math.floor(date.getUTCMonth()/3)*3+3
- const quarterStart=new Date(Date.UTC(date.getUTCFullYear(),month,1)).toISOString().slice(0,10)
- const quarterEnd=new Date(Date.UTC(date.getUTCFullYear(),month+3,1)).toISOString().slice(0,10)
+ const quarter=nextQuarter(now)
  const periods=current.chain.length?current.chain:current.end && !renewal ? [{end:current.end,term:1,decision:null}] : []
  const hit=periods.find(period=>{
   const renewsOn=addDays(period.end,1)
-  return renewsOn>=quarterStart && renewsOn<quarterEnd && period.decision!=='terminate' &&
+  return renewsOn>=quarter.start && renewsOn<quarter.end && period.decision!=='terminate' &&
    (!renewal?.termination_date || renewal.termination_date>renewsOn) && (!limit?.value || period.term<=Number(limit.value))
  })
  if(!hit)return []
@@ -147,24 +173,35 @@ function renewalMatch(source: Source, query: Extract<ReturnType<typeof parseLoca
  return [answerMatch(source,`Auto-renews ${addDays(hit.end,1)} · ${notice.value} days’ notice`,citations,citations.every(c=>c.status==='confirmed')?'confirmed':'proposed')]
 }
 
-const capVerb = /(?:capped at|limited to|(?:shall|may|will|must) not exceed|cap (?:is|of))/
-const capSubject = /\bliability(?: cap)?(?: under this agreement)?\s+(?:(?:is|shall be|will be)\s+)?/
-const capAmount = /(?:(?:USD|CAD|AUD|EUR|GBP|JPY|CHF|NZD|US\$|CA\$|AU\$|[$€£])\s*)\d+(?:,\d{3})*(?:\.\d+)?(?:\s+(?:million|billion))?/
+const capVerb = /(?:capped at|limited to|(?:shall|may|will|must) not exceed)/
+const capSubject = /\bliability(?: (?:of (?:either|each) party|under this agreement))*\s+/
+const capAmount = /(?:(?:USD|CAD|AUD|EUR|GBP|JPY|CHF|NZD|US\$|CA\$|AU\$|[$€£])\s*)\d+(?:,\d{3})*(?:\.\d+)?(?:\s+(?:thousand|million|billion)\b)?(?![\w]|[.,]\d)/
 const capFees = /(?:(?:the|\d+(?:\.\d+)?\s*times)\s+)?(?:total\s+|aggregate\s+)?fees\s+(?:paid|payable)[^.!?;\n]*/
 
-function liabilityMatch(source: Source, counterparty: string) {
- const words=(value:string)=>value.toLowerCase().replace(/[^\p{L}\p{N}]+/gu,' ').trim()
- const name=words(counterparty)
- if(!name || !` ${words(source.counterparty)} `.includes(` ${name} `))return []
+const partyName=(value:string)=>value.normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{N}\p{M}]+/gu,' ').trim()
+const legalSuffix=/ (?:incorporated|inc|corporation|corp|llc|l l c|limited|ltd|plc|llp|l l p)$/
+
+function counterpartySources(snapshot: Sources,counterparty: string) {
+ const name=partyName(counterparty)
+ const exact=snapshot.filter(source=>partyName(source.counterparty)===name)
+ if(exact.length || !name)return exact
+ const candidates=snapshot.filter(source=>partyName(source.counterparty).replace(legalSuffix,'')===name)
+ if(new Set(candidates.map(source=>partyName(source.counterparty))).size>1)
+  fail('QUESTION_AMBIGUOUS','More than one readable counterparty has that short name. Ask again using the full counterparty name.')
+ return candidates
+}
+
+function liabilityMatch(source: Source) {
  // Only explicit caps with a stated amount or fee formula are interpreted.
- const caps=new RegExp(`(?:${capSubject.source}${capVerb.source}|\\bcap on liability\\s+(?:is|of)|\\bliability cap\\s*:)\\s*(${capAmount.source}|${capFees.source})`,'gi')
- const found=[...source.text.matchAll(caps)].map(m=>{
-  const boundary=Math.max(...['.','!','?',';','\n'].map(char=>source.text.lastIndexOf(char,m.index-1)))
+ const caps=new RegExp(`(?:${capSubject.source}(?:(?:is|shall be|will be)\\s+)?${capVerb.source}|\\b(?:cap on liability|liability cap)\\s*(?:is\\b|:))\\s*(${capAmount.source}|${capFees.source})`,'gi')
+ const found=[...source.text.matchAll(caps)].flatMap(m=>{
+  const boundary=m.index===0?-1:Math.max(...['.','!','?',';','\n'].map(char=>source.text.lastIndexOf(char,m.index-1)))
   const prefix=source.text.slice(boundary+1,m.index)
+  if(/\b(?:no|any)\s+(?:(?:aggregate|total|general|monetary)\s+)*$/i.test(prefix))return []
   const start=m.index-prefix.trimStart().length, end=m.index+m[0].length
   const tail=source.text.slice(end).match(/^[^.!?;\n]*[.!?;]?/)?.[0]??''
   const quote=source.text.slice(start,end+tail.length).trimEnd()
-  return {value:m[1].trim(),citation:passage(source,quote,start)}
+  return [{value:m[1].trim(),citation:passage(source,quote,start)}]
  })
  return found.length?[answerMatch(source,[...new Set(found.map(m=>m.value))].join(' · '),found.map(m=>m.citation))]:[]
 }
@@ -172,12 +209,13 @@ function liabilityMatch(source: Source, counterparty: string) {
 const askLocal: Handler = async (c,p) => {
  requireRole(c.actor,people,'ask the repository')
  const question=text(p,'question',2000),query=parseLocalQuestion(question)
+ if(!query)fail('QUESTION_UNSUPPORTED',"Ask which agreements auto-renew next quarter with a given notice period, or ask for the liability cap with a named counterparty.")
  const installation=await installationSettings(c.db),snapshot=await sources(c,[],true)
  checkContext(snapshot)
- const matches=snapshot.flatMap(source=>query.kind==='renewal'
-  ?renewalMatch(source,query,c.now,installation.rollNoticeDeadlines)
-  :liabilityMatch(source,query.counterparty))
- const id=crypto.randomUUID(),digests=await inputDigests(c,snapshot,question)
+ const matches=query.kind==='renewal'
+  ?snapshot.flatMap(source=>renewalMatch(source,query,c.now,installation.rollNoticeDeadlines))
+  :counterpartySources(snapshot,query.counterparty).flatMap(liabilityMatch)
+ const id=crypto.randomUUID(),digests={...await inputDigests(c,snapshot,question),...(query.kind==='renewal'?{quarter:nextQuarter(c.now).start}:{})}
  return {allowed:people,result:{id,status:'proposed'},checks:await guards(c,snapshot,installation.version,[],'question.askLocal',true),writes:[
   sql("INSERT INTO lk_repository_questions(id,requested_by,question,sources,input_digests,provider,model,prompt_version,settings_version,simulated,status,content,created_at) VALUES(?,?,?,?,?,'local','','',?,0,'proposed',?,?)",id,c.actor.id,question,json(snapshot),json(digests),installation.version,json({matches}),c.now),
  ],audit:[{action:'question.request',summary:'Asked a local question over currently accessible records.'},{action:'question.output',summary:'Retained a cited local answer; no terms, deadlines or agreements changed.'}]}
@@ -263,8 +301,10 @@ async function currentSources(c: Ctx,row: QuestionRow) {
  const local=row.provider==='local'
  const settings=local ? await installationSettings(c.db) : await modelSettings(c.db)
  const disabledTypes='disabledTypes' in settings ? settings.disabledTypes : []
- const stale=(local && row.settings_version!==settings.version) ||
-  parse<{sources:string}>(row.input_digests).sources!==await sha256(canonical(await sources(c,disabledTypes,local)))
+ const digests=parse<{sources:string;quarter?:string;asOf:string}>(row.input_digests)
+ const quarter=digests.quarter??(local && parseLocalQuestion(row.question)?.kind==='renewal'?nextQuarter(Date.parse(digests.asOf)).start:undefined)
+ const stale=(local && row.settings_version!==settings.version) || (!!quarter && quarter!==nextQuarter(c.now).start) ||
+  digests.sources!==await sha256(canonical(await sources(c,disabledTypes,local)))
  return {stale,local,settingsVersion:settings.version,disabledTypes}
 }
 const accept: Handler=async(c,p)=>{

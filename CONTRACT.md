@@ -363,7 +363,7 @@ Accepted findings with proposed wording become tracked changes in the next versi
 #### REVIEW-004 — Ask the repository.
 A person asks questions in plain English ("Which supplier agreements auto-renew next quarter with more than 60 days' notice?", "What is our liability cap with Acme?") and gets an answer with a list of matching agreements and cited passages, built only from agreements and fields the person may access. Answers that rely on proposed, unconfirmed values say so.
 
-The local question path covers next-quarter automatic renewals by notice period and explicit liability caps for named counterparties. It uses readable agreement versions and cited terms without a model account. The model-provider path retains the live evaluation requirement under `REVIEW-006`.
+The local question path covers next-quarter automatic renewals by notice period and explicit liability caps for named counterparties. It uses readable agreement versions and cited terms without a model account. A renewal answer becomes stale when the next UTC calendar quarter changes. If more than one readable counterparty shares a short name, the person supplies the full name. The model-provider path retains the live evaluation requirement under `REVIEW-006`.
 
 *Acceptance:* a journey with a model-provider fake asks both questions over a fixture repository; the first returns the exact matching agreements with their confirmed terms cited, the second cites the clause; a viewer without access to a restricted agreement gets an answer that omits it. The clause is accepted only when a live run under `REVIEW-006` meets the questions bar.
 

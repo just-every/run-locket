@@ -132,7 +132,7 @@
       "executable": false
     },
     "API.md": {
-      "sha256": "874f67a4d26f892b65f7e0be2ebe8e3af8f0164483819a6c246533307450bf55",
+      "sha256": "282fc6b902ac4713ad047b762cf854911d747945bcd967a7f3f3d0f6cf551455",
       "executable": false
     },
     "base-copies.json": {
@@ -144,7 +144,7 @@
       "executable": false
     },
     "CONTRACT.md": {
-      "sha256": "fbde0731317112032ce2a9243934f25f56a752e5f3d9d35bb9210b0a7c6795ca",
+      "sha256": "60baa5eb5db31e3d54113cd940e844dad2ebf63ec0f45a00125b6fa547ddb3f0",
       "executable": false
     },
     "DEMO.md": {
@@ -1992,7 +1992,7 @@
       "executable": false
     },
     "src/locket/commands.ts": {
-      "sha256": "c678346259160f8e2dd745048ed1bbb6f091877b396f5cfb9abf187e8cc052cf",
+      "sha256": "f464edb2c25647543fc5da92d95077ef0866581ce688493e53a521ad4401f8a8",
       "executable": false
     },
     "src/locket/comment-threads.ts": {
@@ -2544,7 +2544,7 @@
       "executable": false
     },
     "src/locket/repository-questions.ts": {
-      "sha256": "401e958a735675cc7cade0268cdb92b1c48a15ca6877132f0ff4ec10475e503a",
+      "sha256": "5f2651fc285759b63bb80f8d0255148110ab323e8eec762f975255c218442865",
       "executable": false
     },
     "src/locket/repository.ts": {
@@ -5512,7 +5512,7 @@
       "executable": false
     },
     "src/ui/repository-questions.tsx": {
-      "sha256": "77dc5d38f7e25c1b2ce8dac315d8fc8f3360ccca21c78b2fadfcfda125ddf37b",
+      "sha256": "b638bd81d759a3a63149ca5bbb97feee00835b9e71e5a403e8e3281aafcd4f27",
       "executable": false
     },
     "src/ui/request-queue.tsx": {
@@ -5944,11 +5944,11 @@
       "executable": false
     },
     "tests/api/repository-questions-fixture.mjs": {
-      "sha256": "11b101e93674886a9b959fe057df3cb2b6b9bde4c5f56b83fd28f2744d10d272",
+      "sha256": "4148e3afa6841f77020af154ae372b51a6b6187fec6796478bf8f193df9b3d78",
       "executable": false
     },
     "tests/api/repository-questions.test.mjs": {
-      "sha256": "41a1acb12275012a73e046fa951129bc4358aaf1e857132d89b92eec6ca76f53",
+      "sha256": "cd7f2f0b319f392c5a27aca4e4cbdb4f9980b01e45e3920455b1d0ace15454f1",
       "executable": false
     },
     "tests/api/review-redlines-fixture.mjs": {
@@ -6332,7 +6332,7 @@
       "executable": false
     },
     "tests/portable.mjs": {
-      "sha256": "bc93e06e37099ef98c0064d52c086e1e0d054656a87554c66b7ab42244413504",
+      "sha256": "c5db15f16c61e13c203ad88cab71a8cfbcbc0910a5d6fc17894d8146bb58e8ab",
       "executable": false
     },
     "tests/runtime.mjs": {

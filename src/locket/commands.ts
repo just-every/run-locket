@@ -118,6 +118,7 @@ export async function runCommand(env: Bindings, actor: Actor, body: unknown, han
   const integrationChecks=await integrationCommandChecks(c,type)
   const completed = async (result: unknown) => {
     result=await completeQuestionCommand(c,type,result)
+    if(type==='question.askLocal')return result
     if (type.startsWith('import.') && type !== 'import.value.confirm') requireRole(c.actor, ['owner'], 'read import outcomes')
     if(type==='import.value.confirm') {
       requireRole(c.actor,['owner','counsel','approver'],'read imported metadata decisions')

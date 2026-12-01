@@ -52,7 +52,7 @@ export function RepositoryQuestions({state,locket,id}:{state:LocketState;locket:
   {error&&<p role="alert">{error}</p>}
   {answer&&<section className="lk-panel" aria-label="Repository answer">
    <h2>{answer.question}</h2>
-   <p>{local?'Local answer':answer.simulated?'Provider simulation':'Live provider'}{(!local||answer.status==='accepted')&&' · '+answer.status} · {answer.stale?'Stale sources — ask again for current terms':'Pinned source versions'}</p>
+   <p>{local?'Local answer':answer.simulated?'Provider simulation':'Live provider'}{(!local||answer.status==='accepted')&&' · '+answer.status} · {answer.stale?'Stale answer. Ask again for a current answer.':'Pinned source versions'}</p>
    {answer.status==='uncertain'&&<p>The provider outcome is unknown or its reply could not be supported by the sources. No answer was retained. This request will not be sent again automatically.</p>}
    {answer.status==='queued'&&<p>This request has not completed. Repeating its command cannot send the provider request twice.</p>}
    {answer.content&&<>

@@ -790,9 +790,11 @@ The API adapter follows the published per-record attachment URL job and authenti
 command without a model account, consent to send documents, or model settings.
 It supports next-quarter automatic renewals by notice period and explicit
 liability caps by counterparty. "More than 60 days" is exclusive and "60+ days"
-is inclusive. The question uses the next UTC calendar quarter. Renewals use
-cited recorded terms, preferring confirmed terms. Liability amounts or fee
-formulas read from clauses are labelled proposed.
+is inclusive. Renewals use cited recorded terms, preferring confirmed terms,
+and the next UTC calendar quarter. A retained renewal answer becomes stale
+when that quarter rolls forward. Liability amounts or fee formulas read from
+clauses are labelled proposed. Use a full counterparty name when a short name
+could refer to more than one readable counterparty (`QUESTION_AMBIGUOUS`).
 
 Local answers use accessible, readable agreement versions, including native
 PDF text when available. A PDF citation includes its rendition identity and
@@ -826,7 +828,8 @@ a live evaluation. This repository ships no live question qualification.
 version-pinned citations. Each quote must exist in the selected agreement;
 recorded term identity, value and confirmation status come from Locket, never
 from the model. Free-text answers remain proposed interpretations. A relied-on
-unconfirmed term is labelled proposed. No match is evidence of an absent term.
+unconfirmed term is labelled proposed. An empty answer reports that the available
+sources yielded no supported match.
 A source change marks the retained record stale. Losing access to any input
 source withdraws the whole old record; ask again over the new accessible set.
 Previous questions are private to the asker, including on command replay.

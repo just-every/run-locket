@@ -17,9 +17,17 @@ test('REVIEW-004 answers renewal and liability questions locally with exact, acc
  const empty=await ask(h.owner,selectionQuestion)
  assert.deepEqual(empty.content.matches,[])
  const pdfQuote='Except for fraud, aggregate liability shall not exceed USD 750,000.'
- const native=await h.owner.command('legacy.import',{title:'Text PDF supplier',type:'supplier',party:{name:'Native PDF LLC',kind:'supplier'},sourceSystem:'Shared drive',sourceId:'questions-native-pdf',signed:true,file:file('native.pdf',pdf(pdfQuote))})
+ const versionClauses=[['auto_renew','yes','This agreement automatically renews.'],['notice_days','65','Give 65 days of notice.'],['end_date','2027-02-01','The initial term ends on 2027-02-01.']]
+ const versionText=versionClauses.map(([, , quote])=>quote).join('\n')
+ const native=await h.owner.command('legacy.import',{title:'Text PDF supplier',type:'other',party:{name:'Native PDF LLC',kind:'supplier'},sourceSystem:'Shared drive',sourceId:'questions-native-pdf',signed:true,text:versionText,file:file('native.pdf',pdf(pdfQuote))})
+ for(const [key,value,quote] of versionClauses){
+  const term=await h.owner.command('term.propose',{agreementId:native.id,key,value,citation:{quote}})
+  await h.owner.command('term.decide',{agreementId:native.id,termId:term.id,decision:'confirm'})
+ }
  await h.scheduled(now)
  const f=await questionFixture(h,{model:false})
+ const importText=(name,source,restricted=false)=>h.owner.command('legacy.import',{title:name,type:'supplier',party:{name,kind:'supplier'},sourceSystem:'Shared drive',sourceId:name,signed:true,restricted,text:source,file:file('agreement.pdf',pdf(source))})
+ await importText('Acme Logistics','Liability is capped at USD 900,000.')
  const viewer=await h.invite('synthetic-locket-local-viewer@example.test','viewer')
  const agent=await h.invite('synthetic-locket-local-agent@example.test','agent')
  const workspace=(await h.owner.state()).questions
@@ -61,6 +69,15 @@ test('REVIEW-004 answers renewal and liability questions locally with exact, acc
  assert.equal(cite.versionId,f.acme.versionId)
  assert.equal(cite.quote,liabilityQuote)
  assert.equal(f.acme.source.slice(cite.start,cite.end),liabilityQuote)
+ const otherAcme=await importText('Acme Inc.','Except for fraud, the total liability of either party shall not exceed USD 1.25 million.',true)
+ await h.owner.command('question.askLocal',{question:liabilityQuestion},{error:'QUESTION_AMBIGUOUS'})
+ const specific=await ask(h.owner,'What is our liability cap with Acme Inc.?')
+ assert.deepEqual(specific.content.matches.map(m=>m.agreementId),[otherAcme.id])
+ assert.equal(specific.content.matches[0].value,'USD 1.25 million')
+ assert.equal(specific.content.matches[0].citations[0].quote,'Except for fraud, the total liability of either party shall not exceed USD 1.25 million.')
+ assert.deepEqual((await ask(viewer,liabilityQuestion)).content.matches.map(m=>m.agreementId),[f.acme.id])
+ await importText('Uncapped Co.','No liability cap is USD 300,000. The parties agree that liability is uncapped.')
+ assert.deepEqual((await ask(h.owner,'What is our liability cap with Uncapped Co.?')).content.matches,[])
 
  const visible=await ask(viewer,selectionQuestion)
  assert.deepEqual(visible.content.matches.map(m=>m.agreementId).sort(),[f.acme.id,f.proposed.id].sort())
@@ -84,7 +101,20 @@ test('REVIEW-004 answers renewal and liability questions locally with exact, acc
  assert.equal(nativeCitation.versionId,native.versionId)
  const rendition=(await h.owner.state()).pdfRenditions.find(r=>r.id===nativeCitation.renditionId)
  assert.equal(rendition.text.slice(nativeCitation.start,nativeCitation.end),pdfQuote)
+ const versionRenewal=await ask(h.owner,"Which other agreements auto-renew next quarter with 65 days' notice?")
+ assert.deepEqual(versionRenewal.content.matches.map(m=>m.agreementId),[native.id])
+ for(const citation of versionRenewal.content.matches[0].citations){
+  assert.equal(citation.renditionId,undefined)
+  assert.equal(versionText.slice(citation.start,citation.end),citation.quote)
+ }
  assert.equal((await h.owner.state()).terms.find(term=>term.agreement_id===f.proposed.id&&term.key==='notice_days').status,'proposed')
+ const beforeQuarterChange=await ask(h.owner,selectionQuestion)
+ await h.setTime(Date.parse('2027-01-01T00:00:00Z'))
+ const returningOwner=await h.signIn('owner@example.test')
+ assert.equal((await readAnswer(returningOwner,beforeQuarterChange.id)).stale,true)
+ await returningOwner.command('question.accept',{id:beforeQuarterChange.id},{error:'STALE'})
+ const next=await ask(returningOwner,selectionQuestion)
+ assert.deepEqual(next.content.matches.map(m=>m.agreementId),[f.records[3].id])
  assert.deepEqual(outbound,[])
 })
 
