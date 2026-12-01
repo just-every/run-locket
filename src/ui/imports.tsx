@@ -63,7 +63,7 @@ export function Imports({ state, locket }: { state: LocketState; locket: Locket 
                 <div><strong>{preview.counts.import}</strong><span>To import</span></div>
                 <div><strong>{batch.kit==='ironclad-records'?preview.rows.filter((r:any)=>r.parentId&&r.outcome==='import').length:preview.counts.withoutCertificate}</strong><span>{batch.kit==='ironclad-records'?'Family links':'Missing certificates'}</span></div>
                 <div><strong>{preview.counts.duplicate}</strong><span>Duplicates</span></div>
-                <div><strong>{preview.counts.missing}</strong><span>Missing evidence</span></div>
+                <div><strong>{preview.counts.missing}</strong><span>{preview.metadataOnly?'Invalid source rows':'Missing evidence'}</span></div>
                 <div><strong>{preview.counts.skip}</strong><span>Not completed</span></div>
               </div>
             </div>

@@ -1,0 +1,96 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { readFile } from 'node:fs/promises'
+import { installation } from './harness.mjs'
+import { file } from './files.mjs'
+import { entity } from '../fixtures/ironclad/archive.mjs'
+
+const filename = 'dashboard-records.csv'
+const csv = await readFile(new URL(`../fixtures/ironclad/${filename}`, import.meta.url))
+const search = async (client, query) => (await (await client.request(`/api/locket/search?q=${encodeURIComponent(query)}`)).json()).results
+const batch = async (client, id) => (await client.state()).imports.find(item => item.id === id)
+
+async function finish(client, command, batchId) {
+  let result
+  do {
+    const { version, fingerprint } = await batch(client, batchId)
+    result = await client.command(command, { batchId, version, fingerprint, reason: 'Undo unused test import' })
+  } while (['applying', 'undoing'].includes(result.status))
+  return result.status
+}
+
+test('Ironclad Dashboard CSV imports reviewed metadata with repeatable, company-scoped results', async t => {
+  const a = await installation(), b = await installation()
+  t.after(async () => { await Promise.all([a.close(), b.close()]) })
+  const entityId = (await a.owner.command('entity.save', entity)).id
+  const otherEntityId = (await a.owner.command('entity.save', { ...entity, legalName: 'Linden Holdings LLC' })).id
+  const viewer = await a.invite('warehouse@example.test', 'viewer')
+  const source = { kit: 'ironclad-records', metadataOnly: true, label: 'Dashboard at cutover', manifest: file(filename, csv) }
+  const catalogue = await a.owner.command('import.inspect', source)
+  assert.equal(catalogue.records, 18)
+  assert.equal(catalogue.mapping.properties['Counterparty Name'], 'counterparty')
+  assert.deepEqual(catalogue.unmapped, ['Region'])
+  const mapping = {
+    types: { ...catalogue.mapping.types, 'Master Services Agreement': 'supplier', 'Supplier Agreement': 'supplier' },
+    properties: { ...catalogue.mapping.properties, Region: 'skip' },
+  }
+  const input = { ...source, entityId, mapping }
+  await viewer.command('import.preview', input, { error: 'FORBIDDEN' })
+  const bad = Buffer.from(csv.toString().replace('2024-02-29', '2025-02-29'))
+  const malformed = await a.owner.command('import.preview', { ...input, manifest: file(filename, bad) }, { error: 'IRONCLAD_VALUE' })
+  assert.match(malformed.error.message, /CSV data row 10 \(rec-010\), effective_date/)
+  const preview = await a.owner.command('import.preview', input)
+  assert.deepEqual(preview.counts, { rows: 18, import: 12, skip: 2, duplicate: 1, missing: 3, orphanFiles: 0, withoutCertificate: 0 })
+  const review = JSON.parse((await batch(a.owner, preview.batchId)).preview)
+  assert.match(review.rows[5].notes.join(' '), /Counterparty is blank/)
+  assert.match(review.rows[6].notes.join(' '), /Record Name is blank/)
+  assert.match(review.rows[12].notes[0], /Identical Record Id/)
+  assert.ok(review.rows.slice(13, 15).every(row => /Conflicting rows/.test(row.notes[0])))
+  assert.match(review.rows[15].notes[0], /no repository record ID/)
+  assert.match(review.rows[16].notes[0], /Record Type/)
+  assert.equal((await a.owner.state()).agreements.length, 0)
+  const competing = await a.owner.command('import.preview', input)
+  assert.equal(await finish(a.owner, 'import.apply', preview.batchId), 'applied')
+  const { version, fingerprint } = await batch(a.owner, competing.batchId)
+  await a.owner.command('import.apply', { batchId: competing.batchId, version, fingerprint }, { error: 'STALE' })
+
+  const state = await a.owner.state()
+  assert.equal(state.agreements.length, 12)
+  assert.ok(state.agreements.every(row => row.entity_id === entityId && row.restricted === 1 && row.status === 'imported' && row.current_version_id === null))
+  assert.equal(state.executions.length, 0)
+  assert.equal(state.renewals.length, 0)
+  assert.ok(state.artifacts.every(row => row.role === 'import_source'))
+  const byRecord = id => state.agreements.find(agreement => state.artifacts.some(artifact => artifact.agreement_id === agreement.id && artifact.source_id === id))
+  const msa = byRecord('rec-001'), amendment = byRecord('rec-002'), akari = byRecord('rec-003')
+  assert.equal(msa.title, 'Northwind, Inc. "Blue" MSA')
+  assert.equal(msa.type, 'supplier')
+  assert.equal(amendment.parent_id, msa.id)
+  assert.equal(amendment.relation, 'amends')
+  assert.equal(state.parties.find(party => party.id === akari.party_id).name, '株式会社あかり')
+  assert.equal(byRecord('rec-007').title, 'rec-007')
+  assert.equal(byRecord('rec-011').title, 'Cloud services,\nPhase II')
+  const leapDay = state.terms.find(term => term.agreement_id === byRecord('rec-010').id && term.key === 'effective_date')
+  assert.deepEqual([leapDay.value, leapDay.status], ['2024-02-29', 'proposed'])
+  assert.equal((await search(a.owner, 'wf-003'))[0].id, akari.id)
+
+  const duplicate = await a.owner.command('import.preview', { ...input, entityId: otherEntityId })
+  assert.equal(duplicate.counts.import, 0)
+  assert.equal(duplicate.counts.duplicate, 13)
+  assert.equal((await a.owner.state()).agreements.length, 12)
+  const childCsv = Buffer.from(`Record Id,Record Type,Record Name,Parent Id\nrec-020,Amendment,Cross-entity amendment,rec-001\n`)
+  await a.owner.command('import.preview', { ...input, entityId: otherEntityId, manifest: file(filename, childCsv) }, { error: 'IRONCLAD_FAMILY' })
+  assert.deepEqual(await search(viewer, 'rec-001'), [])
+  assert.deepEqual((await viewer.state()).imports, [])
+  const sourceArtifact = state.artifacts.find(row => row.source_id === 'rec-001')
+  assert.equal((await viewer.request(`/api/locket/files/${sourceArtifact.id}`)).status, 404)
+  assert.deepEqual(await search(b.owner, 'rec-001'), [])
+  await b.owner.command('import.apply', { batchId: preview.batchId, version: 1, fingerprint: preview.fingerprint }, { error: 'NOT_FOUND' })
+  assert.equal((await b.owner.command('import.preview', { ...source, mapping })).counts.import, 12)
+
+  assert.equal(await finish(a.owner, 'import.undo', preview.batchId), 'undone')
+  assert.equal((await a.owner.state()).agreements.length, 0)
+  const archive = await (await a.owner.request('/api/locket/export')).json()
+  const original = archive.importJournal.find(journal => journal.batchId === preview.batchId).originals.find(item => item.name === filename)
+  assert.deepEqual(Buffer.from(original.original.base64, 'base64'), csv)
+  assert.equal((await a.owner.command('import.preview', input)).counts.import, 12)
+})

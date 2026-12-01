@@ -155,7 +155,7 @@ const previewImport: Handler = async (c, p) => {
 const inspectIronclad: Handler = async (c, p) => {
   requireRole(c.actor, may.imports, 'review Ironclad mappings')
   const input = await readIroncladInput(p)
-  return { allowed: may.imports, result: { ...mappingCatalogue(input, p.mapping), records: input.records.length, files: input.files.length, families: input.records.filter(r=>r.parentId).map(r=>({recordId:r.id,parentId:r.parentId,relation:r.relation,type:r.type})) }, writes: [], audit: [{ action: 'import.inspect', summary: `Inspected Ironclad source ${input.label}; no agreements imported.` }] }
+  return { allowed: may.imports, result: { ...mappingCatalogue(input, p.mapping), records: input.records.length, files: input.files.length, families: input.records.filter(r=>r.parentId&&!r.issue).map(r=>({recordId:r.id,parentId:r.parentId,relation:r.relation,type:r.type})) }, writes: [], audit: [{ action: 'import.inspect', summary: `Inspected Ironclad source ${input.label}; no agreements imported.` }] }
 }
 
 async function previewIronclad(c: Ctx, p: Record<string, unknown>) {
@@ -172,7 +172,7 @@ async function previewIronclad(c: Ctx, p: Record<string, unknown>) {
   const summary = { ...result.summary, fingerprint: plan.fingerprint, jobId: job.id, kitCounts: plan.counts }
   return { allowed: may.imports, result: { batchId, counts: summary.counts, fingerprint: plan.fingerprint }, checks: result.checks,
     writes: [sql('INSERT INTO lk_import_batches VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,1)', batchId, IRONCLAD, 'previewed', input.label, json(summary), plan.fingerprint, job.id, c.actor.id, c.now, null, null, null, null, null)],
-    audit: [{ action: 'import.preview', summary: `Ironclad dry run ${input.label}: ${summary.counts.import} to import, ${summary.counts.duplicate} duplicates, ${summary.counts.missing} missing documents; mappings reviewed.` }] }
+    audit: [{ action: 'import.preview', summary: `Ironclad dry run ${input.label}: ${summary.counts.import} to import, ${summary.counts.duplicate} duplicates, ${summary.counts.missing} missing ${input.metadataOnly ? 'or conflicting source details' : 'documents'}; mappings reviewed.` }] }
 }
 
 function reviewedChecks(batch: any): Sql[] {
@@ -230,8 +230,8 @@ const applyImport: Handler = async (c, p) => {
     result: { batchId: batch.id, status: 'applied', job: { state: job.state, checkpoint: job.checkpoint, total: job.total } },
     writes: [sql("UPDATE lk_import_batches SET status='applied', applied_by=?, applied_at=?, version=version+1 WHERE id=?", c.actor.id, c.now, batch.id)],
     checks: [...checks, sql("EXISTS(SELECT 1 FROM lk_import_batches WHERE id=? AND status='previewed' AND version=?)", batch.id,batch.version)],
-    audit: [{ action: 'import.apply', summary: `Applied ${batch.source_label}: ${plural(summary.counts.import, 'agreement')} imported with original files and ${batch.kit===IRONCLAD?'labelled imported execution history':'certificates'}` },
-      ...(batch.kit===IRONCLAD?(await c.db.prepare("SELECT DISTINCT agreement_id FROM lk_artifacts WHERE source_system='ironclad' AND json_extract(provenance,'$.batch')=? AND agreement_id IS NOT NULL").bind(batch.id).all<{agreement_id:string}>()).results.map(row=>({action:'import.agreement',agreementId:row.agreement_id,summary:`Imported Ironclad agreement from reviewed batch ${batch.id}; originals retained, signature evidence requires human review.`})):[])],
+    audit: [{ action: 'import.apply', summary: `Applied ${batch.source_label}: ${plural(summary.counts.import, 'agreement')} imported ${reviewed.metadataOnly ? 'from metadata' : `with original files and ${batch.kit===IRONCLAD?'labelled imported execution history':'certificates'}`}` },
+      ...(batch.kit===IRONCLAD?(await c.db.prepare("SELECT DISTINCT agreement_id FROM lk_artifacts WHERE source_system='ironclad' AND json_extract(provenance,'$.batch')=? AND agreement_id IS NOT NULL").bind(batch.id).all<{agreement_id:string}>()).results.map(row=>({action:'import.agreement',agreementId:row.agreement_id,summary:`Imported Ironclad agreement from reviewed batch ${batch.id}; ${reviewed.metadataOnly ? 'original CSV retained in the journal.' : 'originals retained, signature evidence requires human review.'}`})):[])],
   }
 }
 

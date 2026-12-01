@@ -184,7 +184,7 @@
       "executable": false
     },
     "docs/move-in.md": {
-      "sha256": "b5f63449b98ca3be7e64453ff722db77a6ba2ffa9d8637cd5c1104440d5f1af1",
+      "sha256": "51944b7c2863f727941276a461fca82adfd0ba0fc5a1d559167e1a2803b8122b",
       "executable": false
     },
     "docs/people-and-roles.md": {
@@ -224,7 +224,7 @@
       "executable": false
     },
     "IMPORT.md": {
-      "sha256": "ec7cd3e9534993f432aa92e96d1b3b89011701750a4505882be0ca63292c4857",
+      "sha256": "cbe38413b30aef9f6263076d6c0b6e5c1affece599a859cc0af63ad59f4b8007",
       "executable": false
     },
     "LICENSE": {
@@ -2180,11 +2180,11 @@
       "executable": false
     },
     "src/locket/imports/adapter.ts": {
-      "sha256": "882ec5f3e8103257531a0de5ae1bfb5573e242b011e21b43ff7559f690da31ed",
+      "sha256": "7905e1ce1ca92945cb822a7ade43ae30335dbcab1ca2135877198353601c11a9",
       "executable": false
     },
     "src/locket/imports/commands.ts": {
-      "sha256": "164150dfafae895d6fe274b37e16334777ca081195a6014f289988c36e69b950",
+      "sha256": "0712f9fca36089bb5b04d93f807583f48aed1b2e7f11e3f9ed0ff69d47c59985",
       "executable": false
     },
     "src/locket/imports/csv.ts": {
@@ -2208,11 +2208,11 @@
       "executable": false
     },
     "src/locket/imports/ironclad-plan.ts": {
-      "sha256": "75d9a6c61afd64532407ab2041810c084d9d5ba76ed883f1dbe264ab339f48cf",
+      "sha256": "e76d08fdb02f6b0a51ecd59ff0c6551a114344fc7e8afe7fe4d3a7d2fb396a69",
       "executable": false
     },
     "src/locket/imports/ironclad.ts": {
-      "sha256": "f01087d6a11942bf5b6ae3e4c09b07526da147109bc36e9007cdeb5d7f4f73fc",
+      "sha256": "5609aa3e5182e2ae6b39ae5d3d925597f75e2fa08005caf03cb5dcb65b087200",
       "executable": false
     },
     "src/locket/imports/spreadsheet.ts": {
@@ -5376,7 +5376,7 @@
       "executable": false
     },
     "src/ui/imports.tsx": {
-      "sha256": "d2e07ff4106c3df6aacdc0641213f626750eaa6d56aece091018cb70f167aee0",
+      "sha256": "b7d428d0901a1604362266957c99152ef2637453531d57ef1c2c58baac06e3a6",
       "executable": false
     },
     "src/ui/installation.tsx": {
@@ -5404,7 +5404,7 @@
       "executable": false
     },
     "src/ui/ironclad-import.tsx": {
-      "sha256": "814febf4a8089878e7b8d6265c642a528dcb962f6111e3da591826980ba31d78",
+      "sha256": "4366f7d622984802a742bd0cf614547abc4a226a8ebce26e6dfb24f6ea357072",
       "executable": false
     },
     "src/ui/library.tsx": {
@@ -5837,6 +5837,10 @@
     },
     "tests/api/ironclad-controls-journey.mjs": {
       "sha256": "bd59719afdab97d505bdbf28d45256af7ecfe890ad6ab29cd0e27339752982ca",
+      "executable": false
+    },
+    "tests/api/ironclad-dashboard-csv.test.mjs": {
+      "sha256": "38d7b8a917a421549866519ff92f0ea7f792d67f0b7da49a5eb99d7828f893d6",
       "executable": false
     },
     "tests/api/ironclad-inheritance-journey.mjs": {
@@ -6319,8 +6323,12 @@
       "sha256": "260e5f00b2c736b456d6ec661c214d32fc7ca222f7dd8e8beedb5afdc8204def",
       "executable": false
     },
+    "tests/fixtures/ironclad/dashboard-records.csv": {
+      "sha256": "5b6e1ef353d64b0b9788e17cf7ccf0450f98ad2aa07e5a01559da4e237582d5b",
+      "executable": false
+    },
     "tests/fixtures/ironclad/README.md": {
-      "sha256": "632f2b4ac4cfdc4baeb9811e9dabd783b013f93a08970bcf08f97f1a0dd75c76",
+      "sha256": "e0571dce52ff649a90b6edf6f630139309518c514f3b05065b9474414839f37c",
       "executable": false
     },
     "tests/operations-live-client.mjs": {
