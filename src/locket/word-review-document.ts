@@ -4,7 +4,7 @@ import { fail } from './model'
 import type { WordPart } from './word-template-document'
 import { WORD_NS, REL_NS, type XmlNode, appendXml, assertSafeWordParts, attr, cloneXml, elements, ensureWordPrefix, isWord, local, makeXml, namespace, partXml, relationshipTarget, replaceXml, rootXml, serializeXml, setAttrs, textXml, walk, withXml, wordAttr, xmlText } from './word-xml'
 
-export interface WordReviewChange {id:string;kind:'insertion'|'deletion'|'moveFrom'|'moveTo'|'formatting';author:string;date:string|null;start:number;end:number;before:string;after:string}
+export interface WordReviewChange {id:string;kind:'insertion'|'deletion'|'moveFrom'|'moveTo'|'formatting'|'paragraphBreakInsertion'|'paragraphBreakDeletion'|'tableRowInsertion'|'tableRowDeletion';author:string;date:string|null;start:number;end:number;before:string;after:string}
 export interface WordReviewComment {id:string;author:string;date:string|null;body:string;start:number;end:number;quote:string;parentId?:string|null}
 interface Range {start:number;end:number}
 interface Segment extends Range {node:XmlNode;run?:XmlNode;paragraph:XmlNode;value:string}
@@ -21,6 +21,23 @@ function formatSummary(node:XmlNode):string {
  return values.join('; ')||'Default formatting'
 }
 const ancestor=(node:XmlNode,test:(node:XmlNode)=>boolean):XmlNode|undefined=>{for(let at=node.parent;at;at=at.parent)if(test(at))return at;return undefined}
+const property=(node:XmlNode,name:string)=>elements(node).find(child=>isWord(child,name))
+interface StructuralChange {owner:XmlNode;structure:'paragraph'|'row';inserted:boolean}
+function rowContainerParent(container:XmlNode):XmlNode|undefined {
+ if(isWord(container,'customXml'))return container.parent
+ if(isWord(container,'sdtContent')&&container.parent&&isWord(container.parent,'sdt'))return container.parent.parent
+}
+function structuralChange(node:XmlNode):StructuralChange|undefined {
+ const props=node.parent,container=props?.parent,owner=container?.parent
+ if(!props||!container||!owner||!(isWord(node,'ins')||isWord(node,'del')))return
+ const inserted=isWord(node,'ins')
+ if(isWord(props,'rPr')&&isWord(container,'pPr')&&isWord(owner,'p'))return {owner,structure:'paragraph',inserted}
+ if(isWord(props,'trPr')&&isWord(container,'tr')){
+  for(let block:XmlNode|undefined=owner;block;block=rowContainerParent(block)){
+   if(isWord(block,'tbl'))return {owner:container,structure:'row',inserted}
+  }
+ }
+}
 const revisionText=(node:XmlNode):string=>{
  if(isWord(node,'t')||isWord(node,'delText'))return xmlText(node)
  if(isWord(node,'tab'))return '\t'
@@ -34,7 +51,7 @@ function unsupportedRevisions(tree:XmlNode):void {
  for(const node of walk(tree))if(isWord(node)){
   const name=local(node.name)
   if(['cellIns','cellDel','cellMerge','numberingChange','tblPrExChange'].includes(name)||/^(?:customXml|conflict).*(?:RangeStart|RangeEnd|Ins|Del)$/.test(name))fail('DOCX_UNSUPPORTED',`The Word revision ${name} cannot be reviewed without losing its structure.`)
-  if(kinds[name]&&ancestor(node,n=>isWord(n,'rPr')||isWord(n,'pPr')||isWord(n,'trPr')))fail('DOCX_UNSUPPORTED','Paragraph-mark and table-row revisions need resolution in Word before review.')
+  if(kinds[name]&&ancestor(node,n=>isWord(n,'rPr')||isWord(n,'pPr')||isWord(n,'trPr'))&&!structuralChange(node))fail('DOCX_UNSUPPORTED','This Word revision is in an unsupported paragraph or row property.')
   if(/Change$/.test(name)&&!propertyChange(node))fail('DOCX_UNSUPPORTED',`The Word revision ${name} is not supported.`)
  }
 }
@@ -42,7 +59,7 @@ function reviewModel(parts:WordPart[]):ReviewModel {
  assertSafeWordParts(parts)
  const tree=partXml(parts,'word/document.xml');unsupportedRevisions(tree)
  const ranges=new Map<XmlNode,Range>(),segments:Segment[]=[],paragraphs=new Map<XmlNode,Range>(),anchors=new Map<string,Range>()
- const changeNodes=new Map<string,XmlNode>(),changes:WordReviewChange[]=[],moveGroups=new Map<string,string[]>(),activeMoves=new Map<string,{id:string;name:string}>()
+ const changeNodes=new Map<string,XmlNode>(),changes:WordReviewChange[]=[],moveGroups=new Map<string,string[]>(),activeMoves=new Map<string,{id:string;name:string}>(),structuralOwners=new Set<XmlNode>()
  let text='',paragraphCount=0
  const visit=(node:XmlNode,hidden=false,paragraph?:XmlNode,run?:XmlNode):void=>{
   // Property snapshots contain obsolete values, never rendered document text.
@@ -79,6 +96,18 @@ function reviewModel(parts:WordPart[]):ReviewModel {
  for(const node of walk(tree))if(isWord(node)&&(kinds[local(node.name)]||propertyChange(node))){
   const id=wordAttr(node,'id');if(id===undefined||changeNodes.has(id))fail('DOCX_REVIEW','Tracked changes need distinct identifiers.')
   changeNodes.set(id!,node)
+  const structure=structuralChange(node)
+  if(structure){
+   const {owner,inserted}=structure,range=ranges.get(owner)
+   if(!range||structuralOwners.has(owner)||elements(node).length)fail('DOCX_UNSUPPORTED','A paragraph break or row has conflicting or unreadable Word revisions.')
+   structuralOwners.add(owner)
+   const row=structure.structure==='row'
+   const start=row?(paragraphs.get(walk(owner).find(n=>isWord(n,'p'))!)?.start??range!.start):range!.end
+   const value=row?text.slice(start,range!.end):'\n'
+   const kind=row?(inserted?'tableRowInsertion':'tableRowDeletion'):(inserted?'paragraphBreakInsertion':'paragraphBreakDeletion')
+   changes.push({id:id!,kind,author:wordAttr(node,'author')??'',date:wordAttr(node,'date')??null,start,end:range!.end,before:inserted?'':value,after:inserted?value:''})
+   continue
+  }
   const kind=propertyChange(node)?'formatting':kinds[local(node.name)]
   let range=ranges.get(node)??{start:0,end:0}
   if(kind==='formatting'){
@@ -117,6 +146,102 @@ export function inspectWordReview(parts:WordPart[]):{text:string;changes:WordRev
  return {text:model.text,changes:model.changes,comments}
 }
 
+function prependParagraphContent(p:XmlNode,next:XmlNode):void {
+ const nextProps=property(next,'pPr'),props=property(p,'pPr')
+ const content=p.children.filter(child=>child!==props)
+ // The surviving paragraph mark carries the combined paragraph's properties.
+ // Preserve any namespace bindings declared locally on the removed paragraph.
+ for(const child of content){
+  if(child.name){
+   const bindings=Object.fromEntries(Object.entries(p.attrs).filter(([key])=>(key==='xmlns'||key.startsWith('xmlns:'))&&!Object.hasOwn(child.attrs,key)))
+   if(Object.keys(bindings).length)setAttrs(child,{...bindings,...child.attrs})
+  }
+  child.parent=next
+ }
+ next.children.splice(nextProps?next.children.indexOf(nextProps)+1:0,0,...content)
+ replaceXml(p,[])
+}
+
+function restoreWordProperties(current:XmlNode,snapshot:XmlNode):void {
+ const restored=cloneXml(snapshot)
+ const markProperties=isWord(current,'pPr')?property(current,'rPr'):current
+ const marker=markProperties&&elements(markProperties).find(node=>structuralChange(node))
+ if(marker){
+  if(!isWord(current,'pPr'))appendXml(restored,marker)
+  else {
+   let properties=elements(restored).find(node=>local(node.name)==='rPr')
+   if(!properties){
+    properties=makeXml(markProperties!.name,{...markProperties!.attrs})
+    properties.parent=restored
+    const section=elements(restored).find(node=>local(node.name)==='sectPr')
+    restored.children.splice(section?restored.children.indexOf(section):restored.children.length,0,properties)
+   }
+   appendXml(properties,marker)
+  }
+ }
+ replaceXml(current,[restored])
+}
+
+function hasTableRows(container:XmlNode):boolean {
+ return container.children.some(child=>isWord(child,'tr')||
+  (isWord(child,'customXml')||isWord(child,'sdt')||isWord(child,'sdtContent'))&&hasTableRows(child))
+}
+
+function removeWordRow(row:XmlNode,tree:XmlNode,removedBlocks:Set<XmlNode>):void {
+ let block=row
+ while(block.parent){
+  const container=block.parent
+  removedBlocks.add(block)
+  replaceXml(block,[])
+  if(hasTableRows(container))return
+  if(isWord(container,'tbl')){
+   // Dropping the final row also drops table-level range markers.
+   removedBlocks.add(container)
+   const needsParagraph=!elements(container.parent!).some(node=>node!==container&&walk(node).some(child=>isWord(child,'p')))
+   if(needsParagraph)ensureWordPrefix(tree)
+   replaceXml(container,needsParagraph?[makeXml('w:p')]:[])
+   return
+  }
+  block=isWord(container,'sdtContent')?container.parent!:container
+ }
+}
+
+function relocateRowCommentAnchors(tree:XmlNode,originalOrder:XmlNode[],removedBlocks:Set<XmlNode>):void {
+ if(!removedBlocks.size)return
+ const survivors=new Set(walk(tree)),placements=new Map<XmlNode,XmlNode[]>()
+ const fallback=[...survivors].find(node=>isWord(node,'p'))
+ if(!fallback)fail('DOCX_UNSUPPORTED','A Word review needs a surviving main-body paragraph.')
+ const last=originalOrder.findLast(node=>survivors.has(node)&&isWord(node,'p'))??fallback!
+ const trailing:XmlNode[]=[]
+ let next:XmlNode|undefined
+ for(let index=originalOrder.length-1;index>=0;index--){
+  const node=originalOrder[index]
+  if(survivors.has(node)){
+   if(isWord(node,'p'))next=node
+   continue
+  }
+  if(!(isWord(node,'commentRangeStart')||isWord(node,'commentRangeEnd')||isWord(node,'commentReference')))continue
+  const id=wordAttr(node,'id')
+  if(id===undefined||!ancestor(node,parent=>removedBlocks.has(parent)))continue
+  // Build a fresh marker so its namespace does not depend on the removed row.
+  const marker=makeXml(`w:${local(node.name)}`,{'w:id':id})
+  const anchor=isWord(node,'commentReference')?makeXml('w:r',{},[marker]):marker
+  if(!next){trailing.push(anchor);continue}
+  let anchors=placements.get(next)
+  if(!anchors){anchors=[];placements.set(next,anchors)}
+  anchors.push(anchor)
+ }
+ if(!placements.size&&!trailing.length)return
+ ensureWordPrefix(tree)
+ for(const anchor of trailing.reverse())appendXml(last,anchor)
+ for(const [paragraph,anchors] of placements){
+  anchors.reverse()
+  const props=property(paragraph,'pPr')
+  for(const anchor of anchors)anchor.parent=paragraph
+  paragraph.children.splice(props?paragraph.children.indexOf(props)+1:0,0,...anchors)
+ }
+}
+
 export function resolveWordReview(parts:WordPart[],decisions:Record<string,'accept'|'reject'>):WordPart[] {
  const model=reviewModel(parts),resolved=new Map<string,'accept'|'reject'>()
  for(const [id,decision] of Object.entries(decisions)){
@@ -130,18 +255,34 @@ export function resolveWordReview(parts:WordPart[],decisions:Record<string,'acce
   if(new Set(choices).size>1)fail('WORD_CHANGE','The source and destination of a tracked move must have the same decision.')
   if(choices.length)for(const key of group)resolved.set(key,choices[0]!)
  }
+ const removedRows=new Set<XmlNode>()
+ const pendingInside=(owner:XmlNode,except?:XmlNode)=>walk(owner).some(node=>{
+  const id=wordAttr(node,'id')
+  return node!==except&&id!==undefined&&model.changeNodes.get(id)===node&&!resolved.has(id)
+ })
  // Reject decisions which would discard a separately undecided nested revision.
  for(const [id,node] of model.changeNodes){const choice=resolved.get(id);if(!choice)continue
+  if(propertyChange(node)&&choice==='reject'){
+   const owner=node.parent!
+   const marker=elements(isWord(owner,'pPr')?property(owner,'rPr')??owner:owner).find(child=>structuralChange(child))
+   if(pendingInside(owner,marker))fail('WORD_CHANGE','Resolve the changes nested inside these Word properties together.')
+  }
   const removes=(isWord(node,'ins')||isWord(node,'moveTo'))&&choice==='reject'||(isWord(node,'del')||isWord(node,'moveFrom'))&&choice==='accept'
-  if(removes&&walk(node).slice(1).some(n=>wordAttr(n,'id')!==undefined&&model.changeNodes.get(wordAttr(n,'id')!)===n&&!resolved.has(wordAttr(n,'id')!)))fail('WORD_CHANGE','Resolve the changes nested inside this passage together.')
+  if(!removes)continue
+  const structural=structuralChange(node)
+  const discarded=structural?.structure==='row'?structural.owner:structural?property(structural.owner,'pPr')!:node
+  if(pendingInside(discarded))fail('WORD_CHANGE','Resolve the changes nested inside this passage together.')
+  if(structural?.structure==='row')removedRows.add(structural.owner)
  }
- const nodes=walk(model.tree).reverse()
+ const originalOrder=walk(model.tree),nodes=[...originalOrder].reverse(),restoredProperties=new Set<XmlNode>()
  for(const node of nodes){const id=wordAttr(node,'id'),decision=id===undefined?undefined:resolved.get(id);if(!decision||model.changeNodes.get(id!)!==node)continue
+  if(structuralChange(node)||ancestor(node,n=>removedRows.has(n)||restoredProperties.has(n)))continue
   if(propertyChange(node)){
    const parent=node.parent!,snapshots=elements(node)
    if(snapshots.length!==1||local(snapshots[0].name)!==local(parent.name))fail('DOCX_UNSUPPORTED','A formatting revision has no complete prior-property snapshot.')
    if(decision==='reject'){
-    const snapshot=cloneXml(snapshots[0]);replaceXml(parent,[snapshot])
+    restoreWordProperties(parent,snapshots[0])
+    restoredProperties.add(parent)
    }else replaceXml(node,[])
   }else {
    const keep=(isWord(node,'ins')||isWord(node,'moveTo'))?decision==='accept':decision==='reject'
@@ -157,6 +298,20 @@ export function resolveWordReview(parts:WordPart[],decisions:Record<string,'acce
   const group=groupName?model.moveGroups.get(groupName):undefined
   if(group?.some(id=>resolved.has(id))||key&&nodes.some(n=>isWord(n,from?'moveFromRangeStart':'moveToRangeStart')&&wordAttr(n,'id')===key&&model.moveGroups.get(wordAttr(n,'name')??key)?.some(id=>resolved.has(id))))replaceXml(node,[])
  }
+ const removedBlocks=new Set<XmlNode>()
+ for(const node of nodes){
+  const structural=structuralChange(node),id=wordAttr(node,'id'),decision=id===undefined?undefined:resolved.get(id)
+  if(!structural||!decision||model.changeNodes.get(id!)!==node)continue
+  const {owner,structure,inserted}=structural
+  if(ancestor(owner,n=>removedRows.has(n)))continue
+  const retain=inserted?decision==='accept':decision==='reject'
+  if(retain){replaceXml(node,[]);continue}
+  if(structure==='row'){removeWordRow(owner,model.tree,removedBlocks);continue}
+  const siblings=elements(owner.parent!),next=siblings[siblings.indexOf(owner)+1],props=property(owner,'pPr')
+  if(!next||!isWord(next,'p')||props&&property(props,'sectPr'))fail('DOCX_UNSUPPORTED','Removing this paragraph break would cross a Word block or section boundary.')
+  prependParagraphContent(owner,next!)
+ }
+ relocateRowCommentAnchors(model.tree,originalOrder,removedBlocks)
  return withXml(parts,'word/document.xml',model.tree)
 }
 

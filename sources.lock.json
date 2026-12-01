@@ -116,7 +116,7 @@
       "executable": false
     },
     "ACCEPTANCE.md": {
-      "sha256": "876d8c3234ea6108206fac78be6e906fd13b74184584ce681de0bc1f8bd98409",
+      "sha256": "8dee4730265d19a8b605d115ae7d3d7c163d53db8ba3506bdc62e261b75328c6",
       "executable": false
     },
     "agent-surface.json": {
@@ -132,7 +132,7 @@
       "executable": false
     },
     "API.md": {
-      "sha256": "ef5dbf5a588496d9d43e3e887efc6d2ad9e1ce4b27a7b9e643a53143d5a7ce82",
+      "sha256": "a19407e0a853d0acada6a9d7766387e8e9f58121461cb4ddf0eeab6dda8b0f1e",
       "executable": false
     },
     "base-copies.json": {
@@ -144,7 +144,7 @@
       "executable": false
     },
     "CONTRACT.md": {
-      "sha256": "7726fe74bf680f653ff0639c974f018dd9193df91a6f7232d4562f1b62287e95",
+      "sha256": "facb9583ccc9dfca269fed390cf1c98a727c00b89a9c2a5efd0e67483ba892a4",
       "executable": false
     },
     "DEMO.md": {
@@ -176,7 +176,7 @@
       "executable": false
     },
     "docs/CLAIMS.md": {
-      "sha256": "f511a97d9387bf8803126a85f723b44bd77e89d6154dbe2ecd76f4c116759149",
+      "sha256": "0da01ffdc1aec39e9984d6c44daf5660e8f8efe11fd28943c111b46981f9f314",
       "executable": false
     },
     "docs/getting-started.md": {
@@ -2776,7 +2776,7 @@
       "executable": false
     },
     "src/locket/word-review-document.ts": {
-      "sha256": "dee8ffe5ef48f3b260e00947a265a21279e6ab248c62dd54aa17cd331b71e7f0",
+      "sha256": "ec071ae2da64d2c4f5d5acd62d5130e66c3904dceb4cce5618365d61e8153c38",
       "executable": false
     },
     "src/locket/word-review-records.ts": {
@@ -5764,7 +5764,7 @@
       "executable": false
     },
     "src/ui/word-review.tsx": {
-      "sha256": "ef1d4b62301076356822ce08d470db86b78744c8751010939bee6f246c947aa6",
+      "sha256": "6803e9a9af035f97b43464084e87bee82ee20fa08d81772599128c328a8cb284",
       "executable": false
     },
     "src/ui/word-template.tsx": {
@@ -5840,7 +5840,7 @@
       "executable": false
     },
     "tests/api/browser-edits.test.mjs": {
-      "sha256": "9decd3436f29f3c0b3a8ff27bdaf8e5c2095a4962878b6add12adad95576c588",
+      "sha256": "a6bffdb3fcc034de08488187f0dae0160f5f3eb506b11bc5cb2dc3ba6e24d0ea",
       "executable": false
     },
     "tests/api/bulk-reminders-fixture.mjs": {
@@ -6140,7 +6140,7 @@
       "executable": false
     },
     "tests/api/word-review-fixture.mjs": {
-      "sha256": "5d76171bc8a41bd6008e1ffb765e09743da2fc41766f842a2ebd8e16a2286f29",
+      "sha256": "21a4316a8bc07f9273835dc88ccf9f317d53e9776e153eff7cca0f93b75f36fd",
       "executable": false
     },
     "tests/api/word-template-fixture.mjs": {
@@ -6460,11 +6460,11 @@
       "executable": false
     },
     "tests/browser/word-review-open.mjs": {
-      "sha256": "2fb6af584c7e611ca8bf0c4d990cb71577810a491285c443db38434cf376e8fd",
+      "sha256": "423cf905cb1817fc5178786ca9e45b4ee08a2c6fabdf81be2aa351bddd9b63b4",
       "executable": false
     },
     "tests/browser/word-review.spec.ts": {
-      "sha256": "edbf9f6184022348396393fb1604e1032e8f1195132cd813eb0dbc41601436d3",
+      "sha256": "74a31d0863f635e31317d96af95e8950fbdfa557ec1f5433bab1063d149a368c",
       "executable": false
     },
     "tests/browser/word-template-open.mjs": {
@@ -6528,7 +6528,7 @@
       "executable": false
     },
     "tests/portable.mjs": {
-      "sha256": "53cd4f6d88e73490cd6e1d9519ec044340b93458f890a48b5ebacfd4c4aaaca8",
+      "sha256": "c0e364210485092e96dccf0e049c09a3f4e87fb3fda5d3e51efa4bd24a173147",
       "executable": false
     },
     "tests/runtime.mjs": {
