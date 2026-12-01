@@ -6,7 +6,8 @@ import { executionFieldsPdf } from './execution-fields-fixture.mjs'
 
 const agreement = async (client, id) => (await client.state()).agreements.find(a => a.id === id)
 const textCheck = result => result.checks.find(c => c.check === 'text')
-async function sent(h, label, { pages = 1, restricted = false, makePdf = pdf } = {}) {
+const originalSigner = { name: 'Alex', email: 'alex@example.test', action: 'sign' }
+async function sent(h, label, { pages = 1, restricted = false, makePdf = pdf, recipients = [originalSigner] } = {}) {
   const text = `Agreement ${label}. Liability cap is USD 100000.`
   const approved = await makePdf(text, pages)
   const request = await h.owner.command('request.create', { title: label, type: 'nda', restricted, party: { name: `${label} counterparty`, kind: 'customer' }, file: file('approved.pdf', approved), text })
@@ -15,14 +16,78 @@ async function sent(h, label, { pages = 1, restricted = false, makePdf = pdf } =
   a = await agreement(h.owner, a.id)
   await h.owner.command('approval.decide', { agreementId: a.id, version: a.version, versionId: a.current_version_id, kind: 'commercial', decision: 'approved' })
   a = await agreement(h.owner, a.id)
-  const pkg = await h.owner.command('package.prepare', { agreementId: a.id, version: a.version, provider: 'docusign', recipients: [{ name: 'Alex', email: 'alex@example.test', action: 'sign' }] })
+  const pkg = await h.owner.command('package.prepare', { agreementId: a.id, version: a.version, provider: 'docusign', recipients })
   a = await agreement(h.owner, a.id)
   const envelopeId = `ENV-${a.id}`
   await h.owner.command('package.sent', { agreementId: a.id, version: a.version, packageId: pkg.packageId, envelopeId })
   a = await agreement(h.owner, a.id)
-  const payload = signed => ({ agreementId: a.id, version: a.version, envelopeId, executedOn: '2026-10-20', documentConfirmed: true, signers: [{ name: 'Alex', email: 'alex@example.test' }], signed: file('returned.pdf', signed), certificate: file('certificate.pdf', pdf(`Provider certificate ${label}`)) })
+  const payload = signed => ({ agreementId: a.id, version: a.version, envelopeId, executedOn: '2026-10-20', documentConfirmed: true,
+    signers: recipients.filter(r => r.action === 'sign').map(({ name, email }) => ({ name, email })),
+    signed: file('returned.pdf', signed), certificate: file('certificate.pdf', pdf(`Provider certificate ${label}`)) })
   return { a, approved, text, pkg, payload }
 }
+
+test('SIGN-002 records signer changes on the same envelope and reconciles the current signer', async t => {
+  const h = await installation(); t.after(() => h.close())
+  const outsider = await h.invite('unrelated-approver@example.test', 'approver')
+  const otherSigner = { name: 'Casey', email: 'casey@example.test', action: 'sign' }
+  const copy = { name: 'Finance', email: 'finance@example.test', action: 'copy' }
+  const downloaded = async id => {
+    const response = await h.owner.request(`/api/locket/files/${id}`)
+    assert.equal(response.status, 200)
+    return Buffer.from(await response.arrayBuffer())
+  }
+  for (const returnKind of ['replacement', 'original', 'old name']) {
+    const f = await sent(h, `Signer change ${returnKind}`, { restricted: true, recipients: [originalSigner, copy, otherSigner] })
+    const before = await h.owner.state()
+    const previousPackage = before.packages.find(p => p.id === f.pkg.packageId)
+    const manifest = await downloaded(f.pkg.manifestArtifactId)
+    const { name, email } = returnKind === 'old name' ? { name: 'Alex Rivera', email: originalSigner.email } : { name: 'Robin', email: 'robin@example.test' }
+    const evidence = pdf(`Synthetic provider confirmation of signer change: ${returnKind}`)
+    const reason = 'The provider confirmed the recipient change before the signer signed.'
+    const payload = { agreementId: f.a.id, version: f.a.version, packageId: f.pkg.packageId, envelopeId: previousPackage.envelope_id,
+      order: 1, name, email, reason, confirmed: true, evidence: file('signer-change.pdf', evidence) }
+    if (returnKind === 'replacement') {
+      await outsider.command('package.signer.correct', payload, { error: 'NOT_FOUND' })
+      await h.owner.command('package.signer.correct', { ...payload, order: 2 }, { error: 'INVALID' })
+      await h.owner.command('package.signer.correct', { ...payload, email: copy.email }, { error: 'INVALID' })
+      await h.owner.command('package.signer.correct', { ...payload, confirmed: false }, { error: 'CONFIRMATION' })
+      await h.owner.command('package.signer.correct', { ...payload, evidence: undefined }, { error: 'INVALID' })
+      await h.owner.command('package.signer.correct', { ...payload, envelopeId: 'DIFFERENT' }, { error: 'STATUS' })
+    }
+    const commandId = crypto.randomUUID()
+    const result = await h.owner.command('package.signer.correct', payload, { commandId })
+    assert.equal(result.envelopeId, previousPackage.envelope_id)
+    assert.equal(result.packageId, previousPackage.id)
+    assert.deepEqual(await h.owner.command('package.signer.correct', payload, { commandId }), result)
+    await h.owner.command('package.signer.correct', payload, { error: 'STALE' })
+    const after = await h.owner.state()
+    const { signer_corrections, ...packet } = after.packages.find(p => p.id === f.pkg.packageId)
+    assert.deepEqual({ ...packet, signer_corrections: '[]' }, previousPackage)
+    assert.deepEqual(after.approvals.filter(a => a.agreement_id === f.a.id), before.approvals.filter(a => a.agreement_id === f.a.id))
+    const [change, ...rest] = JSON.parse(signer_corrections)
+    assert.deepEqual(rest, [])
+    assert.deepEqual(change, { order: 1, before: { name: originalSigner.name, email: originalSigner.email }, after: { name, email },
+      reason, evidenceArtifactId: result.evidenceArtifactId, recordedBy: before.actor.id, recordedAt: change.recordedAt })
+    assert.ok(change.recordedAt >= previousPackage.sent_at)
+    assert.deepEqual(await downloaded(f.pkg.manifestArtifactId), manifest)
+    assert.deepEqual(await downloaded(f.pkg.pdfArtifactId), f.approved)
+    assert.deepEqual(await downloaded(result.evidenceArtifactId), evidence)
+    const audit = after.audit.filter(e => e.agreement_id === f.a.id && e.action === 'package.signer.correct')
+    assert.equal(audit.length, 1)
+    assert.equal(audit[0].actor_id, before.actor.id)
+    assert.ok(audit[0].summary.includes(result.evidenceArtifactId))
+    assert.ok(!(await outsider.state()).packages.some(p => p.id === packet.id))
+    assert.equal((await outsider.request(`/api/locket/files/${result.evidenceArtifactId}`)).status, 404)
+    const current = await agreement(h.owner, f.a.id)
+    const returned = f.payload(f.approved)
+    if (returnKind === 'replacement') returned.signers[0] = { name, email }
+    const execution = await h.owner.command('execution.record', { ...returned, version: current.version })
+    assert.equal(execution.status, returnKind === 'replacement' ? 'reconciled' : 'needs_review')
+    assert.deepEqual(execution.checks.filter(c => !c.ok).map(c => c.check), returnKind === 'replacement' ? [] : ['signers'])
+    assert.equal((await agreement(h.owner, f.a.id)).status, returnKind === 'replacement' ? 'executed' : 'out_for_signature')
+  }
+})
 
 // A valid PDF page containing only graphics: preserve the object lengths and
 // xref offsets while replacing the text drawing stream with a filled rectangle.

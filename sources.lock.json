@@ -116,7 +116,7 @@
       "executable": false
     },
     "ACCEPTANCE.md": {
-      "sha256": "2e3577670b4544fd8c69316f7013ee31c86246eaddc9479dcd64637caab19b3c",
+      "sha256": "1d33099f16caedc77464e67fdb64f7d6cfb643cf95a9776dc74a0816b0979f3f",
       "executable": false
     },
     "agent-surface.json": {
@@ -132,7 +132,7 @@
       "executable": false
     },
     "API.md": {
-      "sha256": "c7e1f9854db543bc0a185524eec6828c3252c5e1f07bb60681b9cb80ebd529f5",
+      "sha256": "7e3b8d2f71e91efc47b4418cfd4b8a09386af666c6affa22c766f74f4f48d409",
       "executable": false
     },
     "base-copies.json": {
@@ -144,7 +144,7 @@
       "executable": false
     },
     "CONTRACT.md": {
-      "sha256": "3f8f574c053bfe2477f49858172570dd307c6e6f106077edbb67649144d40ce5",
+      "sha256": "35a9512b60096821567dff7893999a193798dfb718f9f56b71dd91b0eafb5ea0",
       "executable": false
     },
     "DEMO.md": {
@@ -176,7 +176,7 @@
       "executable": false
     },
     "docs/CLAIMS.md": {
-      "sha256": "cc3d06ecb83f294f48d221344ca4c91a0a7819e384b11918e866ba3158cd72c5",
+      "sha256": "85ebc4a4b3c735a2ea11f3e379b718501863088969e9837c82b35436cce059a6",
       "executable": false
     },
     "docs/getting-started.md": {
@@ -2128,7 +2128,7 @@
       "executable": false
     },
     "src/locket/execution.ts": {
-      "sha256": "2be8f9c08bb252b869f40af8e6ef52ca65b67d37fb487eefb194b6ce3fb07722",
+      "sha256": "bd0bda51f8342650095d2b920abce3dda5689cc4bc0b2920f757092122dde7a8",
       "executable": false
     },
     "src/locket/families.ts": {
@@ -5584,7 +5584,7 @@
       "executable": false
     },
     "src/ui/signature.tsx": {
-      "sha256": "475010cc19f5e0cd5a600ce1f31028ab7fa4a733f9a917ef7e7cfa69ae0a6476",
+      "sha256": "d299341d979fa6630df6e715aa443af9e9a53ac11979ea1063b842e2f509ebfa",
       "executable": false
     },
     "src/ui/style/bulk-reminders.css": {
@@ -5792,7 +5792,7 @@
       "executable": false
     },
     "tests/api/execution-comparison.test.mjs": {
-      "sha256": "54b4adbb6b12ef73d457445f7d5576817b47b178535f0d19613a2f0dbf454e14",
+      "sha256": "da94decdaeef397db1b9ece3c634f10f5f5bd1db1f19a232df5f96ab8cdba868",
       "executable": false
     },
     "tests/api/execution-fields-fixture.mjs": {
@@ -6280,7 +6280,7 @@
       "executable": false
     },
     "tests/browser/signature-packets.spec.ts": {
-      "sha256": "5390822ec9ed735dc726062fd74375be9100002a47ae03483bba4e042b1f6f27",
+      "sha256": "9db2536c28faa80e66be8677089d1fd2ed256a923a4ce09a38b434521f3fe88a",
       "executable": false
     },
     "tests/browser/us-defaults.spec.ts": {
