@@ -116,7 +116,7 @@
       "executable": false
     },
     "ACCEPTANCE.md": {
-      "sha256": "7c6b2bb3099f8fb268597d57690d6069073268738082e02b4071cadec5b659ce",
+      "sha256": "a071946734b09b4599af76513f601684ed26da1e7fb309a52338b139855d8ef3",
       "executable": false
     },
     "agent-surface.json": {
@@ -132,7 +132,7 @@
       "executable": false
     },
     "API.md": {
-      "sha256": "09ab697cdb1795194a6a3de90c669d019cce5b2dec352d0ed39f0325eab6b16e",
+      "sha256": "11448c4be17c9ade58507d35d34828d08b2cf6f0f9dce21421b072889d94f153",
       "executable": false
     },
     "base-copies.json": {
@@ -144,7 +144,7 @@
       "executable": false
     },
     "CONTRACT.md": {
-      "sha256": "8f2a90b5e8f327243329292f2d38018ce19022a9464d3334cbfada30829cc1c5",
+      "sha256": "cdffa70fcccb0926c1cd9737251929ef34df838c6335e634e53cdb0eb4db7499",
       "executable": false
     },
     "DEMO.md": {
@@ -2324,7 +2324,7 @@
       "executable": false
     },
     "src/locket/obligation-extraction.ts": {
-      "sha256": "b0f049423d9578ebb19b635774a23d87af6069fdd19adfc43ceabf4b2544de2a",
+      "sha256": "7521fd94f7a9eee5ef6adf6368e673ce72bd1ab1c23d09db6fb8d93c90cf18f9",
       "executable": false
     },
     "src/locket/obligation-risk.ts": {
@@ -2332,7 +2332,7 @@
       "executable": false
     },
     "src/locket/obligations.ts": {
-      "sha256": "d60fe1004f3451deed5665021d73dbed0bb571b7aba4952f26bf42c52c70a839",
+      "sha256": "21d56476833a582524b4d6f2fc8077985e8f961767706b373744490b5b591871",
       "executable": false
     },
     "src/locket/outcome-report-data.ts": {
@@ -5880,7 +5880,7 @@
       "executable": false
     },
     "tests/api/obligation-extraction.test.mjs": {
-      "sha256": "152e0aaa6601b97b3cb0f147b463d20ac047a35632275d676dda80f981963910",
+      "sha256": "da3f263140bef10bb24e6a9bd39c5d2193460ed48550ceeb1bef8efad25402ee",
       "executable": false
     },
     "tests/api/obligation-lifecycle-journey.mjs": {

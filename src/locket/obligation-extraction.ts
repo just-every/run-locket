@@ -3,13 +3,16 @@ const month = monthNames.map(name => name.length === 3 ? name : `${name.slice(0,
 const monthAbbreviation = new RegExp(`\\b(${monthNames.map(name => name.slice(0, 3)).join('|')})\\.(?=\\s+\\d{1,2}\\b)`, 'gi')
 const writtenDate = new RegExp(`\\b(${month})\\.?\\s+(\\d{1,2})(?:st|nd|rd|th)?,?\\s+(\\d{4})\\b`, 'i')
 const dates = new RegExp(`\\b\\d{4}-\\d{2}-\\d{2}\\b|${writtenDate.source}`, 'gi')
-const dueCue = /\b(?:due|by|on|starting|start(?:s|ing)? on|beginning|commencing|first(?: report)?(?: due)?)\s*:?\s*$/i
+const dueCue = /\b(?:due(?: on)?|by|no later than|on|starting|start(?:s|ing)? on|beginning|commencing|first(?: report)?(?: due)?)\s*:?\s*$/i
+const referenceDate = /\b(?:based|dated|issued|signed|executed|published|approved|received|submitted) on\s*$/i
 const recurrencePatterns = [
   ['monthly', /\b(?:monthly|each month|every month)\b/i],
-  ['quarterly', /\b(?:quarterly|each quarter|every quarter|every three months)\b/i],
+  ['quarterly', /\b(?:quarterly|each quarter|every quarter|every (?:three|3) months)\b/i],
   ['annually', new RegExp(`\\b(?:annually|annual|yearly|each year|every year|every (?:${month})\\.?\\s+\\d{1,2})\\b`, 'i')],
 ] as const
-const unsupportedRecurrence = /\b(?:daily|weekly|fortnightly|biweekly|bimonthly|semi[- ]?annual(?:ly)?|biannual(?:ly)?|twice (?:a|per|each) \w+|every (?:day|week|\d+ \w+))\b/i
+const unsupportedRecurrence = /\b(?:daily|weekly|fortnightly|biweekly|bimonthly|semi[- ]?annual(?:ly)?|biannual(?:ly)?|twice (?:a|per|each) \w+|every (?:day|week))\b/i
+const unsupportedInterval = /\bevery (?!(?:3|three) months\b)(?:\d+|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve) (?:days?|weeks?|months?|years?)\b/i
+const customSchedule = /\b(?:business day|(?:first|last|\d{1,2}(?:st|nd|rd|th)) day of|the \d{1,2}(?:st|nd|rd|th) of)\b/i
 const requirement = /\b(?:shall|must|(?:is|are) required to|due)\b/i
 const conditional = /\b(?:shall not|must not|not required|not due|upon request|on request|unless|if|subject to)\b/i
 const delivery = /\b(?:deliver|provide|submit|complete|furnish|supply|send|upload|produce|finish|hand over|deliverables?)\b/i
@@ -21,7 +24,8 @@ function explicitDueDate(quote: string): string | null {
   const matches = [...quote.matchAll(dates)]
   if (matches.length !== 1) return null
   const match = matches[0]
-  if (!dueCue.test(quote.slice(0, match.index))) return null
+  const before = quote.slice(0, match.index)
+  if (!dueCue.test(before) || referenceDate.test(before)) return null
   const written = writtenDate.exec(match[0])
   const candidate = written
     ? [written[3], String(monthNames.findIndex(name => name.toLowerCase().startsWith(written[1].toLowerCase())) + 1).padStart(2, '0'), written[2].padStart(2, '0')].join('-')
@@ -39,12 +43,13 @@ export function extractObligationCandidates(pages: string[]) {
     const segmented = normalized.replace(monthAbbreviation, '$1,')
     return [...sentences.segment(segmented)].flatMap(({ segment, index }) => {
       const quote = normalized.slice(index, index + segment.length).trim()
-      if (quote.length > 2000 || !requirement.test(quote) || conditional.test(quote) || unsupportedRecurrence.test(quote)) return []
+      if (quote.length > 2000 || !requirement.test(quote) || conditional.test(quote) || unsupportedRecurrence.test(quote) || unsupportedInterval.test(quote)) return []
       const dueDate = explicitDueDate(quote)
       if (!dueDate) return []
       const cadences = recurrencePatterns.filter(([, pattern]) => pattern.test(quote))
       if (cadences.length > 1) return []
       const recurrence = cadences.at(0)?.[0] ?? 'none'
+      if (recurrence !== 'none' && customSchedule.test(quote)) return []
       if (insurance.test(quote)) return [{ kind: 'insurance_certificate', quote, page, dueDate, recurrence, evidence: 'file' }]
       if (report.test(quote) && recurrence !== 'none') return [{ kind: 'recurring_report', quote, page, dueDate, recurrence, evidence: 'none' }]
       if (delivery.test(quote)) return [{ kind: 'deliverable', quote, page, dueDate, recurrence, evidence: 'none' }]

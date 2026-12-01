@@ -9,7 +9,7 @@ import { notificationWrites } from './notifications'
 // proposes drives a deadline until a person confirms it against the signed text.
 // Preparing or approving a notice is never evidence that it was sent.
 import { may, requireRole } from './access'
-import { fileInput, readArtifactBytes, storeArtifact } from './artifacts'
+import { fileInput, isPdf, readArtifactBytes, storeArtifact } from './artifacts'
 import { quotedPage, readablePages } from './execution-comparison'
 import type { Ctx, Handler } from './commands'
 import { frozenLetter } from './notice-letters'
@@ -22,6 +22,7 @@ import { advanceObligation } from './owner-obligations'
 import { customValueWrites } from './custom-values'
 import { isReader, readerSql } from './deadline-reminders'
 import { extractObligationCandidates } from './obligation-extraction'
+import { fullFieldsCheck, hiddenFields } from './repository-access'
 
 export const termKeys = ['effective_date', 'end_date', 'initial_term_months', 'auto_renew', 'renewal_type', 'renewal_term_months', 'renewals_allowed', 'notice_days', 'governing_law', 'payment_terms', 'value'] as const
 type TermKey = (typeof termKeys)[number]
@@ -220,8 +221,9 @@ const extractObligations: Handler = async (c, p) => {
   requireEffective(a)
   const checks = agreementGuards(c, a, p)
   const source = await signedObligationSource(c, a)
-  if (!source) fail('SIGNED_PDF', 'A recorded or imported signed PDF is required to extract obligations.', 409)
-  const pages = await readablePages(await readArtifactBytes(c.db, source.id), { allowBlankPages: true })
+  const bytes = source && await readArtifactBytes(c.db, source.id)
+  if (!source || !bytes || !isPdf({ bytes })) fail('SIGNED_PDF', 'A recorded or imported signed PDF is required to extract obligations.', 409)
+  const pages = await readablePages(bytes, { allowBlankPages: true })
   if (!pages) fail('UNREADABLE_PDF', 'The signed PDF has no readable text. Review the original and add obligations manually.', 409)
 
   const existing = (await c.db.prepare(`SELECT json_extract(citation,'$.quote') AS quote FROM lk_obligations
@@ -289,6 +291,10 @@ const updateObligation: Handler = async (c, p) => {
       const source = await signedObligationSource(c, a)
       if (!source || source.id !== evidence.artifactId || source.sha256 !== evidence.sourceSha256 || a.current_version_id !== evidence.versionId)
         fail('STALE', 'The signed PDF source changed. Extract obligations again from the current signed copy.', 409)
+      const assignee = { ...c.actor, id: ownerId }
+      if ((await hiddenFields(c.db, assignee)).length)
+        fail('INVALID', 'Choose an obligation owner who can read the signed passage and obligation details.', 409)
+      checks.push(fullFieldsCheck(assignee))
       checks.push(sql('EXISTS(SELECT 1 FROM lk_artifacts WHERE id=? AND agreement_id=? AND sha256=?)', source.id, a.id, source.sha256))
     }
     if (!(await isReader(c, a.id, ownerId))) fail('INVALID', 'Choose an active obligation owner with current agreement access.', 409)

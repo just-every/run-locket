@@ -20,20 +20,26 @@ test('OBL-001 extracts signed passages locally and schedules only the obligation
   const people = await team(h)
   const stranger = await h.invite('outside@example.test', 'requester')
   const { owner, requester, counsel, approver } = people
+  const limited = await h.invite('limited@example.test', 'viewer')
   const { id } = await outForSignature(h, people, await library(h, people), { restricted: true, timezone: 'America/New_York' })
   const extractionInput = async () => ({ agreementId: id, version: (await find(owner, id)).version })
+  await owner.command('access.set', { ...await extractionInput(), operatorId: limited.id, grant: 'grant' })
+  await owner.command('repository.access', { version: 0, enabled: false, grants: [], hiddenFields: [{ role: 'viewer', fields: ['value'] }] })
   await owner.command('obligation.extract', await extractionInput(), { error: 'NOT_EXECUTED' })
 
-  const delivery = 'Supplier shall deliver the onboarding package by Jan. 31, 2026.'
+  const delivery = 'Supplier shall deliver the onboarding package no later than Jan. 31, 2026.'
   const insurance = 'Supplier must provide a certificate of insurance by 2026-01-31.'
-  const report = 'Supplier shall submit a quarterly performance report, first due January 31, 2026.'
+  const report = 'Supplier shall submit a performance report every 3 months, first due January 31, 2026.'
   const rejected = 'Supplier shall deliver the data inventory by 2026-01-31.'
   const pending = 'Supplier must complete security training by January 31, 2026.'
   const signed = await pagedPdf([
     [delivery, insurance, 'Supplier may submit a catalog by January 31, 2026.'],
     [],
     [report, rejected, pending, delivery, 'Supplier must not submit a report by January 31, 2026.',
-      'Supplier shall submit a monthly compliance report.', 'Supplier shall deliver a kit by 2026-02-30.'],
+      'Supplier shall submit a monthly compliance report.', 'Supplier shall deliver a kit by 2026-02-30.',
+      'Supplier shall deliver the report based on January 31, 2026.',
+      'Supplier shall submit a report every six months, first due January 31, 2026.',
+      'Supplier shall submit a monthly report by January 31, 2026 and thereafter on the 15th of each month.'],
   ])
   const execution = await requester.command('execution.record', {
     ...await extractionInput(), envelopeId: `ENV-${id.slice(0, 8)}`, executedOn: '2026-01-29', documentConfirmed: true,
@@ -85,6 +91,10 @@ test('OBL-001 extracts signed passages locally and schedules only the obligation
   await change(requester, delivery, 'confirm', requester.id, 'FORBIDDEN')
   await change(counsel, delivery, 'confirm', undefined, 'INVALID')
   await change(counsel, delivery, 'confirm', stranger.id, 'INVALID')
+  const restrictedFields = await limited.state()
+  assert.equal(restrictedFields.agreements.some(a => a.id === id), true)
+  assert.equal(restrictedFields.fieldAccess.documentsWithheld, true)
+  await change(counsel, delivery, 'confirm', limited.id, 'INVALID')
   await change(counsel, rejected, 'reject')
   await change(counsel, delivery, 'confirm', requester.id)
   await change(counsel, insurance, 'confirm', approver.id)
