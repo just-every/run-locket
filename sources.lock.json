@@ -619,6 +619,10 @@
       "sha256": "1bfc79bfe6432e03a4eba9843ab10fae6a501e7ac5b9fd98caf42054c9f36c0c",
       "executable": false
     },
+    "migrations/core/0100_signer_corrections.sql": {
+      "sha256": "16b7e333187261bacc279f64eb20b67aa630f0108533aa831e0088a89ef654fc",
+      "executable": false
+    },
     "ONBOARDING.md": {
       "sha256": "541709c7ed9ee9236004941e1f9046223305ab54289b38366e2bdd6dfcf22761",
       "executable": false
@@ -2637,6 +2641,10 @@
     },
     "src/locket/signature-acrobat.ts": {
       "sha256": "9ea426b91f3eeafc82abaafb19f17e2058dfe1a1975b79edf42d9e3d8c726e4a",
+      "executable": false
+    },
+    "src/locket/signature-corrections.ts": {
+      "sha256": "3ef3777b719fc00b240928ff35bfa1e739e36db7e351339d40a7e81b2949a190",
       "executable": false
     },
     "src/locket/signature-docusign.ts": {
