@@ -40,7 +40,7 @@ function rulesFrom(textValue: string, entities: Row[]) {
     const [head, ...lines] = block.split('\n').map(s => s.trim())
     const [key, title, authority] = head.split('|').map(s => s.trim())
     const pick = (prefix: string) => lines.filter(l => l.toLowerCase().startsWith(prefix)).map(l => l.slice(prefix.length).trim())
-    return { key, title: title || key, authority: authority || 'counsel', preferred: pick('preferred:')[0] ?? '', alternatives: pick('alternative:'), guidance: pick('guidance:').join(' '), entityId: entityIdFor(entities, pick('entity:')[0]) }
+    return { key, title: title || key, authority: authority || 'counsel', preferred: pick('preferred:')[0] ?? '', alternatives: pick('alternative:'), prohibited: pick('prohibited:'), guidance: pick('guidance:').join(' '), entityId: entityIdFor(entities, pick('entity:')[0]) }
   })
 }
 
@@ -120,7 +120,7 @@ export function Library({ state, locket }: { state: LocketState; locket: Locket 
         </div>
         <section className="lk-panel lk-playbook-page">
           <div className="lk-panel-head"><h2>Clause playbook</h2>{active && <Badge value="approved" label={`v${active.number} active`} />}</div>
-          {active ? <ol className="lk-rules lk-playbook">{parse<any[]>(active.rules).map(r => <li key={r.key}><span className="lk-rule-key">{r.key}</span><div><strong>{r.title}</strong><p>{r.preferred}</p>{r.alternatives.length > 0 && <small>Alternatives: {r.alternatives.join(' / ')}</small>}<small>Review authority: {r.authority}{r.entityId ? ` · ${entityName(state, r.entityId)} only` : ''}</small></div></li>)}</ol> : <Empty>No active playbook. Reviews need one.</Empty>}
+          {active ? <ol className="lk-rules lk-playbook">{parse<any[]>(active.rules).map(r => <li key={r.key}><span className="lk-rule-key">{r.key}</span><div><strong>{r.title}</strong><p>{r.preferred}</p>{r.alternatives.length > 0 && <small>Alternatives: {r.alternatives.join(' / ')}</small>}{r.prohibited?.length > 0 && <small>Prohibited wording: {r.prohibited.join(' / ')}</small>}<small>Review authority: {r.authority}{r.entityId ? ` · ${entityName(state, r.entityId)} only` : ''}</small></div></li>)}</ol> : <Empty>No active playbook. Reviews need one.</Empty>}
           {playbooks.filter(p => p.status === 'draft').map(p => (
             <article key={p.id} className="lk-card"><div className="lk-finding-head"><strong>Draft v{p.number}</strong><Badge value="draft" /></div><p className="lk-muted">{parse<any[]>(p.rules).map(r => r.title).join(', ')}</p>{editor && <button type="button" className="lk-primary lk-small" disabled={busy} onClick={() => void run('playbook.activate', { id: p.id })}>Activate v{p.number}</button>}</article>
           ))}
@@ -128,8 +128,8 @@ export function Library({ state, locket }: { state: LocketState; locket: Locket 
             <details className="lk-disclosure">
               <summary>Draft a playbook version</summary>
               <Form busy={busy} submit="Save playbook draft" onSubmit={async (data, form) => { if (await run('playbook.draft', { rules: rulesFrom(value(data, 'rules'), state.entities) })) form.reset() }}>
-                <Field label="Rules" hint="One block per clause: “key | Title | counsel” then Preferred:, Alternative: and Guidance: lines.">
-                  <textarea name="rules" rows={10} required defaultValue={active ? parse<any[]>(active.rules).map(r => [`${r.key} | ${r.title} | ${r.authority}`, `Preferred: ${r.preferred}`, ...r.alternatives.map((x: string) => `Alternative: ${x}`), r.guidance ? `Guidance: ${r.guidance}` : '', r.entityId ? `Entity: ${entityName(state, r.entityId)}` : ''].filter(Boolean).join('\n')).join('\n\n') : ''} />
+                <Field label="Rules" hint="Start each clause with “key | Title | counsel”. Add a Preferred: line and optional Alternative:, Prohibited: and Guidance: lines.">
+                  <textarea name="rules" rows={10} required defaultValue={active ? parse<any[]>(active.rules).map(r => [`${r.key} | ${r.title} | ${r.authority}`, `Preferred: ${r.preferred}`, ...r.alternatives.map((x: string) => `Alternative: ${x}`), ...(r.prohibited ?? []).map((x: string) => `Prohibited: ${x}`), r.guidance ? `Guidance: ${r.guidance}` : '', r.entityId ? `Entity: ${entityName(state, r.entityId)}` : ''].filter(Boolean).join('\n')).join('\n\n') : ''} />
                 </Field>
               </Form>
             </details>

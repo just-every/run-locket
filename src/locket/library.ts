@@ -95,16 +95,18 @@ const decideTemplate: Handler = async (c, p) => {
 }
 
 const authorities = ['counsel', 'approver'] as const
-export function playbookRules(p: Record<string, unknown>) {
+export function playbookRules(p: Record<string, unknown>, allowProhibited = false) {
   const rules = list(p, 'rules', 100).map((value, i) => {
     const r = object(value, `rules[${i}]`)
     const key = text(r, 'key', 40)
     if (!clauseKey.test(key)) fail('INVALID', `Clause keys use lower case letters, digits, dashes and underscores (${key}).`)
+    const prohibited = allowProhibited ? list(r, 'prohibited', 10).map(wording => text({ wording }, 'wording', 20_000)) : []
     return {
       key,
       title: text(r, 'title', 120),
       preferred: text(r, 'preferred', 20_000),
       alternatives: list(r, 'alternatives', 10).map(a => (typeof a === 'string' && a.trim() ? a.trim() : fail('INVALID', `Alternatives for ${key} must be text.`))),
+      ...(prohibited.length ? { prohibited } : {}),
       authority: oneOf(r, 'authority', authorities),
       guidance: typeof r.guidance === 'string' ? r.guidance.slice(0, 4000) : '',
       entityId: optionalText(r, 'entityId', 100),
@@ -117,7 +119,7 @@ export function playbookRules(p: Record<string, unknown>) {
 
 const draftPlaybook: Handler = async (c, p) => {
   requireRole(c.actor, may.library, 'maintain the clause playbook')
-  const rules = playbookRules(p)
+  const rules = playbookRules(p, true)
   await requireEntitiesExist(c, rules.map(r => r.entityId))
   const last = await c.db.prepare('SELECT MAX(number) AS n FROM lk_playbook_versions').first<{ n: number | null }>()
   const number = (last?.n ?? 0) + 1, id = crypto.randomUUID()
