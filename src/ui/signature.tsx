@@ -100,17 +100,17 @@ export function Execution({ state, a, locket }: { state: LocketState; a: Row; lo
           const checks = parse<any[]>(e.checks)
           const documents: ExecutionDocumentEvidence[] | undefined = checks.find(c => c.check === 'packet_documents')?.documents
           return (
-          <article key={e.id} className="lk-card">
-            <div className="lk-finding-head"><strong>{e.imported ? 'Imported from ' : 'Signed via '}{providerName(e.provider)}</strong><Badge value={e.status} /></div>
-            <p>{e.status === 'needs_review' ? 'Returned with stated signing date' : 'Executed'} {day(e.executed_on)} · envelope {e.envelope_id ? <EnvelopeId id={e.envelope_id} /> : '—'}</p>
-            <p className="lk-file-links">{!documents && file(e.signed_artifact_id) && <a href={`/api/locket/files/${e.signed_artifact_id}`} title={`sha256 ${file(e.signed_artifact_id)!.sha256}`} download><Icon name="file" /> Signed PDF</a>}{e.certificate_artifact_id && <a href={`/api/locket/files/${e.certificate_artifact_id}`} download><Icon name="file" /> Provider certificate</a>}{state.artifacts.filter(f => { const p = parse(f.provenance); return p.providerArchive && p.executionId === e.id }).map(f => <a key={f.id} href={`/api/locket/files/${f.id}`} download><Icon name="file" /> Provider packet ZIP</a>)}</p>
-            <ul className="lk-checks">{checks.map(c => <li key={c.check} className={c.ok ? 'lk-ok' : 'lk-missing'}><span>{c.ok ? '✓' : '!'}</span>{c.detail}</li>)}</ul>
-            {checks.filter(c => c.comparison).map(c => <ExecutionComparison key={c.check} comparison={c.comparison} />)}
-            {checks.filter(c => c.inspection).map(c => <ExecutionFieldEvidence key={c.check} inspection={c.inspection} />)}
-            {documents?.map(d => <PacketExecutionEvidence key={d.documentId} document={d} />)}
-            {e.resolution && <p className="lk-muted">Accepted by {personName(state, e.resolved_by)}: {e.resolution}</p>}
-            {e.status === 'needs_review' && can(state, 'owner', 'counsel') && <button type="button" disabled={busy} onClick={() => { const reason = window.prompt('Why is this execution acceptable despite the mismatch?'); if (reason) void run('execution.resolve', { agreementId: a.id, version: a.version, executionId: e.id, reason }) }}>Accept with reason</button>}
-          </article>
+            <article key={e.id} className="lk-card">
+              <div className="lk-finding-head"><strong>{e.imported ? 'Imported from ' : 'Signed via '}{providerName(e.provider)}</strong><Badge value={e.status} /></div>
+              <p>{e.status === 'needs_review' ? 'Returned with stated signing date' : 'Executed'} {day(e.executed_on)} · envelope {e.envelope_id ? <EnvelopeId id={e.envelope_id} /> : '—'}</p>
+              <p className="lk-file-links">{!documents && file(e.signed_artifact_id) && <a href={`/api/locket/files/${e.signed_artifact_id}`} title={`sha256 ${file(e.signed_artifact_id)!.sha256}`} download><Icon name="file" /> Signed PDF</a>}{e.certificate_artifact_id && <a href={`/api/locket/files/${e.certificate_artifact_id}`} download><Icon name="file" /> Provider certificate</a>}{state.artifacts.filter(f => { const p = parse(f.provenance); return p.providerArchive && p.executionId === e.id }).map(f => <a key={f.id} href={`/api/locket/files/${f.id}`} download><Icon name="file" /> Provider packet ZIP</a>)}</p>
+              <ul className="lk-checks">{checks.map(c => <li key={c.check} className={c.ok ? 'lk-ok' : 'lk-missing'}><span>{c.ok ? '✓' : '!'}</span>{c.detail}</li>)}</ul>
+              {checks.filter(c => c.comparison).map(c => <ExecutionComparison key={c.check} comparison={c.comparison} />)}
+              {checks.filter(c => c.inspection).map(c => <ExecutionFieldEvidence key={c.check} inspection={c.inspection} />)}
+              {documents?.map(d => <PacketExecutionEvidence key={d.documentId} document={d} />)}
+              {e.resolution && <p className="lk-muted">Accepted by {personName(state, e.resolved_by)}: {e.resolution}</p>}
+              {e.status === 'needs_review' && can(state, 'owner', 'counsel') && <button type="button" disabled={busy} onClick={() => { const reason = window.prompt('Why is this execution acceptable despite the mismatch?'); if (reason) void run('execution.resolve', { agreementId: a.id, version: a.version, executionId: e.id, reason }) }}>Accept with reason</button>}
+            </article>
           )
         })}
       </section>

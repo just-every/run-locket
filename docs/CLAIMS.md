@@ -18,7 +18,7 @@ Generated from CONTRACT.md. These source claims retain every named gap and requi
 | `REVIEW-001` | Record review findings | published | done | [Source evidence](CONTRACT.md#status) |  |
 | `APPROVE-001` | Approve the exact version | published | done | [Source evidence](CONTRACT.md#status) |  |
 | `SIGN-001` | Prepare for signature with any provider | published | done | [Source evidence](CONTRACT.md#status) |  |
-| `EXEC-001` | Record and reconcile execution | published | done | [Source evidence](CONTRACT.md#status) |  |
+| `EXEC-001` | Record and reconcile each signable document in a packet | published | done | [Source evidence](CONTRACT.md#status) |  |
 | `TERMS-001` | Confirm terms and obligations | published | done | [Source evidence](CONTRACT.md#status) |  |
 | `RENEW-001` | Work the renewal queue | published | done | [Source evidence](CONTRACT.md#status) |  |
 | `PORT-001` | Search, export and restore | published | done | [Source evidence](CONTRACT.md#status) |  |

@@ -3,49 +3,26 @@ import test from 'node:test'
 import { installation } from './harness.mjs'
 import { file, pdf } from './files.mjs'
 import { executionFieldsPdf } from './execution-fields-fixture.mjs'
-import { approvePacket, configurePacket, digest, preparePacket, recipient } from './signature-packet-fixture.mjs'
+import { digest, sentOrderPacket } from './signature-packet-fixture.mjs'
 
 const agreement = async (client, id) => (await client.state()).agreements.find(a => a.id === id)
 const textCheck = result => result.checks.find(c => c.check === 'text')
-
-async function sentOrderPacket(h, label) {
-  const msaText = `Master services agreement for ${label}.`
-  const orderText = `Order form for ${label}. Annual fee USD 12000.`
-  const msa = pdf(msaText), order = pdf(orderText)
-  const { id } = await h.owner.command('request.create', { title: label, type: 'nda', restricted: true, party: { name: label, kind: 'customer' }, file: file('MSA.pdf', msa), text: msaText })
-  const add = async (name, bytes) => {
-    const a = await agreement(h.owner, id)
-    return (await h.owner.command('package.document.add', { agreementId: id, version: a.version, file: file(name, bytes) })).artifactId
-  }
-  const orderId = await add('Order form.pdf', order)
-  const referenceId = await add('Reference.pdf', pdf('Instructions for the signers'))
-  await configurePacket(h.owner, id, { documents: [{ artifactId: orderId, purpose: 'sign' }, { artifactId: referenceId, purpose: 'reference' }] })
-  await approvePacket(h.owner, id)
-  const pkg = await preparePacket(h.owner, id)
-  const envelopeId = `ENV-${id}`
-  await h.owner.command('package.sent', { agreementId: id, version: (await agreement(h.owner, id)).version, packageId: pkg.packageId, envelopeId })
-  const a = await agreement(h.owner, id)
-  const payload = {
-    agreementId: id, version: a.version, envelopeId, executedOn: '2026-10-20', documentConfirmed: true,
-    signers: [{ name: recipient.name, email: recipient.email }], signed: file('returned-msa.pdf', msa),
-    certificate: file('certificate.pdf', pdf(`Provider certificate for ${label}`)),
-  }
-  return { id, orderId, referenceId, order, orderText, payload }
-}
 
 test('EXEC-001 reconciles the MSA and order form together and holds a missing or changed order form', async t => {
   const h = await installation(); t.after(() => h.close())
   const counsel = await h.invite('packet-counsel@example.test', 'counsel')
   const viewer = await h.invite('packet-viewer@example.test', 'viewer')
+  let recordedOrder
   for (const scenario of ['matching', 'missing', 'changed']) {
-    const f = await sentOrderPacket(h, `${scenario} packet`)
+    const f = await sentOrderPacket(h.owner, `${scenario} packet`)
     const returned = scenario === 'changed' ? pdf(f.orderText.replace('12000', '18000')) : f.order
     const entry = { documentId: f.orderId, file: file('signed-order.pdf', returned) }
     if (scenario === 'matching') {
       await h.owner.command('execution.record', { ...f.payload, returnedDocuments: [{ ...entry, documentId: f.referenceId }] }, { error: 'PACKET_DOCUMENT' })
       await h.owner.command('execution.record', { ...f.payload, returnedDocuments: [entry, entry] }, { error: 'PACKET_DOCUMENT' })
       await h.owner.command('execution.record', { ...f.payload, returnedDocuments: [{ ...entry, file: f.payload.signed }] }, { error: 'DUPLICATE_EXECUTION' })
-    }
+      recordedOrder = entry.file
+    } else await h.owner.command('execution.record', { ...f.payload, returnedDocuments: [{ ...entry, file: recordedOrder }] }, { error: 'DUPLICATE_EXECUTION' })
     const payload = { ...f.payload, returnedDocuments: scenario === 'missing' ? [] : [entry] }
     const commandId = crypto.randomUUID()
     const result = await h.owner.command('execution.record', payload, { commandId })

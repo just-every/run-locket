@@ -116,7 +116,7 @@
       "executable": false
     },
     "ACCEPTANCE.md": {
-      "sha256": "2e3577670b4544fd8c69316f7013ee31c86246eaddc9479dcd64637caab19b3c",
+      "sha256": "067d484f2aabb84e789e562be113d246298fa3c6dde8787c9ad05f028cf0f2bd",
       "executable": false
     },
     "agent-surface.json": {
@@ -132,7 +132,7 @@
       "executable": false
     },
     "API.md": {
-      "sha256": "c7e1f9854db543bc0a185524eec6828c3252c5e1f07bb60681b9cb80ebd529f5",
+      "sha256": "fa2608f6dffc412128143c4e491c8e4b12a89db2d71da96348b75585e9158067",
       "executable": false
     },
     "base-copies.json": {
@@ -144,7 +144,7 @@
       "executable": false
     },
     "CONTRACT.md": {
-      "sha256": "3f8f574c053bfe2477f49858172570dd307c6e6f106077edbb67649144d40ce5",
+      "sha256": "4ee6ae6fd9376e2b7f053bf8b1ad7f4c46e4e89435e30faa886e93daee18a08d",
       "executable": false
     },
     "DEMO.md": {
@@ -176,7 +176,7 @@
       "executable": false
     },
     "docs/CLAIMS.md": {
-      "sha256": "cc3d06ecb83f294f48d221344ca4c91a0a7819e384b11918e866ba3158cd72c5",
+      "sha256": "6d6cc1f359423ef207c356d1345b1385bd6ff00e9a181d3b24a1c087fe824383",
       "executable": false
     },
     "docs/getting-started.md": {
@@ -204,7 +204,7 @@
       "executable": false
     },
     "docs/signature-and-execution.md": {
-      "sha256": "88e52eb943fec3df3d3bb0f0dcde4781858c79261f0c2f238902c8c3368d32e8",
+      "sha256": "ed09e842a5e13b35eb85e4419c487dea58c8d98f8bda40629a5dd47d6f005766",
       "executable": false
     },
     "docs/site.json": {
@@ -780,7 +780,7 @@
       "executable": false
     },
     "scripts/contract-docs.mjs": {
-      "sha256": "0987d38e26b7740ff256acdb7c4ffe02f52c5252d3442b6bc635e97a24325e80",
+      "sha256": "0f1b1f07a0b687f23f6c5c39d47d8cdb47eb7b581b6208ea3ebb79d8191926fa",
       "executable": false
     },
     "scripts/delivery/base/artifact.mjs": {
@@ -2108,7 +2108,7 @@
       "executable": false
     },
     "src/locket/execution-comparison.ts": {
-      "sha256": "d8ea0dc2151148eb9da7b3e294339b94166d1fed58f27537db6a94a62a750c66",
+      "sha256": "d8d5f9404f7d16ef62f2867cd1ed985cb7f9a272968481540bf60159ead6c4c7",
       "executable": false
     },
     "src/locket/execution-fields.ts": {
@@ -2124,11 +2124,11 @@
       "executable": false
     },
     "src/locket/execution-retrieval.ts": {
-      "sha256": "eb7a9080d2d23c015260e9b5bed1f0f77f381fcd90bff6f070704079de1bba05",
+      "sha256": "8649223219f0635d74a99cc5e36e56058367bc00dcebdae48a8fda3eb6196041",
       "executable": false
     },
     "src/locket/execution.ts": {
-      "sha256": "2be8f9c08bb252b869f40af8e6ef52ca65b67d37fb487eefb194b6ce3fb07722",
+      "sha256": "38dc1dda643f12bf18c65c0f0c01a53b18725c29ae172d2eece015b7af96669d",
       "executable": false
     },
     "src/locket/families.ts": {
@@ -5584,7 +5584,7 @@
       "executable": false
     },
     "src/ui/signature.tsx": {
-      "sha256": "475010cc19f5e0cd5a600ce1f31028ab7fa4a733f9a917ef7e7cfa69ae0a6476",
+      "sha256": "a4628dbc63965066ff87fe24e59e2deafb6e95c3daba88f428abcea85725bce1",
       "executable": false
     },
     "src/ui/style/bulk-reminders.css": {
@@ -5792,7 +5792,7 @@
       "executable": false
     },
     "tests/api/execution-comparison.test.mjs": {
-      "sha256": "54b4adbb6b12ef73d457445f7d5576817b47b178535f0d19613a2f0dbf454e14",
+      "sha256": "04147987b0bacff20873efde16e34037fcd246f06836cb4de8f418e1e5a687b1",
       "executable": false
     },
     "tests/api/execution-fields-fixture.mjs": {
@@ -5988,7 +5988,7 @@
       "executable": false
     },
     "tests/api/signature-packet-fixture.mjs": {
-      "sha256": "0db7d392b3382b8f39ee9c4a82ee2cbd8e140d68338ea84ac42e53e3d3b11b7f",
+      "sha256": "4828c1883930f026670908629cdc024c306ab19b631e9863ce56d510ff0a8541",
       "executable": false
     },
     "tests/api/signature-packets.test.mjs": {
@@ -6096,7 +6096,7 @@
       "executable": false
     },
     "tests/browser/execution-comparison.spec.ts": {
-      "sha256": "d3b26691a9a1b45162f00eaab65fc9ac4267f67bbec83ebfd688221251ea5453",
+      "sha256": "9663b41b45f04dc46dee4f377d800aaa9293035f0b3a67bea5e7439f0b3ba08e",
       "executable": false
     },
     "tests/browser/families.spec.ts": {

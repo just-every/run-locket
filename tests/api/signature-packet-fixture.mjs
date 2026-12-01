@@ -113,3 +113,28 @@ export async function manualPacket(client,{creator=client,pages=7,value='50000'}
  await approvePacket(client,request.id)
  return {id:request.id,bytes}
 }
+
+export async function sentOrderPacket(client, label) {
+  const msaText = `Master services agreement for ${label}.`
+  const orderText = `Order form for ${label}. Annual fee USD 12000.`
+  const msa = pdf(msaText), order = pdf(orderText)
+  const { id } = await client.command('request.create', { title: label, type: 'nda', restricted: true, party: { name: label, kind: 'customer' }, file: file('MSA.pdf', msa), text: msaText })
+  const add = async (name, bytes) => {
+    const a = await agreement(client, id)
+    return (await client.command('package.document.add', { agreementId: id, version: a.version, file: file(name, bytes) })).artifactId
+  }
+  const orderId = await add('Order form.pdf', order)
+  const referenceId = await add('Reference.pdf', pdf('Instructions for the signers'))
+  await configurePacket(client, id, { documents: [{ artifactId: orderId, purpose: 'sign' }, { artifactId: referenceId, purpose: 'reference' }] })
+  await approvePacket(client, id)
+  const pkg = await preparePacket(client, id)
+  const envelopeId = `ENV-${id}`
+  await client.command('package.sent', { agreementId: id, version: (await agreement(client, id)).version, packageId: pkg.packageId, envelopeId })
+  const a = await agreement(client, id)
+  const payload = {
+    agreementId: id, version: a.version, envelopeId, executedOn: '2026-10-20', documentConfirmed: true,
+    signers: [{ name: recipient.name, email: recipient.email }], signed: file('returned-msa.pdf', msa),
+    certificate: file('certificate.pdf', pdf(`Provider certificate for ${label}`)),
+  }
+  return { id, orderId, referenceId, order, orderText, payload }
+}

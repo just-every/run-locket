@@ -3,13 +3,13 @@
 // Locket never signs and never creates a certificate of its own.
 import { may, requireRole } from './access'
 import { fileInput, isPdf, PDF, readArtifactBytes, storeArtifact, type StoredArtifact } from './artifacts'
-import type { Ctx, Handler } from './commands'
+import type { Ctx, Handler, Outcome } from './commands'
 import { bool, date, fail, json, list, object, oneOf, optionalText, sha256, sql, text, type Sql } from './model'
 import { textPdf } from './pdf'
-import { buildPacket, packetRecipients } from './signature-packets'
+import { buildPacket, packetRecipients, type PacketDocument } from './signature-packets'
 import { requireCoordinator } from './signature-rules'
 import { confirmSignaturePackage } from './signature-send'
-import { compareReturnedDocument, signablePacketDocuments, type ExecutionDocumentEvidence } from './execution-comparison'
+import { compareReturnedDocument, type ExecutionDocumentEvidence } from './execution-comparison'
 import { day, plural, providerName } from './display'
 import { agreementGuards, bump, currentVersion, requireStatus, visibleAgreement, type AgreementRow } from './records'
 import { decisionContext, routing } from './review'
@@ -142,15 +142,15 @@ const voidPackage: Handler = async (c, p) => {
 }
 
 /** Clause 9: reconcile every signable document against the sent packet. */
-const recordExecution: Handler = async (c, p) => {
+export async function recordExecution(c: Ctx, p: Record<string, unknown>, source: 'manual' | 'retrieval' = 'manual'): Promise<Outcome> {
   requireRole(c.actor, may.signature, 'record execution')
   const a = await visibleAgreement(c, p.agreementId)
-  const coordinator = await requireCoordinator(c, a)
+  const coordinatorChecks = source === 'manual' ? [await requireCoordinator(c, a)] : []
   requireStatus(a, ['out_for_signature'], 'record execution (record the signature handoff first)')
   const pkg = (await c.db.prepare("SELECT * FROM lk_packages WHERE agreement_id=? AND status='sent' ORDER BY sent_at DESC LIMIT 1").bind(a.id).first<any>()) ?? fail('NO_PACKAGE', 'No sent signature package to reconcile against.', 409)
   const manifest = JSON.parse(pkg.manifest)
-  const packetDocuments = signablePacketDocuments(manifest.documents)
-  const attachments = packetDocuments.filter(d => d.id !== 'main')
+  const packetDocuments: PacketDocument[] = manifest.documents ?? []
+  const attachments = packetDocuments.filter(d => d.purpose === 'sign' && d.id !== 'main')
   const signed = fileInput(p.signed, 'signed')
   if (!isPdf(signed)) fail('FILE_TYPE', 'The signed agreement must be the PDF returned by the signing service.', 415)
   const returnedFiles = new Map([['main', signed]])
@@ -185,11 +185,12 @@ const recordExecution: Handler = async (c, p) => {
   const expectedSigners = new Set<string>(manifest.recipients.filter((r: any) => r.action === 'sign').map((r: any) => r.email))
   const actualSigners = new Set(signers.map(s => s.email))
   const mainDocument = packetDocuments.find(d => d.id === 'main')
-  const mainArtifactId = attachments.length && mainDocument ? mainDocument.artifactId : pkg.pdf_artifact_id
+  const separateReturns = source === 'manual' && attachments.length > 0
+  const mainArtifactId = separateReturns && mainDocument ? mainDocument.artifactId : pkg.pdf_artifact_id
   const main = await compareReturnedDocument(await readArtifactBytes(c.db, mainArtifactId), signed.bytes)
   const { approvedPages, signedPages } = main.text.comparison
   const documents: ExecutionDocumentEvidence[] = []
-  if (attachments.length) {
+  if (separateReturns) {
     documents.push({ documentId: 'main', filename: mainDocument?.filename ?? manifest.document.filename, approvedArtifactId: mainArtifactId, returnedArtifactId: signedArtifact.id, comparison: main })
     for (const doc of attachments) {
       const returned = returnedFiles.get(doc.id)
@@ -197,14 +198,19 @@ const recordExecution: Handler = async (c, p) => {
       documents.push({ documentId: doc.id, filename: doc.filename, approvedArtifactId: doc.artifactId, returnedArtifactId: returnedArtifacts.get(doc.id)?.id ?? null, comparison })
     }
   }
-  const packetMatches = documents.every(d => d.comparison?.ok)
+  const packetMatches = separateReturns && documents.every(d => d.comparison?.ok)
   const confirmed = bool(p, 'documentConfirmed')
   const checks = [
-    ...(documents.length ? [{ check: 'packet_documents', ok: packetMatches, documents, detail: packetMatches ? 'Every signable document matches the approved packet checks.' : 'This packet contains multiple signable documents. Missing PDFs or failed checks require review.' }] : []),
+    ...(attachments.length ? [{
+      check: 'packet_documents', ok: packetMatches, ...(separateReturns ? { documents } : {}),
+      detail: packetMatches ? 'Every signable document matches the approved packet checks.'
+        : separateReturns ? 'Missing PDFs or failed checks require review.'
+          : 'This packet contains multiple signable documents. Review the provider evidence for each document before accepting execution.',
+    }] : []),
     { check: 'envelope', ok: envelopeId === pkg.envelope_id, detail: envelopeId === pkg.envelope_id ? `Envelope ${envelopeId} matches the recorded handoff.` : `Envelope ${envelopeId} differs from the handoff's ${pkg.envelope_id}.` },
     { check: 'signers', ok: expectedSigners.size === actualSigners.size && [...expectedSigners].every(e => actualSigners.has(e)), detail: `Package signers: ${[...expectedSigners].join(', ')}. Signed by: ${[...actualSigners].join(', ') || 'nobody listed'}.` },
-    { check: 'document', ok: confirmed && (approvedPages === null || signedPages === null || signedPages >= approvedPages) && packetMatches, detail: `${confirmed ? 'Recorder confirmed' : 'Recorder did not confirm'} the ${documents.length ? 'returned PDFs are assigned to their packet documents' : `signed file is the packaged document${pagesNote(approvedPages, signedPages)}`}.` },
-    ...(documents.length ? [] : [main.text, main.fields]),
+    { check: 'document', ok: confirmed && (approvedPages === null || signedPages === null || signedPages >= approvedPages) && (!separateReturns || packetMatches), detail: `${confirmed ? 'Recorder confirmed' : 'Recorder did not confirm'} the ${separateReturns ? 'returned PDFs are assigned to their packet documents' : `signed file is the packaged document${pagesNote(approvedPages, signedPages)}`}.` },
+    ...(separateReturns ? [] : [main.text, main.fields]),
     { check: 'certificate', ok: certificate !== null, detail: certificate ? `Provider certificate kept as supplied (${certificate.filename}).` : 'No completion certificate supplied.' },
   ]
   const reconciled = checks.every(x => x.ok)
@@ -220,7 +226,7 @@ const recordExecution: Handler = async (c, p) => {
     allowed: may.signature,
     result: { executionId, status: reconciled ? 'reconciled' : 'needs_review', checks },
     writes,
-    checks: [...agreementGuards(c, a, p), coordinator, sql("EXISTS(SELECT 1 FROM lk_packages WHERE id=? AND status='sent' AND envelope_id=? AND manifest=?)", pkg.id, pkg.envelope_id, pkg.manifest), freshEvidence],
+    checks: [...agreementGuards(c, a, p), ...coordinatorChecks, sql("EXISTS(SELECT 1 FROM lk_packages WHERE id=? AND status='sent' AND envelope_id=? AND manifest=?)", pkg.id, pkg.envelope_id, pkg.manifest), freshEvidence],
     audit: [{ action: 'execution.record', agreementId: a.id, summary: reconciled ? `Executed ${day(executedOn)}; envelope, signers, document and certificate reconciled` : `Signed file recorded; needs review: ${checks.filter(x => !x.ok).map(x => x.check).join(', ')}` }],
   }
 }

@@ -2,7 +2,6 @@
 // recorder's assertion. This is text evidence, not signature validation or OCR.
 import { getDocumentProxy } from 'unpdf'
 import { executionFieldsCheck, inspectExecutionFields } from './execution-fields'
-import type { PacketDocument } from './signature-packets'
 
 export interface PdfComparison {
   status: 'matched' | 'changed' | 'unreadable'
@@ -81,8 +80,4 @@ export interface ExecutionDocumentEvidence {
   approvedArtifactId: string
   returnedArtifactId: string | null
   comparison: Awaited<ReturnType<typeof compareReturnedDocument>> | null
-}
-
-export function signablePacketDocuments(documents?: PacketDocument[]) {
-  return (documents ?? []).filter(document => document.purpose === 'sign')
 }
