@@ -7,15 +7,13 @@ preserving product checks, package pins and the stable `verify` aggregate.
 
 | Entry | Coverage |
 | --- | --- |
-| Branch push, pull request, Verify dispatch | Push shards, unless qualified reuse or light coverage applies |
-| Monday and Thursday schedule | Nightly shards only |
-| Release tag beginning with `v` | Every push and nightly shard, always |
-| Nightly journeys dispatch | Every push and nightly shard |
+| Branch push, Verify dispatch | Push shards, unless qualified reuse or light coverage applies |
+| Monday and Thursday schedule, Nightly acceptance dispatch | Browser acceptance and standalone journeys |
 
-Verify retains unrestricted branch pushes and pull requests. Main's concurrency
-key contains its run ID, so main runs cannot replace one another. Other refs
-cancel superseded runs. Event names separate PR planning from its branch push
-producer and separate scheduled and manual runs.
+Branch pushes are the sole automatic commit trigger for verification. Main's
+concurrency key contains its run ID, so main runs cannot replace one another.
+Other branch refs cancel superseded runs. Verify and Nightly acceptance can
+also be dispatched manually.
 
 The workflows use Ubuntu 24.04. Keep that image and the edition's exact Node,
 pnpm and frozen lockfile pins. The final aggregate requires successful planning
@@ -43,6 +41,15 @@ retains both arrays. Moving whole slow installer and README journey files to
 nightly changes scheduling, not local or release coverage. Empty nightly arrays
 produce an empty selection and skip matrix expansion safely.
 
+The core shard enforces the fleet's 200-test cap and checks the recorded total
+in `test-budget.json`.
+`node scripts/test-budget.mjs --count` reports the current total after a frozen
+dependency install. The count includes Node API registrations from the Verify
+partitions, Playwright cases discovered with the repository config, and
+distinct standalone Node test entry points from the verification manifest,
+package verification commands and the two workflows. Browser launchers that
+select existing Playwright cases reuse those registrations.
+
 ## Push evidence and integration trees
 
 The planner uses the current numeric workflow ID, workflow name, repository ID,
@@ -57,14 +64,6 @@ Light and reused runs do not produce it. Tags cannot produce it. Reuse requires
 that proof, successful planning, every required push shard and the successful
 aggregate from the latest attempt. A green aggregate with skipped tests alone
 proves nothing. Skipped optional jobs are permitted; required jobs must succeed.
-
-A same-repository PR waits for its head branch's producer for a bounded period
-within the existing planning deadline. Missing or inaccessible evidence, lookup
-errors, a failed or cancelled producer, or an expired wait selects full coverage.
-Fork PRs run fully. The API run identity, PR head SHA and runner's tested merge
-SHA are handled separately. Both commits must be identifiable and have equal
-Git trees before head-push evidence can replace integration testing. A different
-or ambiguous merge tree runs fully.
 
 A child with one direct parent can reuse that parent's newest full push proof
 only when their Git trees match. The planner never searches earlier ancestors.
@@ -186,6 +185,5 @@ Verify. A reusable workflow cannot increase its caller's token permissions;
 actionlint alone does not catch that rejection. The helper tests retain both
 checks and exercise planning through GitHub HTTP responses and real Git trees.
 
-Adoption proof names the exact SHA, API head identity and tested merge ref
-separately. A PR result remains a PR result. Preserve product journeys and
+Adoption proof names the exact tested SHA. Preserve product journeys and
 edition-owned source-lock checks when merging the template.

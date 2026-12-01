@@ -3,8 +3,6 @@ name: Verify
 on:
   push:
     branches: ['**']
-    tags: ['v*']
-  pull_request:
   workflow_dispatch:
   workflow_call:
     inputs:
@@ -138,7 +136,7 @@ jobs:
           done
       - name: Check generated contract documents
         if: matrix.name == 'core'
-        run: node scripts/contract-docs.mjs check EXEC-002 SIGN-002 SIGN-003 INT-001 INTAKE-004 PLAY-002
+        run: node scripts/contract-docs.mjs check EXEC-002 SIGN-002 SIGN-003 SIGN-005 INT-001 INT-004 INTAKE-004 OPS-001 PLAY-002 RENEW-007
       - run: pnpm exec rer check --profile first-party
       - name: Run this shard
         env:

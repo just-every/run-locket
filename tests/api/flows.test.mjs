@@ -12,6 +12,17 @@ const download = async (client, id) => Buffer.from(await (await client.request(`
 
 test('01 legacy PDF and DOCX keep original bytes, source identity and provenance', async t => {
   const h = await installation(); t.after(() => h.close())
+  const malformedWord = docx(['synthetic-locket-4 '.repeat(65536)])
+  // The main document expands to over a megabyte while both headers declare one byte.
+  const end = malformedWord.length - 22
+  for (let at = malformedWord.readUInt32LE(end + 16); at < end; at += 46 + malformedWord.readUInt16LE(at + 28) + malformedWord.readUInt16LE(at + 30) + malformedWord.readUInt16LE(at + 32)) {
+    if (malformedWord.toString('utf8', at + 46, at + 46 + malformedWord.readUInt16LE(at + 28)) !== 'word/document.xml') continue
+    malformedWord.writeUInt32LE(1, at + 24)
+    malformedWord.writeUInt32LE(1, malformedWord.readUInt32LE(at + 42) + 22)
+  }
+  await h.owner.command('legacy.import', { title: 'synthetic-locket-4 archive', type: 'nda', party: { name: 'synthetic-locket-4 party', kind: 'other' }, sourceSystem: 'Shared drive', sourceId: 'synthetic-locket-4.docx', file: file('synthetic-locket-4.docx', malformedWord) }, { error: 'DOCX' })
+  assert.deepEqual((await h.owner.state()).agreements, [])
+
   const bytes = pdf('Legacy master services agreement 2019', 2)
   const imported = await h.owner.command('legacy.import', { title: 'Legacy MSA', type: 'customer', party: { name: 'Old Customer', kind: 'customer' }, sourceSystem: 'Shared drive', sourceId: 'Contracts/2019/msa-old-customer.pdf', signed: true, file: file('msa.pdf', bytes) })
   const s = await h.owner.state()
@@ -959,20 +970,6 @@ test('AGENT-007 measures thirty recorded negotiations, preserves twenty-two exac
   assert.equal(unknown.analysis.operations.unknownAgreementCount, 1)
   await f.counsel.command('playbook.recommendation.decide', { recommendationId: unknown.id, decision: 'reject', reason: 'Insufficient timing and operational history for a standard position.' })
   assert.equal((await f.counsel.state()).playbooks.find(p => p.status === 'active').id, approved.playbookId)
-})
-
-test('legacy DOCX text is read only within the part sizes its package declares', async t => {
-  const h = await installation(); t.after(() => h.close())
-  const word = docx(['synthetic-locket-4 '.repeat(65536)])
-  // The main document expands to over a megabyte while both headers declare one byte.
-  const end = word.length - 22
-  for (let at = word.readUInt32LE(end + 16); at < end; at += 46 + word.readUInt16LE(at + 28) + word.readUInt16LE(at + 30) + word.readUInt16LE(at + 32)) {
-    if (word.toString('utf8', at + 46, at + 46 + word.readUInt16LE(at + 28)) !== 'word/document.xml') continue
-    word.writeUInt32LE(1, at + 24)
-    word.writeUInt32LE(1, word.readUInt32LE(at + 42) + 22)
-  }
-  await h.owner.command('legacy.import', { title: 'synthetic-locket-4 archive', type: 'nda', party: { name: 'synthetic-locket-4 party', kind: 'other' }, sourceSystem: 'Shared drive', sourceId: 'synthetic-locket-4.docx', file: file('synthetic-locket-4.docx', word) }, { error: 'DOCX' })
-  assert.deepEqual((await h.owner.state()).agreements, [])
 })
 
 async function automaticRetrievalJourney(t) {

@@ -30,6 +30,7 @@ if (phase === '--list') {
     assert.ok(['core-app', 'portable'].includes(phase), `Unknown verification partition: ${phase}`)
     const selected = commands.filter(command => command.phase === (phase === 'core-app' ? 'core' : phase))
     assert.ok(selected.length, `Empty verification partition: ${phase}`)
+    if (phase === 'core-app') await run('node scripts/test-budget.mjs')
     for (const { command } of selected) await run(command)
   }
 }

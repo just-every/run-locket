@@ -88,7 +88,7 @@ test('RENEW-007 imports durable current terms, rolls once at the deadline and su
   assert.ok(archive.records.lk_renewal_history.some(x=>x.id===history[0].id))
 })
 
-test('RENEW-007 optional election needs this term’s timely sent notice and renewal limits expire the final term',async t=>{
+test('RENEW-007 optional and evergreen terms follow their own elections, limits and review dates',async t=>{
  const h=await installation({bindings:{TEST_NOW:String(clock)}});t.after(()=>h.close())
  const limited=await renewalScenario(h.owner,{renewals_allowed:'2'})
  let c=await projected(h,limited.id)
@@ -108,6 +108,21 @@ test('RENEW-007 optional election needs this term’s timely sent notice and ren
  await h.owner.command('renewal.decide',{renewalId:r.id,decision:'renew'})
  const later=Date.parse('2028-03-01T12:00:00Z');await advance(h,later);await h.scheduled(later)
  c=await projected(h,optional.id);assert.equal(c.status,'expired');assert.equal(c.term,2)
+
+ await advance(h,clock)
+ const a=await renewalScenario(h.owner,{renewal_type:'evergreen',end_date:null,initial_term_months:null})
+ await h.owner.command('renewal.review.configure',{agreementId:a.id,version:(await a.current()).version,leadDays:60})
+ c=await projected(h,a.id);assert.equal(c.status,'active');assert.equal(c.end,null);assert.equal(c.deadline,null);assert.equal(c.review.date,'2027-03-01')
+ const reviewAt=Date.parse('2026-12-31T15:00:00Z');await advance(h,reviewAt);await h.scheduled(reviewAt);await h.scheduled(reviewAt)
+ const notices=(await h.owner.state()).notifications.items.filter(x=>x.agreement_id===a.id&&x.kind==='deadline_evergreen_review')
+ assert.equal(notices.length,1)
+ const p=await(await h.owner.request('/api/locket/portfolio')).json()
+ assert.ok(p.tiles.find(x=>x.id==='lifecycle-active').agreementIds.includes(a.id))
+ assert.ok(!p.tiles.find(x=>x.id==='notice-90').agreementIds.includes(a.id))
+ await h.owner.command('renewal.terminate',{agreementId:a.id,version:(await a.current()).version,effectiveDate:'2027-01-01',citation:{quote:a.quote},reason:'Cited evergreen termination takes effect on the recorded date.'})
+ c=await projected(h,a.id);assert.equal(c.status,'active');assert.equal(c.end,'2026-12-31');assert.equal(c.review,null)
+ await advance(h,Date.parse('2027-01-01T15:00:00Z'))
+ c=await projected(h,a.id);assert.equal(c.status,'terminated');assert.equal(c.deadline,null)
 })
 
 test('RENEW-007 termination stops commitment, flags missing evidence, and a cited earlier effective date changes portfolio lifecycle',async t=>{
@@ -136,23 +151,6 @@ test('RENEW-007 termination stops commitment, flags missing evidence, and a cite
  c=await projected(h,timely.id);assert.equal(c.status,'active');assert.equal(c.end,'2027-02-28')
  const end=Date.parse('2027-03-01T05:00:00Z');await advance(h,end);await h.scheduled(end)
  c=await projected(h,timely.id);assert.equal(c.status,'terminated');assert.equal(c.term,5)
-})
-
-test('RENEW-007 evergreen anniversaries have owner-configured review lead time and no notice deadline',async t=>{
- const h=await installation({bindings:{TEST_NOW:String(clock)}});t.after(()=>h.close())
- const a=await renewalScenario(h.owner,{renewal_type:'evergreen',end_date:null,initial_term_months:null})
- await h.owner.command('renewal.review.configure',{agreementId:a.id,version:(await a.current()).version,leadDays:60})
- let c=await projected(h,a.id);assert.equal(c.status,'active');assert.equal(c.end,null);assert.equal(c.deadline,null);assert.equal(c.review.date,'2027-03-01')
- const at=Date.parse('2026-12-31T15:00:00Z');await advance(h,at);await h.scheduled(at);await h.scheduled(at)
- const notices=(await h.owner.state()).notifications.items.filter(x=>x.agreement_id===a.id&&x.kind==='deadline_evergreen_review')
- assert.equal(notices.length,1)
- const p=await(await h.owner.request('/api/locket/portfolio')).json()
- assert.ok(p.tiles.find(x=>x.id==='lifecycle-active').agreementIds.includes(a.id))
- assert.ok(!p.tiles.find(x=>x.id==='notice-90').agreementIds.includes(a.id))
- await h.owner.command('renewal.terminate',{agreementId:a.id,version:(await a.current()).version,effectiveDate:'2027-01-01',citation:{quote:a.quote},reason:'Cited evergreen termination takes effect on the recorded date.'})
- c=await projected(h,a.id);assert.equal(c.status,'active');assert.equal(c.end,'2026-12-31');assert.equal(c.review,null)
- await advance(h,Date.parse('2027-01-01T15:00:00Z'))
- c=await projected(h,a.id);assert.equal(c.status,'terminated');assert.equal(c.deadline,null)
 })
 
 test('RENEW-007 calendar provider and reminder delivery follow the durable current term and remove ended events',async t=>{

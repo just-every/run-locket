@@ -81,20 +81,18 @@ test('REPO-007 ROLE-001 saved views execute current visible agreements identical
   await agent.command('view.pin', { viewId: own.id, pinned: true }, { error: 'FORBIDDEN' })
   await agent.command('view.delete', own, { error: 'FORBIDDEN' })
   assert.equal((await h.request('/api/locket/repository')).status, 401)
-})
 
-test('REPO-007 ad hoc views validate typed filters and protect spreadsheet cells while preserving quoted multiline content', async t => {
-  const h = await installation({ bindings: { TEST_NOW: String(clock) } }); t.after(() => h.close())
+  // Ad hoc CSV exports preserve quoted multiline cells and neutralize formulas.
   const title = '=SUM(1,2)\n"Supplier"'
   const agreement = await h.owner.command('legacy.import', { title, type: 'supplier', party: { name: '@Supplier', kind: 'supplier' }, value: '10.01', sourceSystem: 'Archive', sourceId: 'csv', file: file('agreement.pdf', pdf('Terms')), text: 'Terms', signed: true })
-  const definition = { query: '', filters: [{ field: 'value', operator: 'eq', value: '10.01' }], sort: { field: 'title', direction: 'asc' }, columns: ['title', 'counterparty', 'value'] }
-  const result = await get(h.owner, { definition: JSON.stringify(definition) })
+  const adHoc = { query: '', filters: [{ field: 'value', operator: 'eq', value: '10.01' }], sort: { field: 'title', direction: 'asc' }, columns: ['title', 'counterparty', 'value'] }
+  const result = await get(h.owner, { definition: JSON.stringify(adHoc) })
   assert.deepEqual(result.rows.map(r => r.id), [agreement.id])
-  const response = await h.owner.request('/api/locket/repository?' + new URLSearchParams({ definition: JSON.stringify(definition), format: 'csv' }))
+  const response = await h.owner.request('/api/locket/repository?' + new URLSearchParams({ definition: JSON.stringify(adHoc), format: 'csv' }))
   assert.equal(response.status, 200)
   assert.deepEqual(csvRows(await response.text()).slice(1), [["'" + title, "'@Supplier", '$10.01']])
   for (const filter of [{ field: 'value', operator: 'eq', value: '0.001' }, { field: 'notice_deadline', operator: 'eq', value: '2026-02-30' }, { field: 'value', operator: 'contains', value: '10' }, { field: 'unknown', operator: 'eq', value: 'x' }]) {
-    const response = await h.owner.request('/api/locket/repository?' + new URLSearchParams({ definition: JSON.stringify({ ...definition, filters: [filter] }) }))
+    const response = await h.owner.request('/api/locket/repository?' + new URLSearchParams({ definition: JSON.stringify({ ...adHoc, filters: [filter] }) }))
     assert.equal(response.status, 400)
   }
 })
