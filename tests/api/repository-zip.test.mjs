@@ -89,13 +89,16 @@ test('REPO-003 reviews and imports a local PDF and Word ZIP with exact originals
   assert.equal(state.renewals.length, 0)
   await h.scheduled(clock)
   assert.ok((await owner.state()).pdfRenditions.some(row => row.agreement_id === supply.id && row.status === 'ready'))
+  const notice = pending.find(row => row.key === 'notice_days')
+  await counsel.command('term.decide', { agreementId: supply.id, termId: notice.id, decision: 'confirm' }, { error: 'INVALID' })
   for (const term of pending.filter(row => row.key !== 'notice_days')) {
     await counsel.command('term.decide', { agreementId: supply.id, termId: term.id, decision: 'confirm', citation: { quote, page: 1 } })
   }
   assert.ok((await owner.state()).renewals.every(row => !row.deadline_date))
-  await counsel.command('term.decide', { agreementId: supply.id, termId: pending.find(row => row.key === 'notice_days').id, decision: 'confirm', citation: { quote, page: 1 } })
+  await counsel.command('term.decide', { agreementId: supply.id, termId: notice.id, decision: 'confirm', citation: { quote, page: 1 } })
   state = await owner.state()
   assert.deepEqual(state.renewals.map(row => [row.agreement_id, row.deadline_date]), [[supply.id, '2026-12-30']])
+  assert.equal(JSON.parse(state.terms.find(row => row.id === notice.id).citation).importedSource.path, 'vendors/Supply.pdf')
   await owner.command('import.undo', { batchId: reviewed.id, version: batch(state, dry).version, reason: 'This agreement is now in use' }, { error: 'IMPORT_DEPENDENCY' })
 
   const unusedPdf = pdf('Separate unused archive')

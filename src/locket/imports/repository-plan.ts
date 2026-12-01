@@ -47,6 +47,7 @@ export async function planRepositoryZip(c: Ctx, p: Record<string, unknown>, batc
   const report: RepositoryZipReport = {
     source: { filename, sha256: archiveDigest },
     manifest: manifest ? { filename: manifest.filename, sha256: originals[1].sha256 } : null,
+    restricted: !!restricted,
     counts: { files: files.size, import: 0, duplicate: 0, unreadable: 0, needsReview: 0 },
     rows: [],
     unmatchedPaths: [...metadata.keys()].filter(path => !files.has(path)),
@@ -79,6 +80,7 @@ export async function planRepositoryZip(c: Ctx, p: Record<string, unknown>, batc
         const info = reviewedMetadata(filename, metadata.get(path) ?? {})
         row.outcome = 'import'
         row.title = info.title
+        row.type = info.type
         row.counterparty = info.counterparty
         row.terms = info.terms
         row.notes = info.notes

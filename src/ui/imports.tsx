@@ -3,7 +3,7 @@ import { useState } from 'react'
 import { fileToPayload, type LocketState } from './api'
 import type { Locket } from './app'
 import { Badge, Empty, EnvelopeId, Field, Form, value } from './controls'
-import { can, day, parse, personName, plural, when } from './format'
+import { can, day, parse, personName, plural, when, words } from './format'
 import { EntitySelect } from './entities'
 import { IroncladImport } from './ironclad-import'
 import type { RepositoryZipReport } from '../locket/imports/repository-zip'
@@ -129,7 +129,7 @@ function RepositoryZipForm({ state, locket, onPreview }: { state: LocketState; l
 function RepositoryZipPreview({ report, batch, locket }: { report: RepositoryZipReport; batch: LocketState['imports'][number]; locket: Locket }) {
   const { counts } = report
   return <>
-    <p>{report.source.filename}{report.manifest && <> · {report.manifest.filename}</>}</p>
+    <p>{report.source.filename}{report.manifest && <> · {report.manifest.filename}</>}{report.restricted && ' · Restricted agreements'}</p>
     <div className="lk-dry-run"><div className="lk-stats">
       <div><strong>{counts.files}</strong><span>Files in ZIP</span></div>
       <div><strong>{counts.import}</strong><span>{batch.status === 'applied' ? 'Imported' : 'To import'}</span></div>
@@ -142,7 +142,7 @@ function RepositoryZipPreview({ report, batch, locket }: { report: RepositoryZip
       <thead><tr><th>ZIP path</th><th>Agreement</th><th>Outcome</th></tr></thead>
       <tbody>{report.rows.map(row => <tr key={row.path}>
         <td data-label="ZIP path" title={`SHA-256 ${row.sha256}`}>{row.path}</td>
-        <td data-label="Agreement">{row.title ?? '—'}{row.counterparty && <small>{row.counterparty}</small>}
+        <td data-label="Agreement">{row.title ?? '—'}{row.counterparty && <small>{row.counterparty}{row.type && ` · ${words(row.type)}`}</small>}
           {!!row.terms?.length && <details><summary>Proposed terms ({row.terms.length})</summary>
             <dl>{row.terms.map(term => <div key={term.key}><dt>{termLabel[term.key]}</dt><dd>{termValue(term.key, term.value)}</dd></div>)}</dl>
           </details>}

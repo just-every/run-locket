@@ -1,3 +1,38 @@
+# Moving in: PDF and Word ZIP
+
+In **Imports**, choose **PDF and Word ZIP**. An owner can review a local archive
+of up to 100 files, with up to 5 MiB compressed and 6 MiB expanded. This kit
+accepts PDF and DOCX documents in nested folders. Split larger archives into
+separate batches.
+
+An optional UTF-8 metadata CSV of up to 256 KiB uses `path` to match the exact
+relative ZIP entry, such as `suppliers/Agreement.pdf`. Add `title`, `counterparty`,
+or `type` (`customer`, `supplier`, `nda`, `amendment`, `order_form`, or `other`).
+Without those values, Locket uses the filename, Unknown counterparty and Other.
+Optional renewal columns are `effective_date`, `end_date`,
+`initial_term_months`, `auto_renew`, `renewal_type`, `renewal_term_months`,
+`renewals_allowed` and `notice_days`. Use YYYY-MM-DD dates, `yes` or `no` for
+auto-renewal, `fixed`, `auto_renew`, `optional` or `evergreen` for renewal type,
+and whole numbers for months, days and renewal counts. Use `unlimited` for
+unlimited renewals. Blank cells leave a field unset.
+
+The dry run reports files ready to import, duplicate digests, unreadable or
+unsupported files, and CSV paths without a matching file. Invalid CSV field
+values appear in the file report. Needs review counts importable files whose
+terms still need checking. The owner can restrict access to the imported
+agreements and chooses one contracting entity when the installation has
+recorded entities.
+
+Apply the reviewed batch to create imported agreements with exact original
+bytes and provenance. DOCX text and embedded PDF text are searchable through
+the normal repository. The batch creates no execution record. Confirm each
+proposed renewal term against the original through **Terms**. Locket calculates
+deadlines from confirmed terms, including rolling older auto-renewing contracts
+forward. An unused batch can be undone. The journal retains the submitted ZIP
+and optional CSV, including after undo.
+
+For command payloads and resume status, see [API.md](API.md#pdf-and-word-zip-move-in-repo-003).
+
 # Moving in: DocuSign archive
 
 The first move-in kit brings completed DocuSign envelopes into Locket as imported agreements with their signed files and Certificates of Completion, on Base's import-kit (`src/modules/import-kit`, D1 port). It is owner-only.

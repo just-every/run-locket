@@ -21,6 +21,7 @@ export interface RepositoryZipRow {
   sha256: string
   outcome: 'import' | 'duplicate' | 'unreadable'
   title?: string
+  type?: string
   counterparty?: string
   terms?: { key: string; value: string }[]
   notes: string[]
@@ -29,6 +30,7 @@ export interface RepositoryZipRow {
 export interface RepositoryZipReport {
   source: { filename: string; sha256: string }
   manifest: { filename: string; sha256: string } | null
+  restricted: boolean
   counts: { files: number; import: number; duplicate: number; unreadable: number; needsReview: number }
   rows: RepositoryZipRow[]
   unmatchedPaths: string[]
