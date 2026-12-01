@@ -6360,7 +6360,7 @@
       "executable": false
     },
     "tests/portable.mjs": {
-      "sha256": "e8e73abd078997879f9ce7ce05ce9980646b0730c8c0615d926a783df9a0c954",
+      "sha256": "8fca562b0ebee382cd39a132be8ce9655175cc37e365d2288cffe0f1b1d92f47",
       "executable": false
     },
     "tests/runtime.mjs": {
