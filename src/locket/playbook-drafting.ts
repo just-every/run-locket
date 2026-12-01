@@ -8,6 +8,7 @@ import { requestModel } from './model-provider'
 import { recommendationScope } from './playbook-recommendation-analysis'
 import { draftingSourceIds, draftingSources, type DraftingSource } from './playbook-drafting-sources'
 import { draftedRules, editedRule } from './playbook-drafting-rules'
+import { localDraftedRules } from './playbook-drafting-local'
 import { playbookDraftingPrompt } from './playbook-drafting-prompt'
 import { fullFieldsCheck, policyVersionCheck, repositoryPolicy, requireFullFields } from './repository-access'
 
@@ -37,17 +38,24 @@ async function currentSources(c: Ctx, r: any) {
  return current
 }
 const generate: Handler = async (c, p) => {
- requireRole(c.actor, counsel, 'draft playbook rules with the model')
- const scope = recommendationScope(p.scope), s = await modelSettings(c.db), simulated = bool(p, 'simulated')
- await gate(c, s, scope, simulated)
+ requireRole(c.actor, counsel, 'draft playbook rules')
+ const scope = recommendationScope(p.scope)
+ const mode = p.mode === undefined ? 'provider' : oneOf(p, 'mode', ['local', 'provider'] as const)
+ const settings = mode === 'provider' ? await modelSettings(c.db) : null
+ const simulated = settings !== null && bool(p, 'simulated')
+ if (settings) await gate(c, settings, scope, simulated)
  await requireEntitiesExist(c, scope.entityIds)
- if (!bool(p, 'consent')) fail('CONSENT', 'Approve sending exactly these approved templates, signed pages and recorded source observations to the selected model for this request.', 409)
+ if (settings && !bool(p, 'consent')) fail('CONSENT', 'Approve sending exactly these approved templates, signed pages and recorded source observations to the selected model for this request.', 409)
  const source = await draftingSources(c, ids(p, 'templateVersionIds', 10), ids(p, 'agreementIds', 40), scope)
  const base = await c.db.prepare("SELECT id FROM lk_playbook_versions WHERE status='active'").first<{ id: string }>()
- const id = crypto.randomUUID(), prompt = await sha256(playbookDraftingPrompt)
- return { allowed: counsel, result: { id }, checks: [...source.checks, settingsGuard(s.version), baseGuard(base?.id ?? null)],
-  writes: [sql(`INSERT INTO lk_playbook_drafts (id,revision,status,source_playbook_id,scope,sources,source_digest,provider,model,prompt_version,settings_version,simulated,requested_by,session_id,created_at) VALUES(?,1,'queued',?,?,?,?,?,?,?,?,?,?,?,?)`, id, base?.id ?? null, json(scope), json(source.sources), source.digest, s.provider, s.model, prompt, s.version, simulated ? 1 : 0, c.actor.id, c.actor.sessionId, c.now)],
-  audit: [{ action: 'playbook.generate', summary: `Counsel consented to ${simulated ? 'simulated' : 'evaluated live'} playbook drafting from ${source.sources.length} exact sources for future scope ${json(scope)}.` }] }
+ const id = crypto.randomUUID(), prompt = settings ? await sha256(playbookDraftingPrompt) : ''
+ const proposals = settings ? [] : localDraftedRules(source.sources, scope.entityIds)
+ const summary = settings
+  ? `Counsel consented to ${simulated ? 'simulated' : 'evaluated live'} playbook drafting from ${source.sources.length} exact sources for future scope ${json(scope)}.`
+  : `Counsel generated ${proposals.length} local rule proposals from ${source.sources.length} exact sources for future scope ${json(scope)}.`
+ return { allowed: counsel, result: { id }, checks: [...source.checks, baseGuard(base?.id ?? null), ...(settings ? [settingsGuard(settings.version)] : [])],
+  writes: [sql(`INSERT INTO lk_playbook_drafts (id,revision,status,source_playbook_id,scope,sources,source_digest,provider,model,prompt_version,settings_version,simulated,proposals,requested_by,session_id,created_at) VALUES(?,1,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`, id, settings ? 'queued' : 'proposed', base?.id ?? null, json(scope), json(source.sources), source.digest, settings?.provider ?? 'local', settings?.model ?? '', prompt, settings?.version ?? 0, simulated ? 1 : 0, json(proposals), c.actor.id, settings ? c.actor.sessionId : null, c.now)],
+  audit: [{ action: 'playbook.generate', summary }] }
 }
 const decide: Handler = async (c, p) => {
  const r = await load(c, p), source = await currentSources(c, r)
@@ -71,17 +79,19 @@ const approve: Handler = async (c, p) => {
  if (!proposals.length || proposals.some(v => v.decision === 'pending')) fail('RULE_DECISIONS', 'Accept, edit or reject every rule before approval.', 409)
  const rules = proposals.filter(v => v.decision !== 'reject').map(v => v.effective)
  if (!rules.length) fail('RULE_DECISIONS', 'At least one reviewed rule is needed for a new playbook.', 409)
- const reason = text(p, 'reason', 4000), s = await modelSettings(c.db)
- await gate(c, s, scope, r.simulated === 1)
- if (s.version !== r.settings_version) fail('STALE', 'Model configuration changed; generate a new draft.', 409)
+ const reason = text(p, 'reason', 4000), settings = r.provider === 'local' ? null : await modelSettings(c.db)
+ if (settings) {
+  await gate(c, settings, scope, r.simulated === 1)
+  if (settings.version !== r.settings_version) fail('STALE', 'Model configuration changed; generate a new draft.', 409)
+ }
  const out = await libraryHandlers['playbook.draft'](c, { rules }), version = out.result as { id: string; number: number }
  return { allowed: counsel, result: { id: r.id, playbookId: version.id, number: version.number },
-  checks: [...source.checks, rowGuard(r), baseGuard(r.source_playbook_id), settingsGuard(s.version), ...(out.checks ?? [])],
+  checks: [...source.checks, rowGuard(r), baseGuard(r.source_playbook_id), ...(settings ? [settingsGuard(settings.version)] : []), ...(out.checks ?? [])],
   writes: [...out.writes, sql("UPDATE lk_playbook_versions SET status='superseded' WHERE status='active'"),
    sql("UPDATE lk_playbook_versions SET status='active',activated_by=?,activated_at=? WHERE id=?", c.actor.id, c.now, version.id),
    sql('INSERT INTO lk_playbook_draft_applications VALUES(?,?,?,?,?,?)', version.id, r.id, r.source_playbook_id, r.scope, c.actor.id, c.now),
    sql("UPDATE lk_playbook_drafts SET status='approved',revision=revision+1,approved_by=?,approved_at=?,reason=?,new_playbook_id=? WHERE id=?", c.actor.id, c.now, reason, version.id, r.id)],
-  audit: [{ action: 'playbook.generated.approve', summary: `Counsel approved ${rules.length} reviewed ${r.simulated ? 'provider-simulated ' : ''}rules as playbook v${version.number}, for future scope ${r.scope}. ${reason}` }] }
+  audit: [{ action: 'playbook.generated.approve', summary: `Counsel approved ${rules.length} reviewed ${settings ? r.simulated ? 'provider-simulated ' : '' : 'locally drafted '}rules as playbook v${version.number}, for future scope ${r.scope}. ${reason}` }] }
 }
 
 /** Complete the public command after its one durable reservation. Replays never

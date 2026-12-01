@@ -5,8 +5,8 @@ Generated from CONTRACT.md. These source claims retain every named gap and requi
 | Clauses | Done | Partial | Missing | Total |
 | --- | ---: | ---: | ---: | ---: |
 | Published | 19 | 0 | 0 | 19 |
-| Target and push further | 45 | 40 | 10 | 95 |
-| All | 64 | 40 | 10 | 114 |
+| Target and push further | 45 | 41 | 9 | 95 |
+| All | 64 | 41 | 9 | 114 |
 
 | Clause | Title | Kind | Status | Evidence | Gap |
 | --- | --- | --- | --- | --- | --- |
@@ -50,7 +50,7 @@ Generated from CONTRACT.md. These source claims retain every named gap and requi
 | `DRAFT-002` | Word documents from templates | target | done | [Source evidence](CONTRACT.md#status) | None for current source-field&#47;optional-paragraph&#47;manual line-item doors; INTAKE-004&#47;LINK-003 inherit the validated line-item door and SIGN-005 retains signature-field placement. |
 | `DRAFT-003` | Clause library in negotiation | target | done | [Source evidence](CONTRACT.md#status) |  |
 | `DRAFT-004` | Templates authored from existing Word documents | target | done | [Source evidence](CONTRACT.md#status) | Current main-document plain-text fields and whole-paragraph optionals; unsupported active&#47;tracked&#47;externally linked source packages are explicitly refused |
-| `PLAY-002` | Playbooks drafted from templates and history | target | missing | [Source evidence](CONTRACT.md#status) | Playbooks are authored by hand only |
+| `PLAY-002` | Playbooks drafted from templates and history | target | partial | [Source evidence](CONTRACT.md#status) | Local drafting is proven. Provider-backed drafting still requires a passing live REVIEW-006 evaluation. |
 | `NEG-002` | Word tracked changes round-trip | target | partial | [Source evidence](CONTRACT.md#status) | Licensed Word opening proof unavailable. Table-cell structural revisions, paragraph joins across block or section boundaries, text boxes and non-main-story revisions remain unsupported |
 | `NEG-003` | Locket for Word add-in | target | missing | [Source evidence](CONTRACT.md#status) | No Word add-in exists |
 | `NEG-004` | Browser redlining and threaded comments | target | done | [Source evidence](CONTRACT.md#status) |  |

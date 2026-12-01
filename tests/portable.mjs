@@ -168,15 +168,15 @@ async function start(root, p) {
     const key = (await readFile(join(root, '.rer/local/dev-key.env'), 'utf8'))
       .match(/^RER_DEV_KEY=([A-Za-z0-9_-]+)/m)?.[1];
     assert.ok(key, "Setup created this installation's private dev key");
-    const entered = await fetch(`${origin}/auth/dev/enter?as=owner`, {
-      redirect: "manual",
-      headers: { "x-rer-dev-key": key },
-    });
-    assert.equal(entered.status, 303, await entered.text());
-    cookie = entered.headers
-      .getSetCookie()
-      .map((x) => x.split(";")[0])
-      .join("; ");
+    const signIn = async (persona) => {
+      const entered = await fetch(`${origin}/auth/dev/enter?as=${persona}`, {
+        redirect: "manual",
+        headers: { "x-rer-dev-key": key },
+      });
+      assert.equal(entered.status, 303, await entered.text());
+      return entered.headers.getSetCookie().map((x) => x.split(";")[0]).join("; ");
+    };
+    cookie = await signIn("owner");
     const setup = await request('/setup');
     if (setup.status === 200) {
       const completed = await fetch(origin + '/setup', {
@@ -189,13 +189,14 @@ async function start(root, p) {
     }
     return {
       request,
+      signIn,
       sessionCookie: () => cookie,
-      async cmd(type, payload, expectedError) {
+      async cmd(type, payload, expectedError, as = cookie) {
         const response = await request("/api/locket/commands", "POST", {
           commandId: randomUUID(),
           type,
           payload,
-        });
+        }, as);
         const result = await response.json();
         if (expectedError) {
           assert.ok(!response.ok, `${type} must refuse the request`);
@@ -303,7 +304,7 @@ try {
   const agreement = async () => (await state()).agreements.find(a => a.id === created.id)
   const report = 'Supplier shall submit a monthly availability report by August 31, 2027.'
   const insurance = 'Supplier must provide a certificate of insurance by 2027-08-31.'
-  const pages = [['NDA with Portable Co.', 'Obligations last 3 years.'], [report, insurance]]
+  const pages = [['Term: NDA with Portable Co.', 'Obligations last 3 years.'], [report, insurance]]
   const rendition = await PDFDocument.create()
   for (const lines of pages) {
     const page = rendition.addPage()
@@ -343,6 +344,14 @@ try {
   const insuranceId = extracted.find(o => o.description === insurance).id
   const ownerId = (await state()).actor.id
   await running.cmd('obligation.update', { agreementId: a.id, obligationId: reportId, action: 'confirm', ownerId })
+  const counsel = await running.signIn('member')
+  const { operator } = await (await running.request('/auth/session', 'GET', undefined, counsel)).json()
+  await running.cmd('role.set', { operatorId: operator.id, role: 'counsel' })
+  const playbookScope = { agreementTypes: ['nda'], entityIds: [] }
+  const drafted = await running.cmd('playbook.generate', { mode: 'local', templateVersionIds: [tpl.versionId], agreementIds: [a.id], scope: playbookScope }, undefined, counsel)
+  assert.equal(drafted.status, 'proposed')
+  const playbookReview = await running.cmd('playbook.generation.decide', { draftId: drafted.id, revision: 1, ruleKey: 'term', decision: 'accept', reason: 'Reviewed the cited sources.' }, undefined, counsel)
+  const publishedPlaybook = await running.cmd('playbook.generation.approve', { draftId: drafted.id, revision: playbookReview.revision, scope: playbookScope, consent: true, reason: 'Approve for future NDAs.' }, undefined, counsel)
   for (const [key, value, quote] of [['end_date', '2028-08-01', 'Obligations last 3 years.'], ['notice_days', '45', 'NDA with Portable Co.']]) {
     const term = await running.cmd('term.propose', { agreementId: a.id, key, value, citation: { quote } })
     await running.cmd('term.decide', { agreementId: a.id, termId: term.id, decision: 'confirm' })
@@ -576,6 +585,8 @@ try {
   assert.ok(before.records.lk_intake_form_versions.some(row => row.id === published.versionId))
   assert.ok(before.records.lk_request_forms.some(row => row.agreement_id === bakery.id && row.form_version_id === published.versionId))
   assert.ok(before.records.lk_saved_views.some(row => row.id === view.id))
+  assert.equal(before.records.lk_playbook_drafts.find(d => d.id === drafted.id).status, 'approved')
+  assert.equal(before.records.lk_playbook_draft_applications.find(d => d.id === publishedPlaybook.playbookId).draft_id, drafted.id)
   const oldSession = running.sessionCookie()
   await running.close()
   running = null

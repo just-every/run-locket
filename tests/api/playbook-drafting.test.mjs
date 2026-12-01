@@ -1,13 +1,144 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
+import { exerciseScenarios } from './scenarios.mjs'
 import { randomUUID, createHash } from 'node:crypto'
 import { installation } from './harness.mjs'
-import { draftingFixture, draftingFake, draftRecord, reviewDraft, modelBindings, scope, preferred } from './playbook-drafting-fixture.mjs'
+import { draftingFixture, draftingFake, draftRecord, reviewDraft, modelBindings, scope, preferred, fallback } from './playbook-drafting-fixture.mjs'
 import { configureModel } from './model-settings-fixture.mjs'
 import { file, pdf } from './files.mjs'
 import { find } from './analytics-fixture.mjs'
 
-test('PLAY-002 drafts from two approved templates and twenty executed agreements, retains six accepted/two edited/one rejected decisions, and counsel alone approves exact future scope without rewriting history', async () => {
+test('PLAY-002 drafts and reviews provider and local playbooks with exact scope', t => exerciseScenarios(t, [
+  ['PLAY-002 with model services off drafts exact local wording for counsel review and explicit approval', localDraft],
+  ['PLAY-002 local drafting respects template entity restrictions and skips equivalent wording and placement markers', entityScopedDraft],
+  ['PLAY-002 drafts from two approved templates and twenty executed agreements, retains six accepted/two edited/one rejected decisions, and counsel alone approves exact future scope without rewriting history', providerDraft],
+]))
+
+async function localDraft() {
+ const outbound = []
+ const h = await installation({ outboundResponse: request => { outbound.push(request.url); return new Response(null, { status: 503 }) } })
+ try {
+  const f = await draftingFixture(h, { agreementCount: 2, withModel: false })
+  const viewer = await h.invite('local-playbook-viewer@example.test', 'viewer')
+  const { templateVersionIds, agreementIds } = f.payload
+  const payload = { templateVersionIds, agreementIds, scope, mode: 'local' }
+  const before = await h.owner.state()
+  assert.equal(before.models.settings.enabled, false)
+  assert.equal((await f.counsel.state()).playbookDrafting.simulationAvailable, false)
+  await f.counsel.command('playbook.generate', { ...payload, mode: 'provider', consent: true }, { error: 'AI_DISABLED' })
+  await viewer.command('playbook.generate', payload, { error: 'FORBIDDEN' })
+  await f.counsel.command('playbook.generate', { ...payload, scope: { ...scope, agreementTypes: ['nda'] } }, { error: 'SCOPE' })
+  const unmatched = await f.counsel.command('template.create', { name: 'Unmatched supplier template', type: 'supplier', body: 'Publicity: Obtain written consent before announcements.', fields: [], clauses: [] })
+  await f.counsel.command('template.decide', { versionId: unmatched.versionId, decision: 'approve' })
+  await f.counsel.command('playbook.generate', { ...payload, templateVersionIds: [unmatched.versionId] }, { error: 'SOURCES' })
+  assert.equal((await f.counsel.state()).playbookDrafting.drafts.length, 0)
+  const commandId = randomUUID()
+  const result = await f.counsel.command('playbook.generate', payload, { commandId })
+  assert.equal(result.status, 'proposed')
+  assert.deepEqual(await f.counsel.command('playbook.generate', payload, { commandId }), result)
+  const draft = await draftRecord(f, result.id), sources = JSON.parse(draft.sources), rules = JSON.parse(draft.proposals)
+  assert.equal(draft.provider, 'local')
+  assert.deepEqual(new Set(sources.filter(s => s.kind === 'template').map(s => s.id)), new Set(templateVersionIds))
+  assert.deepEqual(new Set(sources.filter(s => s.kind === 'agreement').map(s => s.id)), new Set(agreementIds))
+  assert.equal(rules.length, 9)
+  const verifiedFiles = new Set()
+  for (const rule of rules) {
+   const { proposed, citations } = rule
+   const index = preferred.findIndex(quote => quote.startsWith(`${proposed.title}:`))
+   assert.equal(proposed.preferred, preferred[index])
+   assert.deepEqual(proposed.alternatives, [fallback[index]])
+   assert.equal(rule.decision, 'pending')
+   assert.equal(citations.length, 2)
+   for (const c of citations) {
+    const source = sources.find(s => s.kind === c.kind && s.id === c.id)
+    const page = source.pages.find(p => p.page === c.page)
+    assert.equal(c.quote, page.text.slice(c.start, c.end))
+    assert.equal(c.versionId, source.versionId)
+    assert.equal(c.digest, source.digest)
+    if (c.kind === 'template') {
+     const approved = before.templateVersions.find(t => t.id === c.versionId)
+     assert.equal(approved.status, 'approved')
+     assert.ok(approved.body.includes(c.quote) || JSON.parse(approved.clauses).some(clause => clause.variants.some(v => v.text === c.quote)))
+     assert.equal(c.quote, proposed.preferred)
+    } else {
+     assert.equal(c.page, 1)
+     assert.equal(c.quote, proposed.alternatives[c.alternativeIndex])
+     assert.equal(c.artifactId, before.executions.find(e => e.agreement_id === c.id).signed_artifact_id)
+     if (!verifiedFiles.has(c.artifactId)) {
+      const original = await f.counsel.request(`/api/locket/files/${c.artifactId}`)
+      assert.equal(original.status, 200)
+      assert.equal(createHash('sha256').update(Buffer.from(await original.arrayBuffer())).digest('hex'), c.artifactDigest)
+      verifiedFiles.add(c.artifactId)
+     }
+    }
+   }
+  }
+  const approve = (revision, consent, error) => f.counsel.command('playbook.generation.approve', { draftId: draft.id, revision, scope, consent, reason: 'Publish the reviewed local wording for future supplier negotiations.' }, error ? { error } : {})
+  await approve(draft.revision, true, 'RULE_DECISIONS')
+  const reviewed = await reviewDraft(f, draft.id)
+  const decisions = JSON.parse(reviewed.proposals)
+  assert.deepEqual(decisions.map(rule => rule.decision), ['accept', 'accept', 'accept', 'accept', 'accept', 'accept', 'edit', 'edit', 'reject'])
+  assert.deepEqual(decisions.map(rule => rule.citations), rules.map(rule => rule.citations))
+  await approve(reviewed.revision, false, 'CONSENT')
+  assert.deepEqual((await h.owner.state()).playbooks, before.playbooks)
+  const approved = await approve(reviewed.revision, true)
+  const state = await h.owner.state(), active = state.playbooks.find(book => book.status === 'active')
+  assert.equal(active.id, approved.playbookId)
+  assert.deepEqual(JSON.parse(active.rules), decisions.slice(0, -1).map(rule => rule.effective))
+  assert.equal((await draftRecord(f, draft.id)).new_playbook_id, active.id)
+  assert.equal(state.deviations.find(d => d.id === f.agreements[0].finding.id).playbook_version_id, f.source.id)
+  const archive = await (await h.owner.request('/api/locket/export')).json()
+  assert.equal(archive.records.lk_model_usage.length, 0)
+  assert.deepEqual(outbound, [])
+ } finally { await h.close() }
+}
+
+async function entityScopedDraft() {
+ const h = await installation()
+ try {
+  const signedWording = fallback.map((wording, i) => i === 0 ? wording.replace('Liability:', '7. Liability.') : wording)
+  const f = await draftingFixture(h, { agreementCount: 1, withModel: false, signedWording })
+  const [agreement] = f.agreements
+  const entity = legalName => h.owner.command('entity.save', { legalName, entityType: 'Corporation', formation: 'Delaware', registeredAddress: '100 Synthetic Street', noticeAddress: 'Legal, 100 Synthetic Street', currency: 'USD', timezone: 'America/New_York', signatories: [] })
+  const restricted = await entity('Synthetic parent'), other = await entity('Synthetic subsidiary')
+  const assign = entityId => find(h.owner, agreement.id).then(current => h.owner.command('agreement.entity', { agreementId: agreement.id, version: current.version, entityId }))
+  await assign(other.id)
+  const approveTemplate = async (name, body, clauses, entityId) => {
+   const template = await f.counsel.command('template.create', { name, type: 'supplier', body, fields: [], clauses, entityId })
+   await f.counsel.command('template.decide', { versionId: template.versionId, decision: 'approve' })
+   return template.versionId
+  }
+  const variant = (id, text, entityId) => ({ id, label: id, text, entityId })
+  const same = await approveTemplate('Equivalent liability', '[[clause:liability]]', [
+   { key: 'liability', title: 'Liability', variants: [variant('standard', fallback[0])] },
+  ])
+  const globalWording = 'The customer pays in thirty days.', restrictedWording = 'The parent pays in ten days.'
+  const shared = await approveTemplate('Payment options', 'Payment: [[clause:payment]]\nInsurance: [[clause:insurance]]', [
+   { key: 'payment', title: 'Payment', variants: [variant('preferred', restrictedWording, restricted.id), variant('standard', globalWording)] },
+   { key: 'insurance', title: 'Insurance', variants: [variant('preferred', 'The parent requires its own insurance endorsement.', restricted.id)] },
+  ])
+  const auditWording = 'Audit:\n\nThe parent performs an annual audit.'
+  const restrictedTemplate = await approveTemplate('Parent audit template', auditWording, [], restricted.id)
+  const generate = (templates, entityIds, error) => f.counsel.command('playbook.generate', {
+   mode: 'local', templateVersionIds: templates, agreementIds: [agreement.id], scope: { ...scope, entityIds },
+  }, error ? { error } : {})
+  await generate([same], [other.id], 'SOURCES')
+  await generate([restrictedTemplate], [other.id], 'SCOPE')
+  const rulesFor = async (templates, entityIds) => JSON.parse((await draftRecord(f, (await generate(templates, entityIds)).id)).proposals)
+  const [payment] = await rulesFor([shared], [other.id])
+  assert.equal(payment.proposed.preferred, globalWording)
+  assert.equal(payment.citations.find(c => c.position === 'preferred').quote, globalWording)
+  await assign(restricted.id)
+  const broad = await rulesFor([shared, restrictedTemplate], [restricted.id, other.id])
+  assert.deepEqual(broad.map(r => [r.proposed.key, r.proposed.preferred]), [['payment', globalWording]])
+  const narrow = await rulesFor([shared, restrictedTemplate], [restricted.id])
+  assert.equal(narrow.find(r => r.proposed.key === 'payment').proposed.preferred, restrictedWording)
+  assert.equal(narrow.find(r => r.proposed.key === 'audit').proposed.preferred, auditWording)
+  assert.deepEqual(new Set(narrow.map(r => r.proposed.key)), new Set(['payment', 'insurance', 'audit']))
+ } finally { await h.close() }
+}
+
+async function providerDraft() {
  const calls = [], modelCalls = []; let mode = 'ok', during = async () => {}, duringModel = async () => {}
  const fake = draftingFake(calls, () => mode, () => during())
  const h = await installation({ bindings: modelBindings, outboundResponse: async request => {
@@ -201,4 +332,4 @@ test('PLAY-002 drafts from two approved templates and twenty executed agreements
   await f.counsel.command('playbook.generate', payload, { error: 'AUTHORITY' })
   assert.equal((await f.counsel.request('/api/locket/state')).status, 401)
  } finally { await h.close() }
-})
+}
