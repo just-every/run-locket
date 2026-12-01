@@ -5,8 +5,9 @@ import { Tooltip } from './tooltip'
 // and who is signed in. A page fills the top tools and the agent's chip through
 // the slots below; every other page shows the agent's waiting proposals. Search
 // runs from any page: typing away from the board opens the board with the matches.
-import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react'
+import { createContext, useContext, useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
+import { workspaceAccent, workspaceBrand } from '../workspace-brand'
 import type { LocketState } from './api'
 import { Avatar, Icon, type IconName } from './controls'
 import { plural, roleLabel, stamp } from './format'
@@ -49,13 +50,13 @@ export function Shell({ active, board, crumb, state, query, onQuery, onSignOut, 
   const agentName = state?.operators.find(o => o.role === 'agent')?.name ?? 'Agent'
   return (
     <SlotContext.Provider value={{ tools, agent }}>
-      <div className="lk-app">
+      <div className="lk-app" style={workspaceAccent as CSSProperties | undefined}>
         <header className="lk-top">
-          <a className="lk-brand" href="#agreements"><img src="/brand/mark.svg" alt="" /><span data-rer-name>Locket</span></a>
+          <a className="lk-brand" href="#agreements"><img src="/brand/mark.svg" alt="" /><span data-rer-name>{workspaceBrand.name}</span></a>
           <div className="lk-crumb">{crumb}</div>
           <div className="lk-top-tools" ref={setTools} />
         </header>
-        <nav className="lk-rail" aria-label="Locket">
+        <nav className="lk-rail" aria-label={workspaceBrand.name}>
           {sections.map(s => (
             <Tooltip key={s.id} label={'Open '+s.title}><a aria-label={s.title} href={`#${s.id}`} className={s.id === active ? 'lk-active' : undefined} aria-current={s.id === active ? 'page' : undefined}>
               <Icon name={s.icon} /><span>{s.title}</span>

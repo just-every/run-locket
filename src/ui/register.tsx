@@ -14,6 +14,7 @@ import type { SearchPassage } from '../locket/search-passages'
 import { PassageLinks } from './search-passages'
 import { SavedViews } from './saved-views'
 import { RepositoryBulk } from './repository-bulk'
+import { workspaceBrand } from '../workspace-brand'
 
 const columns = [
   { id: 'draft', title: 'Draft', statuses: ['draft'] },
@@ -71,7 +72,7 @@ export function Register({ state, locket, query, portfolioFilter = '' }: { state
       </div>
       {searchError && <p className="lk-alert" role="alert">{searchError}</p>}
       {state.agreements.length === 0 ? (
-        <section className="lk-panel"><EmptyState title="No agreements yet.">Start with New request, import a signed file, or move a DocuSign archive in under Imports.</EmptyState></section>
+        <section className="lk-panel"><EmptyState title="No agreements yet.">{workspaceBrand.emptyAgreementsMessage ?? 'Start with New request, import a signed file, or move a DocuSign archive in under Imports.'}</EmptyState></section>
       ) : rows.length === 0 ? <p className="lk-empty">No agreement you can access matches.</p> : (
         <div className="lk-board" style={{ '--lk-columns': shown.length } as React.CSSProperties}>
           {shown.map(c => {

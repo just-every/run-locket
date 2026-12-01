@@ -1496,7 +1496,7 @@
       "executable": false
     },
     "scripts/installer/local.mjs": {
-      "sha256": "7c3950abf810097e372d578bba77a6096f3e68edf1279f9731d50369cad851ec",
+      "sha256": "6a9afa45106878838900d7bbf01e11981b47a1f876781b51f390b44a526f368c",
       "executable": false
     },
     "scripts/installer/product-secrets.mjs": {
@@ -5012,15 +5012,15 @@
       "executable": false
     },
     "src/routes/__root.tsx": {
-      "sha256": "f919cccb3869287b9885f3ba1f3cc69be1bc040bf9bd2b2534001a7a62d3194a",
+      "sha256": "4fd693eafce1406324ae16b9cf0b6751c523ba0703dba97c18ece9e379a7ba91",
       "executable": false
     },
     "src/routes/app.tsx": {
-      "sha256": "20f28d3a2f04ab32e61b5dfaa0257c10f5e2143acb024f3ac14ca99bae71b9c6",
+      "sha256": "80f57488aa9e7e1d04873c8812fb0489734f4b5a1960048cbcfd597420a5aca2",
       "executable": false
     },
     "src/routes/exchange.tsx": {
-      "sha256": "db99b9af9a98467f76a66e5e2cc3bb78801a300c5d0d17d9d2fa34aa5010f9f9",
+      "sha256": "bf8d7677032c3eb8071a9d4d5282802de20a9a85726ce37c7c0ddebf05615690",
       "executable": false
     },
     "src/server.dev.ts": {
@@ -5248,7 +5248,7 @@
       "executable": false
     },
     "src/ui/app.tsx": {
-      "sha256": "19dcf6c5d8bf78565bccc23cb379e13aef2880f6732d87fcc658f666a814189d",
+      "sha256": "c273fbcabc4dc849bce45681990f80e8081087f9528dfae3b4322136ba85b69e",
       "executable": false
     },
     "src/ui/approval-channel-review.tsx": {
@@ -5484,7 +5484,7 @@
       "executable": false
     },
     "src/ui/register.tsx": {
-      "sha256": "d22abfb245ea13289cdda51b5cb6ed8170d6729daba279ecaf588279a7399136",
+      "sha256": "3924e70ce5bf1f6b6030ba1ace9e1fd6e7048cb0e08684af3aaae9b56bfe812b",
       "executable": false
     },
     "src/ui/renewal-brief.tsx": {
@@ -5560,7 +5560,7 @@
       "executable": false
     },
     "src/ui/shell.tsx": {
-      "sha256": "0a61d8e7d4bdc3224dbd552d9cc2de3d473d11d73f3d3ce20f63fc223128de58",
+      "sha256": "8a3effc32223032df221937759d9de6c6d9750d0ad8a903886637786e474fe32",
       "executable": false
     },
     "src/ui/signature-approval-summary.tsx": {
@@ -5596,7 +5596,7 @@
       "executable": false
     },
     "src/ui/style/controls.css": {
-      "sha256": "8ee43fb42ad1a566d0d223d7e2f7b8e6092424d91b450655425d7bf569e78dce",
+      "sha256": "bfdfb37ce1d768c2bf281d2bc0f9c02f65ebd1ea3788bceb2cdaca1fcf706289",
       "executable": false
     },
     "src/ui/style/document.css": {
@@ -5673,6 +5673,10 @@
     },
     "src/ui/workflow-analytics.tsx": {
       "sha256": "05177690ae483ec115f38d1d674b9354f6e022371341d8b2517abe0daccb2b0e",
+      "executable": false
+    },
+    "src/workspace-brand.ts": {
+      "sha256": "9194c59836d952aba108a143d22f948c9685db52b46005db5d3d25c9e578fc50",
       "executable": false
     },
     "tests/agent-door/colleague.mjs": {
