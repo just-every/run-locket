@@ -132,7 +132,7 @@
       "executable": false
     },
     "API.md": {
-      "sha256": "6fe01266f8e50e86e2f0786db31a43f11fff4adccaf146cb1bbbedd5f591625d",
+      "sha256": "0b8ac60464b431483fbe1c6fcecf157df2fa8ac6cc90da4a6ada8cbf28f5bd0e",
       "executable": false
     },
     "base-copies.json": {
@@ -144,7 +144,7 @@
       "executable": false
     },
     "CONTRACT.md": {
-      "sha256": "c95cfcba41b008e00ef8aecfa04b328f637dd14281e7fc04583c959a133a6e9b",
+      "sha256": "46252afe534784205b13960167d21b7d906df1db1f0c09c429a6375098b47e96",
       "executable": false
     },
     "DEMO.md": {
@@ -1488,7 +1488,7 @@
       "executable": false
     },
     "scripts/installer/archive-policy.mjs": {
-      "sha256": "1d2425f602081bbd89551ce726a5148d5a7d64791a26c791598e58d1ca88cdd4",
+      "sha256": "7b8efa03597af48a5183aea9e094ff714d43225d4aebf50258f395bd0fbef1ed",
       "executable": false
     },
     "scripts/installer/cloudflare-database.mjs": {
@@ -5856,7 +5856,7 @@
       "executable": false
     },
     "tests/api/lifecycle-webhooks.test.mjs": {
-      "sha256": "893a3238de29b221a6f20536c1ecd2b405e6c49d2028b993097dcc32bfaab11b",
+      "sha256": "d44fe817c14f83028d927585ab45a1ff2c6714f41d9a9fa8bea47688a1d55489",
       "executable": false
     },
     "tests/api/mail-off.test.mjs": {
@@ -6348,7 +6348,7 @@
       "executable": false
     },
     "tests/portable.mjs": {
-      "sha256": "bc93e06e37099ef98c0064d52c086e1e0d054656a87554c66b7ab42244413504",
+      "sha256": "6dee4de51488bab5ba5eec72e6677a5b97cc8e5a0e91b04d7aec8157b6b487c2",
       "executable": false
     },
     "tests/runtime.mjs": {

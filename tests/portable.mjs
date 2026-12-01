@@ -168,6 +168,8 @@ try {
   // NOTIFY-001: personal channels, read state and honest delivery outcomes travel in the whole installation archive.
   await running.cmd('notification.preferences', { inApp: true, email: true, digest: false, timezone: 'America/Chicago' })
   const state = async () => (await running.request('/api/locket/state')).json()
+  const endpoint = 'https://synthetic-locket.invalid/lifecycle'
+  await running.cmd('connection.lifecycle-webhook', { endpoint, enabled: true, revision: 0, consent: true })
   const tpl = await running.cmd('template.create', { name: 'NDA', type: 'nda', body: 'NDA with {{counterparty}}.\n[[clause:term]]', fields: [], clauses: [{ key: 'term', title: 'Term', variants: [{ id: 'two', label: '2 years', text: 'Obligations last 2 years.' }] }] })
   await running.cmd('template.decide', { versionId: tpl.versionId, decision: 'approve' })
   const created = await running.cmd('request.create', { title: 'Portable NDA', type: 'nda', party: { name: 'Portable Co', kind: 'partner' }, value: '1000', templateVersionId: tpl.versionId })
@@ -208,6 +210,9 @@ try {
   assert.ok(before.records.lk_notification_deliveries.some(n => n.status === 'suppressed'), 'NOTIFY-001 retains honest local suppression')
   assert.equal(before.records.lk_agreements.length, 2)
   assert.equal(before.records.lk_renewals.length, 1)
+  const webhooks = (await state()).lifecycleWebhooks
+  assert.equal(webhooks.endpoint, endpoint)
+  assert.ok(webhooks.deliveries.length > 0, 'INT-002 creates deliveries in the source installation')
   const oldSession = running.sessionCookie()
   await running.close()
   running = null
@@ -218,6 +223,9 @@ try {
   await command(destination, ['setup', '--owner-email', 'owner@example.test', '--port', String(p2), '--non-interactive', '--no-queue'])
   running = await start(destination, p2)
   assert.equal((await running.request('/api/locket/state', 'GET', undefined, oldSession)).status, 401, 'restored operator evidence does not restore the source session')
+  const restoredWebhooks = (await state()).lifecycleWebhooks
+  assert.equal(restoredWebhooks.endpoint, null, 'INT-002 requires fresh webhook consent after restore')
+  assert.deepEqual(restoredWebhooks.deliveries, [], 'INT-002 does not restore outbound deliveries')
   const after = await (await running.request('/api/locket/export')).json()
   const ids = rows => [...rows].sort((x, y) => String(x.id ?? x.operator_id ?? x.agreement_id).localeCompare(String(y.id ?? y.operator_id ?? y.agreement_id)))
   for (const table of Object.keys(before.records)) assert.deepEqual(ids(after.records[table]), ids(before.records[table]), `${table.startsWith('lk_notification') || table === 'lk_person_preferences' ? 'NOTIFY-001 ' : ''}${table} restored exactly`)
