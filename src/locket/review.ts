@@ -5,7 +5,7 @@ import { approvalNotifications } from './notification-events'
 // Playbook review findings and exact-version approvals (clauses 6 and 7).
 import { may, requireRole } from './access'
 import type { Ctx, Handler, Outcome } from './commands'
-import { canonical, fail, integer, json, list, oneOf, optionalText, parse, sha256, sql, text, type Role, type Sql } from './model'
+import { canonical, fail, integer, json, list, object, oneOf, optionalText, parse, sha256, sql, text, type Role, type Sql } from './model'
 import { requireEntityScope } from './entities'
 import { requiredCustomFields } from './custom-values'
 import { agreementGuards, bump, currentVersion, invalidateApprovals, requireStatus, visibleAgreement, type AgreementRow, type VersionRow } from './records'
@@ -33,10 +33,11 @@ export interface PlaybookRule {
 }
 
 interface Passage { start: number; end: number; quote: string }
+const findingResults = ['met', 'breached', 'undetermined'] as const
 
 export interface LocalReviewFinding {
   clauseKey: string
-  result: 'met' | 'breached' | 'undetermined'
+  result: typeof findingResults[number]
   citation: Passage | null
   explanation: string
   proposedWording: string | null
@@ -84,6 +85,7 @@ const runLocalReview: Handler = async (c, p) => {
   requireStatus(a, workingStatuses, 'run a playbook review')
   const v = await currentVersion(c, a)
   if (p.versionId !== v.id) fail('NOT_CURRENT', 'Run review on the current draft.', 409)
+  if (p.versionDigest !== undefined && p.versionDigest !== v.digest) fail('STALE', 'The draft changed. Reload before running review.', 409)
   if (!v.text?.trim()) fail('NO_TEXT', 'The current draft needs readable text before it can be reviewed.', 409)
   const playbook = await applicableRecommendationPlaybook(c, a, await activePlaybook(c))
   if (!playbook) fail('NO_PLAYBOOK', 'Activate a clause playbook before running review.', 409)
@@ -92,8 +94,9 @@ const runLocalReview: Handler = async (c, p) => {
   if (!rules.length) fail('NO_RULES', 'This playbook has no rules for the agreement’s entity.', 409)
 
   const source = v.text
-  const existing = "SELECT 1 FROM lk_proposals WHERE agreement_id=? AND local_playbook_id=? AND json_extract(payload,'$.versionId')=?"
-  const scope = [a.id, playbook.id, v.id]
+  const existing = `SELECT 1 FROM lk_proposals WHERE agreement_id=? AND local_playbook_id=?
+    AND json_extract(payload,'$.versionId')=? AND json_extract(payload,'$.versionDigest')=?`
+  const scope = [a.id, playbook.id, v.id, v.digest]
   const alreadyRun = await c.db.prepare(existing + ' LIMIT 1').bind(...scope).first()
   const checks = [...agreementGuards(c, a), applicablePlaybookGuard(a, playbook.id), sql('(SELECT digest FROM lk_versions WHERE id=?)=?', v.id, v.digest)]
   const result = { versionId: v.id, playbookVersionId: playbook.id, findingCount: rules.length }
@@ -129,9 +132,17 @@ const decideLocalFinding: Handler = async (c, p) => {
   const decision = oneOf(p, 'decision', ['accept', 'reject'] as const)
   const reason = optionalText(p, 'reason', 2000)
   let outcome: Outcome | null = null
-  if (decision === 'accept' && finding.citation) {
+  let reviewedFinding: LocalReviewFinding | null = null
+  if (decision === 'accept') {
+    const result = p.result === undefined ? finding.result : oneOf(p, 'result', findingResults)
+    const explanation = p.explanation === undefined ? finding.explanation : text(p, 'explanation', 4000)
+    const citation = p.citation === undefined ? finding.citation : p.citation === null ? null : checkedPassage(v, object(p.citation, 'citation'), 20_000)
     const proposedWording = p.proposedWording === undefined ? finding.proposedWording : optionalText(p, 'proposedWording', 20_000)
-    outcome = await deviationOutcome(c, a, { ...finding, ...finding.citation, versionId, proposedWording }, id, playbook.id)
+    if (result !== 'undetermined') {
+      if (!citation) fail('CITATION', 'Cite an exact passage to record a finding as met or breached.', 400)
+      outcome = await deviationOutcome(c, a, { ...citation, clauseKey: finding.clauseKey, result, explanation, versionId, proposedWording }, id, playbook.id)
+    }
+    reviewedFinding = { ...finding, result, citation, explanation, proposedWording }
   }
   const status = decision === 'accept' ? 'approved' : 'rejected'
   return {
@@ -144,7 +155,7 @@ const decideLocalFinding: Handler = async (c, p) => {
     ],
     writes: [
       ...(outcome?.writes ?? []),
-      sql('UPDATE lk_proposals SET status=?, decided_by=?, decided_at=?, decision_reason=?, outcome=? WHERE id=?', status, c.actor.id, c.now, reason, outcome ? json(outcome.result) : null, id),
+      sql('UPDATE lk_proposals SET status=?, decided_by=?, decided_at=?, decision_reason=?, outcome=? WHERE id=?', status, c.actor.id, c.now, reason, outcome ? json(outcome.result) : reviewedFinding ? json({ finding: reviewedFinding }) : null, id),
     ],
     audit: [{ action: `review.${decision}`, agreementId: a.id, summary: `${decision === 'accept' ? 'Accepted' : 'Rejected'} local playbook finding for ${finding.clauseKey} on draft v${v.number}.` }, ...(outcome?.audit ?? [])],
   }
@@ -195,10 +206,8 @@ export async function deviationOutcome(c: Ctx, a: AgreementRow, p: Record<string
   const rule = parse<any[]>(playbook.rules).find(r => r.key === clauseKey)
   if (!rule) fail('INVALID', `Playbook v${playbook.number} has no rule for ${clauseKey}.`, 400, { field: 'clauseKey' })
   requireEntityScope(rule.entityId, a, `Playbook rule ${clauseKey}`)
-  const result = oneOf(p, 'result', ['met', 'breached', 'undetermined'] as const)
-  const start = integer(p, 'start', 0, v.text.length), end = integer(p, 'end', start + 1, v.text.length)
-  const quote = text(p, 'quote', localPlaybookId ? v.text.length : 20_000)
-  if (v.text.slice(start, end) !== quote) fail('CITATION', `The quoted passage does not match version ${v.number} at characters ${start}–${end}.`, 400, { actual: v.text.slice(start, end) })
+  const result = oneOf(p, 'result', findingResults)
+  const { start, end, quote } = checkedPassage(v, p, localPlaybookId ? v.text.length : 20_000)
   const questions = list(p, 'questions', 20).map(q => (typeof q === 'string' && q.trim() ? q.trim().slice(0, 1000) : fail('INVALID', 'Questions must be text.')))
   const id = crypto.randomUUID()
   const writes: Sql[] = [
@@ -216,6 +225,14 @@ export async function deviationOutcome(c: Ctx, a: AgreementRow, p: Record<string
     checks: [...agreementGuards(c, a), applicablePlaybookGuard(a, playbook.id)],
     audit: [{ action: 'deviation.add', agreementId: a.id, summary: `${clauseKey}: ${result === 'met' ? 'rule met' : result === 'breached' ? 'rule breached' : 'cannot determine'} (playbook v${playbook.number})` }],
   }
+}
+
+function checkedPassage(v: VersionRow, p: Record<string, unknown>, maxLength: number): Passage {
+  if (v.text === null) fail('NO_TEXT', `Version ${v.number} has no text to cite.`, 409)
+  const start = integer(p, 'start', 0, v.text.length), end = integer(p, 'end', start + 1, v.text.length)
+  const quote = text(p, 'quote', maxLength)
+  if (v.text.slice(start, end) !== quote) fail('CITATION', `The quoted passage does not match version ${v.number} at characters ${start}–${end}.`, 400, { actual: v.text.slice(start, end) })
+  return { start, end, quote }
 }
 
 const decide: Handler = async (c, p) => {

@@ -116,7 +116,7 @@
       "executable": false
     },
     "ACCEPTANCE.md": {
-      "sha256": "ed536b0ac54c44b06a01fdb9d5b36abdcb705f05e969f26d691cf8a66e4d7806",
+      "sha256": "355bd23377e7bf3c059d630512a3e74539f221dfb0ca37fd4859458d065cf649",
       "executable": false
     },
     "agent-surface.json": {
@@ -132,7 +132,7 @@
       "executable": false
     },
     "API.md": {
-      "sha256": "90d06423f77d1b7894a5ae198501345ca139c88d9b90902fef159b535b9b646d",
+      "sha256": "ba6eda16433c86a3218a6d1759eccccdc461b6715c2ef6ac58a8b7619ad50a4b",
       "executable": false
     },
     "base-copies.json": {
@@ -144,7 +144,7 @@
       "executable": false
     },
     "CONTRACT.md": {
-      "sha256": "5087409f06c88e48531303463e01774a378620850a2b5ccf2405eb2570098c3f",
+      "sha256": "081e70204f110f16c87d0a59ade4ddb32ab8a34bcd53ed607bfabd0028ce7af7",
       "executable": false
     },
     "DEMO.md": {
@@ -176,7 +176,7 @@
       "executable": false
     },
     "docs/CLAIMS.md": {
-      "sha256": "e3f6100e12e1bb1ff321e3086c973d612388990a3ad10fbabf1079ba413ffecc",
+      "sha256": "093e890103207e264b6cd014f6b20a8abd6377e3847fc4552b250d0b5abf4079",
       "executable": false
     },
     "docs/getting-started.md": {
@@ -196,7 +196,7 @@
       "executable": false
     },
     "docs/review-and-approval.md": {
-      "sha256": "d33346d134d57baa7a986325d3d997af2d76999474165307b45b980f7cbb042b",
+      "sha256": "7d87ecefb18d54aa4ba1508b8050447f6eff9e140ced4738847192320b45177c",
       "executable": false
     },
     "docs/run-it-locally.md": {
@@ -2576,7 +2576,7 @@
       "executable": false
     },
     "src/locket/review.ts": {
-      "sha256": "996ada0617e1a6dc3cb42acb8adfebff9aa7b597f2400a8a787c160742e610c7",
+      "sha256": "4b3fa7638f8eaab9f68a7a7c777d093291821498495372028fca4429cfe9ae19",
       "executable": false
     },
     "src/locket/saved-views.ts": {
@@ -5528,7 +5528,7 @@
       "executable": false
     },
     "src/ui/review.tsx": {
-      "sha256": "a3118508453c7bc2130338eea1ae2791fff842505593153920aaf39b7432cfb8",
+      "sha256": "881e33b668fe92e5eee166ec44ef685c044748f4233457dc77ebc30a9c3c5950",
       "executable": false
     },
     "src/ui/saved-views.tsx": {
@@ -5828,7 +5828,7 @@
       "executable": false
     },
     "tests/api/flows.test.mjs": {
-      "sha256": "0cd399d4ff270c5212067c046bcacdbb80155ed6c940368d9353227ac0a89fe8",
+      "sha256": "9a371b4ebcea36aa54ebe05274c24fa87ee7f95504bbf677747a0aa98e307fae",
       "executable": false
     },
     "tests/api/harness.mjs": {
