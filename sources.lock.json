@@ -88,7 +88,7 @@
       "executable": false
     },
     ".github/workflows/nightly-acceptance.yml": {
-      "sha256": "03c39df87425c24fecb64e3868ee27ea39b182750655f4c5f75845c6c2aac425",
+      "sha256": "fd9456e828940af12b80558c75ff87368ecf6bd6f879b97506687ac29fbe9e26",
       "executable": false
     },
     ".github/workflows/rer-managed.yml": {
@@ -104,7 +104,7 @@
       "executable": false
     },
     ".github/workflows/verify.yml": {
-      "sha256": "b727be480df857e6eef277ceb5866e9acb492bf218ce8b8776d73962fc34354d",
+      "sha256": "78b81fbab0cc48af36ae6fb8def8db53812fed0e6b9951719ed29725949fe87e",
       "executable": false
     },
     ".gitignore": {
@@ -6348,7 +6348,7 @@
       "executable": false
     },
     "VERIFY-WORKFLOW.md": {
-      "sha256": "dc9d4cf979d29c2217d5250edf5fa5d84e89683de5fe0bd11ecdab868c6aa6c8",
+      "sha256": "990132e9b30990472191661935135ea31a64ec0f996bcff4dc99173df6a395c8",
       "executable": false
     },
     "vite.config.ts": {

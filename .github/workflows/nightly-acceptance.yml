@@ -1,8 +1,6 @@
 name: Nightly acceptance
 
 on:
-  push:
-    tags: ['v*']
   schedule:
     - cron: '56 2 * * 1,4'
   workflow_dispatch:
