@@ -72,6 +72,6 @@ export async function startWordPdfServer() {
         vite.httpServer?.once('close', () => server.close())
       },
     },
-    vars: { LOCKET_WORD_PDF_ORIGIN: `http://127.0.0.1:${address.port}`, LOCKET_WORD_PDF_KEY: key },
+    vars: { LOCKET_WORD_PDF_PORT: address.port, LOCKET_WORD_PDF_KEY: key },
   }
 }

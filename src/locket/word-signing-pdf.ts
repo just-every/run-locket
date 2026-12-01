@@ -9,6 +9,11 @@ import { download } from './views'
 import { readWord } from './word-template-document'
 import { assertSafeWordParts } from './word-xml'
 
+export function wordPdfAvailable(env: Bindings) {
+  const port = env.LOCKET_WORD_PDF_PORT ?? 0
+  return Number.isInteger(port) && port > 0 && port <= 65535 && Boolean(env.LOCKET_WORD_PDF_KEY)
+}
+
 async function currentTarget(env: Bindings, actor: Actor, payload: Record<string, unknown>) {
   requireRole(actor, may.intake, 'generate a signing PDF')
   await requireFullFields(env.DB, actor)
@@ -26,7 +31,7 @@ async function currentTarget(env: Bindings, actor: Actor, payload: Record<string
 export async function wordSigningPdf(request: Request, env: Bindings, actor: Actor) {
   const payload = object(await request.json().catch(() => null), 'preview')
   const { agreementId, versionId } = await currentTarget(env, actor, payload)
-  if (!env.LOCKET_WORD_PDF_ORIGIN || !env.LOCKET_WORD_PDF_KEY) {
+  if (!wordPdfAvailable(env)) {
     fail('WORD_PDF_UNAVAILABLE', 'Generate PDF requires a local Locket installation with LibreOffice. You can upload an exported PDF.', 503)
   }
 
@@ -42,15 +47,16 @@ export async function wordSigningPdf(request: Request, env: Bindings, actor: Act
   }
   assertSafeWordParts(await readWord(new Uint8Array(docx)))
 
-  const rendered = await fetch(`${env.LOCKET_WORD_PDF_ORIGIN}/render`, {
-    method: 'POST', redirect: 'error', body: docx,
+  const rendered = await fetch(`http://127.0.0.1:${env.LOCKET_WORD_PDF_PORT}/render`, {
+    method: 'POST', redirect: 'manual', body: docx,
     headers: { 'content-type': DOCX, authorization: `Bearer ${env.LOCKET_WORD_PDF_KEY}` },
     signal: AbortSignal.timeout(50_000),
   }).catch(() => null)
   if (rendered?.status === 429) fail('WORD_PDF_BUSY', 'Another PDF is being generated. Try again in a moment.', 429)
   if (rendered?.status === 413) fail('FILE_SIZE', 'The generated PDF exceeds the 5 MB file limit.', 413)
   if (rendered?.status === 422) fail('WORD_PDF_FAILED', 'LibreOffice could not render this Word document. You can upload an exported PDF.', 422)
-  if (!rendered?.ok) fail('WORD_PDF_UNAVAILABLE', 'LibreOffice is unavailable. Install it with soffice on PATH or upload an exported PDF.', 503)
+  if (rendered?.status === 503) fail('WORD_PDF_UNAVAILABLE', 'LibreOffice is unavailable. Install it with soffice on PATH or upload an exported PDF.', 503)
+  if (!rendered?.ok) fail('WORD_PDF_UNAVAILABLE', 'The local PDF renderer could not be reached. Restart Locket or upload an exported PDF.', 503)
   const pdf = await rendered.arrayBuffer()
   if (pdf.byteLength > MAX_FILE_BYTES || !isPdf({ bytes: new Uint8Array(pdf) })) {
     fail('WORD_PDF_FAILED', 'LibreOffice did not return a usable signing PDF.', 422)

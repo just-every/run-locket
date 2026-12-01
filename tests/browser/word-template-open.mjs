@@ -75,7 +75,7 @@ try {
     assert.equal(response.status(), status)
     assert.equal((await response.json()).error.code, code)
   }
-  const privateDraft = await owner.command('request.create', { ...draft, restricted: true })
+  const privateDraft = await owner.command('request.create', { ...draft, party: { name: 'Private Supplier', kind: 'supplier' }, restricted: true })
   const agreement = async id => (await owner.state()).agreements.find(row => row.id === id)
   const privateTarget = { agreementId: privateDraft.id, versionId: privateDraft.versionId, version: (await agreement(privateDraft.id)).version }
   await denied(privateTarget, 403, 'FORBIDDEN')
@@ -109,12 +109,22 @@ try {
   const response = await generated
   assert.equal(response.status(), 200, response.ok() ? undefined : await response.text())
   assert.equal(response.headers()['cache-control'], 'no-store')
-  const rendered = await response.body()
+  assert.equal(response.headers()['content-type'], 'application/pdf')
   const preview = requesterPage.getByRole('link', { name: 'Open PDF preview' })
   await expect(preview).toBeVisible()
   assert.equal(await requesterPage.getByTitle('Generated signing PDF preview').getAttribute('src'), await preview.getAttribute('href'))
-  const previewBytes = await preview.evaluate(async link => [...new Uint8Array(await (await fetch(link.href)).arrayBuffer())])
-  assert.deepEqual(Buffer.from(previewBytes), rendered)
+  const previewData = await preview.evaluate(async link => {
+    const pdf = await (await fetch(link.href, { signal: AbortSignal.timeout(10_000) })).blob()
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader()
+      reader.onload = () => resolve(reader.result)
+      reader.onerror = () => reject(reader.error)
+      reader.readAsDataURL(pdf)
+    })
+  })
+  const rendered = Buffer.from(previewData.split(',')[1], 'base64')
+  assert.equal(rendered.subarray(0, 5).toString(), '%PDF-')
+  const renderedDigest = createHash('sha256').update(rendered).digest('hex')
   assert.deepEqual(await target(), current)
   assert.ok(!(await requester.state()).artifacts.some(row => row.version_id === created.versionId && row.role === 'rendition'))
 
@@ -124,15 +134,15 @@ try {
     assert.ok(text.includes(phrase), phrase)
   }
   assert.match(text, /\b1\.\s+Confidentiality survives for three years\./)
-  assert.match(text, /Support[^]*?125\.50[^]*?Training[^]*?400\.50[^]*?Migration[^]*?900\.00[^]*?Total[^]*?1426\.00/)
+  assert.match(text, /Support \(1 x \$125\.50\)\s+125\.50\s+Training \(2 x \$200\.25\)\s+400\.50\s+Migration \(3 x \$300\.00\)\s+900\.00\s+Total\s+1426\.00/)
 
   await requesterPage.getByRole('button', { name: 'Attach generated PDF', exact: true }).click()
   await expect(requesterPage.getByRole('link', { name: 'Signing PDF', exact: true })).toBeVisible()
   const attachedState = await owner.state()
   const attachment = attachedState.artifacts.find(row => row.version_id === created.versionId && row.role === 'rendition')
-  assert.equal(attachment.sha256, createHash('sha256').update(rendered).digest('hex'))
-  assert.deepEqual(await requester.artifact(attachment.id), rendered)
-  assert.deepEqual(await requester.artifact(original.id), docx)
+  assert.equal(attachment.sha256, renderedDigest)
+  assert.ok((await requester.artifact(attachment.id)).equals(rendered), 'Attached PDF bytes equal the preview')
+  assert.ok((await requester.artifact(original.id)).equals(docx), 'The retained DOCX is byte-identical')
   assert.ok(attachedState.approvals.some(row => row.agreement_id === created.id && row.invalidated_at))
   await owner.command('package.prepare', await routing(), 'STATUS')
   await denied(await target(), 409, 'RENDITION_EXISTS')
@@ -141,7 +151,7 @@ try {
   const attachedVersion = approvedState.versions.find(row => row.id === created.versionId)
   assert.ok(approvedState.approvals.some(row => row.agreement_id === created.id && row.invalidated_at === null && row.version_digest === attachedVersion.digest))
   const packet = await owner.command('package.prepare', await routing())
-  assert.deepEqual(await owner.artifact(packet.pdfArtifactId), rendered)
+  assert.ok((await owner.artifact(packet.pdfArtifactId)).equals(rendered), 'Signing package PDF bytes equal the preview')
 
   const sha = execFileSync('git', ['rev-parse', 'HEAD'], { encoding: 'utf8' }).trim()
   const id = `sx-locket-c24-word-open-${sha}`

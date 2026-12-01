@@ -28,7 +28,7 @@ import { reconciliationHandlers } from './reconciliation'
 import { serviceLevelHandlers } from './service-levels'
 import { familyAnalysisHandlers } from './family-analysis'
 import { wordTemplateHandlers } from './word-templates'
-import { wordSigningPdf } from './word-signing-pdf'
+import { wordPdfAvailable, wordSigningPdf } from './word-signing-pdf'
 import { accountingScheduleHandlers } from './accounting-schedules'
 import { accountingDestinationHandlers } from './accounting-destinations'
 import { accountingHandlers } from './accounting'
@@ -221,7 +221,7 @@ export async function locketResponse(request: Request, env: Bindings): Promise<R
       return reply(out)
     }
     if (request.method === 'GET' && path === '/portfolio') return reply(portfolio(await state(env, actor), url.searchParams.get('entityId')))
-    if (request.method === 'GET' && path === '/state') { const workspace = await state(env, actor); return reply({ ...workspace, portfolio: portfolio(workspace), wordPdfAvailable: !!env.LOCKET_WORD_PDF_ORIGIN && !!env.LOCKET_WORD_PDF_KEY }) }
+    if (request.method === 'GET' && path === '/state') { const workspace = await state(env, actor); return reply({ ...workspace, portfolio: portfolio(workspace), wordPdfAvailable: wordPdfAvailable(env) }) }
     if (request.method === 'GET' && path === '/search') {
       const params = new URLSearchParams(url.searchParams)
       if (params.has('q')) {

@@ -39,6 +39,6 @@ export const commandAdapter = createCommandAdapter(lifecycle, {
  // Local dev identity: the local-only Worker entry, the build output rer build
  // scans for the dev layer, and the kept end-to-end email-link test.
  devIdentity: { entry: 'src/server.dev.ts', output: ['dist'], emailLinkTest: 'tests/email-link.mjs' },
- localOnlyKeys: ['RER_DEV_ORIGIN', 'RER_DEV_IDENTITY'],
+ localOnlyKeys: ['RER_DEV_ORIGIN', 'RER_DEV_IDENTITY', 'LOCKET_WORD_PDF_PORT', 'LOCKET_WORD_PDF_KEY'],
  product: model.product.name, input: { names: { email: 'OWNER_EMAIL', name: 'displayName' }, async defaults(root) { const { readFile } = await import('node:fs/promises'); const branding = JSON.parse(await readFile(join(root, 'src/branding.json'), 'utf8')); return { APP_NAME: branding.name, PRIMARY_COLOR: branding.primaryColor }; } },
 });

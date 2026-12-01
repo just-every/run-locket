@@ -116,7 +116,7 @@
       "executable": false
     },
     "ACCEPTANCE.md": {
-      "sha256": "2e3577670b4544fd8c69316f7013ee31c86246eaddc9479dcd64637caab19b3c",
+      "sha256": "3d9833af9ec3dc5b0a5704f90e6fc54b487a422b9bf616205a3f0f84c294b189",
       "executable": false
     },
     "agent-surface.json": {
@@ -132,7 +132,7 @@
       "executable": false
     },
     "API.md": {
-      "sha256": "c7e1f9854db543bc0a185524eec6828c3252c5e1f07bb60681b9cb80ebd529f5",
+      "sha256": "5e3562fea9c3b49bf33c89cfbcd10976b2e927fbf4808a2ba32e7ad8fb09b6eb",
       "executable": false
     },
     "base-copies.json": {
@@ -144,7 +144,7 @@
       "executable": false
     },
     "CONTRACT.md": {
-      "sha256": "3f8f574c053bfe2477f49858172570dd307c6e6f106077edbb67649144d40ce5",
+      "sha256": "75353505c71d5d4925c28f9fceb2df562365a3b0d5cf8be89ecfbf5975b6fad0",
       "executable": false
     },
     "DEMO.md": {
@@ -176,7 +176,7 @@
       "executable": false
     },
     "docs/CLAIMS.md": {
-      "sha256": "cc3d06ecb83f294f48d221344ca4c91a0a7819e384b11918e866ba3158cd72c5",
+      "sha256": "1d32a206d5192fb1fe41894f7f0c0a12aa2f065eb676d9ebb38895da412bdf5e",
       "executable": false
     },
     "docs/getting-started.md": {
@@ -772,7 +772,7 @@
       "executable": false
     },
     "RUN-LOCALLY.md": {
-      "sha256": "ddfdf5abea284660c34056dc910a836702d37969f3b2fb841726980f0ab400f4",
+      "sha256": "7bb1596da4db47929f8ab1f2fa36ed2446abc14779aed54b204542ba80841307",
       "executable": false
     },
     "scripts/build-deployment-spec.mjs": {
@@ -1496,7 +1496,7 @@
       "executable": false
     },
     "scripts/installer/local.mjs": {
-      "sha256": "7c3950abf810097e372d578bba77a6096f3e68edf1279f9731d50369cad851ec",
+      "sha256": "3c6019112862df7ff1cff78de95ef31735862f740b39ed36b625f02c48f3affb",
       "executable": false
     },
     "scripts/installer/product-secrets.mjs": {
@@ -1532,7 +1532,7 @@
       "executable": false
     },
     "scripts/security-questionnaire.mjs": {
-      "sha256": "2ed1d14ad88c1d76cb7e85c7d5f2588c42b504d422113ff16b5b872718993dfd",
+      "sha256": "c58f1e170b7b2ef8d66b0b254138df5db9eb382bc94f051559b725c1daed8535",
       "executable": false
     },
     "scripts/verify-app.mjs": {
@@ -1553,6 +1553,10 @@
     },
     "scripts/verify-plan.mjs": {
       "sha256": "45fe2ab9c5cbc72d0186bf77fab32c985605caae6ecee50676dd618612c3e78f",
+      "executable": false
+    },
+    "scripts/word-pdf-server.ts": {
+      "sha256": "e8db8bdec75588a506a106adfd85cf7556208590cdfaa13682b1b03d6e93b8a8",
       "executable": false
     },
     "security/build-connectors.mjs": {
@@ -1640,7 +1644,7 @@
       "executable": false
     },
     "src/auth.server.ts": {
-      "sha256": "a33b91ac1c21f4fbe7c7f2bd4241834d8829498325ad1a1c76b0240350d7a56e",
+      "sha256": "f16537ff3a19bdeb9edac8b629e9ff9f638b475cdc555732f9056f5e4d21613c",
       "executable": false
     },
     "src/base/actor.ts": {
@@ -1896,7 +1900,7 @@
       "executable": false
     },
     "src/locket/api.ts": {
-      "sha256": "10c1de5195b5d6301ad3374adc1ff9d971620fe6472d644514958f3313fa8f46",
+      "sha256": "2f293dd411531f4e4e297f3a37c12dee802c24b167fe557497b4a0368b5f02b9",
       "executable": false
     },
     "src/locket/approval-channel-automatic.ts": {
@@ -2713,6 +2717,10 @@
     },
     "src/locket/word-review.ts": {
       "sha256": "85dc9f18a1858d19b3eac960451feb7fc512ff202837d27f2695c2864617983c",
+      "executable": false
+    },
+    "src/locket/word-signing-pdf.ts": {
+      "sha256": "feae7516d57cd4274743044eafb457596d121c94e7583abd35d377f2e9140d3f",
       "executable": false
     },
     "src/locket/word-template-document.ts": {
@@ -5240,11 +5248,11 @@
       "executable": false
     },
     "src/ui/agreement.tsx": {
-      "sha256": "6cbd0b3c201f1b2ee514dfcb5aa9aa5d742e2b11738782f36eec167853287587",
+      "sha256": "59f3896bb5632dc9530084315eb2862575dda9e55ece214d41ce39758b94af65",
       "executable": false
     },
     "src/ui/api.ts": {
-      "sha256": "7ce3dfde36c867daa7287c946955aa69018ab1b8f8d2f107f0452a272ccacf86",
+      "sha256": "d0d5a5ca0c92e69cb7acae063dfb0b6069f9817fcab59f372a476c02e7134e82",
       "executable": false
     },
     "src/ui/app.tsx": {
@@ -5660,7 +5668,7 @@
       "executable": false
     },
     "src/ui/versions.tsx": {
-      "sha256": "d6d0195662126996dc4783b9e49c2c7da84c6bcac7b79ffc1efe53bfc4d73a64",
+      "sha256": "263653a31bc113b8972a832bf296da51ac0f9b6b1765efb6bfcae5227d1d8560",
       "executable": false
     },
     "src/ui/word-review.tsx": {
@@ -6296,7 +6304,7 @@
       "executable": false
     },
     "tests/browser/word-template-open.mjs": {
-      "sha256": "50089acbe4828fcbc528636608d1f373308e7423c6022789b6af29fd708b9935",
+      "sha256": "9802c080f9d64625dc2c1d4746c71c25be03011e61aa653177458860fc1d90f1",
       "executable": false
     },
     "tests/email-link.mjs": {
@@ -6352,7 +6360,7 @@
       "executable": false
     },
     "vite.config.ts": {
-      "sha256": "ae87e0cad47485a32461cf3da75f222ca41a122f0e8b757a5276f6004f358256",
+      "sha256": "169dbfab9ebcea5a616ff22a7134df9e3ee2d03051d838eb84e1dcc6312cf314",
       "executable": false
     },
     "vite.site.config.ts": {
