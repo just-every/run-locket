@@ -6,7 +6,6 @@ import { docx, zip } from '../api/files.mjs'
 test.use({ ignoreHTTPSErrors: true, locale: 'en-US', timezoneId: 'America/New_York' })
 
 test('REPO-003 owner uses Imports to review a ZIP and confirms its renewal terms on the agreement', async ({ page }) => {
-  test.setTimeout(30_000)
   const product = await productPage(page, { width: 390, bindings: { TEST_NOW: String(Date.parse('2026-10-01T12:00:00Z')) } })
   try {
     const quote = 'This agreement ends on 31 January 2028. Give 30 days notice.'

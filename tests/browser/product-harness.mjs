@@ -2,6 +2,7 @@
 // source. API/auth requests go to the real Worker+D1 installation; only the mail
 // provider network edge is faked by that installation. No application API is
 // intercepted or replaced. This host does not exercise Start's document shell.
+import assert from 'node:assert/strict'
 import { build } from 'esbuild'
 import { readFile } from 'node:fs/promises'
 import { basename, extname, resolve } from 'node:path'
@@ -24,6 +25,19 @@ let product
 async function assets() {
   product ??= build({ stdin: { contents: "import React from 'react'; import {createRoot} from 'react-dom/client'; import {LocketApp} from './src/ui/app'; createRoot(document.getElementById('root')).render(React.createElement(LocketApp));", resolveDir: process.cwd(), loader: 'tsx' }, bundle: true, write: false, format: 'esm', platform: 'browser', target: 'es2022', outdir: '/test-app', entryNames: 'product', assetNames: '[name]', publicPath: '/test-assets', plugins: [urlAssets], define: { 'import.meta.env.SSR': 'false', 'process.env.NODE_ENV': '"production"' }, loader: { '.svg': 'dataurl' }, logLevel: 'silent' })
   return product
+}
+
+export async function clickCommand(page, button, type) {
+  const [response] = await Promise.all([
+    page.waitForResponse(response =>
+      new URL(response.url()).pathname === '/api/locket/commands' &&
+      response.request().method() === 'POST' &&
+      response.request().postDataJSON()?.type === type),
+    button.click(),
+  ])
+  const receipt = await response.json()
+  assert.equal(receipt.ok, true, `${type} returned ${receipt.error?.code ?? response.status()}`)
+  return receipt.result
 }
 
 export async function productPage(page, { width = 1440, bindings = {}, outboundResponse } = {}) {

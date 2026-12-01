@@ -20,7 +20,11 @@ test.use({ ignoreHTTPSErrors: true, locale: 'en-US', timezoneId: 'America/New_Yo
       let bindingNumber=30
       for(const channel of ['slack','teams','nook'])await command('approval.channel.bind',{operatorId:approver.id,channel,destination:`synthetic-locket-${bindingNumber++}`,version:0})
       await approver.command('approval.channel.preferences',{version:0,channels:['email','slack','teams','nook','word','phone']})
-      await page.goto(`${origin}/app#activity`)
+      const [loaded] = await Promise.all([
+        page.waitForResponse(response => response.url() === origin + '/api/locket/state'),
+        page.goto(`${origin}/app#activity`),
+      ])
+      expect(loaded.ok()).toBe(true)
       const configuration=page.getByRole('region',{name:'Approval channel configuration',exact:true})
       await expect(configuration.getByLabel('Enable automatic approval requests')).not.toBeChecked()
       expect(await page.evaluate(()=>document.documentElement.scrollWidth<=document.documentElement.clientWidth+1)).toBe(true)

@@ -12,6 +12,32 @@ import assert from 'node:assert/strict'
 import { builtinModules } from 'node:module'
 
 const bundles = new Map()
+const migrations = async () => {
+  const files = (await readdir('migrations/core')).filter(name => name.endsWith('.sql')).sort()
+  const batches = []
+  let statements = []
+  for (const file of files) {
+    const sql = await readFile('migrations/core/' + file, 'utf8')
+    const queries = unstable_splitSqlQuery(sql)
+    // Keep each PRAGMA in its original transaction. The native installation
+    // journeys separately exercise the full migration ledger.
+    if (/^\s*PRAGMA\b/im.test(sql)) {
+      if (statements.length) batches.push(statements)
+      batches.push(queries)
+      statements = []
+    } else {
+      if (statements.length && statements.length + queries.length > 100) {
+        batches.push(statements)
+        statements = []
+      }
+      statements.push(...queries)
+    }
+  }
+  if (statements.length) batches.push(statements)
+  return batches
+}
+let migrationBatches
+
 async function worker(entryPoint) {
   if (!bundles.has(entryPoint)) bundles.set(entryPoint, (await build({ entryPoints: [entryPoint], bundle: true, write: false, format: 'esm', platform: 'neutral', mainFields: ['module', 'main'], target: 'es2022', external: ['node:*', 'cloudflare:*'], alias: Object.fromEntries(builtinModules.filter(n=>!n.startsWith('node:')).map(n=>[n,'node:'+n])), banner: { js: "import {createRequire} from 'node:module'; const require=createRequire('/locket-worker.mjs');" }, loader: { '.css': 'text', '.svg': 'text' }, logLevel: 'silent' })).outputFiles[0].text)
   return bundles.get(entryPoint)
@@ -26,15 +52,13 @@ async function freePort() {
 }
 
 export async function installation({ bindings = {}, mailResponse, outboundResponse, entryPoint = 'tests/api/worker.ts', serviceBindings = {} } = {}) {
+  const script = await worker(entryPoint)
   const root = await mkdtemp(join(tmpdir(), 'locket-api-'))
   const setup = randomBytes(32).toString('hex')
   // Production-shaped: local runtimes suppress mail, so invitation links leave
   // through the real Resend sender and are captured at the network edge.
-  const origin = `https://127.0.0.1:${await freePort()}`, mails = []
-  const script = await worker(entryPoint)
-  const workerBindings = { AUTH_LOCAL: 'false', AUTH_ORIGIN: origin, OWNER_EMAIL: 'owner@example.test', SESSION_SECRET: randomBytes(32).toString('hex'), SETUP_TOKEN: setup, MAIL_PROVIDER: 'resend', MAIL_FROM: 'auth@example.test', MAIL_API_KEY: 'test-only-key', ...bindings }
-  if (typeof bindings === 'function') Object.assign(workerBindings, bindings(origin))
-  for (const name of Object.keys(workerBindings)) if (workerBindings[name] === undefined) delete workerBindings[name]
+  const mails = []
+  let origin, workerBindings, mf
   const runtimeOptions = () => ({
     ...convertV4MiniflareOptions({
       host: '127.0.0.1', port: Number(new URL(origin).port), https: true, modules: true, script, compatibilityDate: '2026-09-08', compatibilityFlags: ['nodejs_compat'], d1Databases: ['DB'],
@@ -53,14 +77,25 @@ export async function installation({ bindings = {}, mailResponse, outboundRespon
     }),
     resourcePersistencePath: root,
   })
-  const mf = new Miniflare(runtimeOptions())
   try {
-    await mf.ready
-    let db = await mf.getD1Database('DB')
-    for (const file of (await readdir('migrations/core')).filter(n => n.endsWith('.sql')).sort()) {
-      const sql = await readFile('migrations/core/' + file, 'utf8')
-      await db.batch(unstable_splitSqlQuery(sql).map(q => db.prepare(q)))
+    for (let attempt = 1; ; attempt++) {
+      origin = `https://127.0.0.1:${await freePort()}`
+      const overrides = typeof bindings === 'function' ? bindings(origin) : bindings
+      workerBindings = { AUTH_LOCAL: 'false', AUTH_ORIGIN: origin, OWNER_EMAIL: 'owner@example.test', SESSION_SECRET: randomBytes(32).toString('hex'), SETUP_TOKEN: setup, MAIL_PROVIDER: 'resend', MAIL_FROM: 'auth@example.test', MAIL_API_KEY: 'test-only-key', ...overrides }
+      for (const name of Object.keys(workerBindings)) if (workerBindings[name] === undefined) delete workerBindings[name]
+      mf = new Miniflare(runtimeOptions())
+      try {
+        await mf.ready
+        break
+      } catch (error) {
+        // Another parallel job can claim the ephemeral port before workerd binds.
+        if (error.code !== 'ERR_ADDRESS_IN_USE' || attempt === 5) throw error
+        await mf.dispose().catch(() => {})
+      }
     }
+    let db = await mf.getD1Database('DB')
+    migrationBatches ??= migrations()
+    for (const queries of await migrationBatches) await db.batch(queries.map(query => db.prepare(query)))
     const request = (path, { method = 'GET', body, as, headers = {} } = {}) =>
       mf.dispatchFetch(origin + path, { method, redirect: 'manual', headers: { origin, 'content-type': 'application/json', ...(as ? { cookie: as } : {}), ...headers }, ...(body !== undefined ? { body: JSON.stringify(body) } : {}) })
     const boot = await request('/auth/bootstrap', { method: 'POST', body: { token: setup, displayName: 'Olive Owner' } })
@@ -109,9 +144,15 @@ export async function installation({ bindings = {}, mailResponse, outboundRespon
       assert.equal(confirmed.status, 303)
       return client(confirmed.headers.getSetCookie().map(v => v.split(';')[0]).join('; '))
     }
-    return { mf, get db() { return db }, origin, request, get owner() { return owner }, set owner(value) { owner = value }, invite, signIn, mails, async rotateSessionSecret(secret) { workerBindings.SESSION_SECRET = secret; await mf.setOptions(runtimeOptions()); db = await mf.getD1Database('DB') }, async setTime(at) { workerBindings.TEST_NOW = String(at); await mf.setOptions(runtimeOptions()); db = await mf.getD1Database('DB') }, async scheduled(at, cron = '0 * * * *') { const result = await (await mf.getWorker()).scheduled({ scheduledTime: new Date(at), cron }); assert.equal(result.outcome, 'ok', JSON.stringify(result)) }, async close() { await mf.dispose(); await rm(root, { recursive: true, force: true }) } }
+    async function setTime(at) {
+      const response = await request('/__test/clock', { method: 'POST', body: Number(at) })
+      assert.equal(response.status, 204)
+      // Retain the current clock if a separate test step rotates the session secret.
+      workerBindings.TEST_NOW = String(at)
+    }
+    return { mf, get db() { return db }, origin, request, get owner() { return owner }, set owner(value) { owner = value }, invite, signIn, mails, setTime, async rotateSessionSecret(secret) { workerBindings.SESSION_SECRET = secret; await mf.setOptions(runtimeOptions()); db = await mf.getD1Database('DB') }, async scheduled(at, cron = '0 * * * *') { const result = await (await mf.getWorker()).scheduled({ scheduledTime: new Date(at), cron }); assert.equal(result.outcome, 'ok', JSON.stringify(result)) }, async close() { await mf.dispose(); await rm(root, { recursive: true, force: true }) } }
   } catch (error) {
-    await mf.dispose().catch(() => {})
+    await mf?.dispose().catch(() => {})
     await rm(root, { recursive: true, force: true }).catch(() => {})
     throw error
   }

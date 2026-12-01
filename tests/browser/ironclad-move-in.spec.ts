@@ -1,11 +1,20 @@
-import {test,expect} from '@playwright/test'
+import {test,expect,type Locator,type Page} from '@playwright/test'
 import {mkdir} from 'node:fs/promises'
 import {join} from 'node:path'
-import {productPage} from './product-harness.mjs'
+import {clickCommand,productPage} from './product-harness.mjs'
 import {docx} from '../api/files.mjs'
 import {ironcladArchive,entity,passage} from '../fixtures/ironclad/archive.mjs'
 
 test.use({ignoreHTTPSErrors:true,locale:'en-US',timezoneId:'America/New_York'})
+
+async function applyReviewedImport(page: Page, first: Locator) {
+  let applied = await clickCommand(page, first, 'import.apply')
+  for (let i = 0; i < 12 && applied.status === 'applying'; i++) {
+    applied = await clickCommand(page, page.getByRole('button', { name: /Continue reviewed import/ }), 'import.apply')
+  }
+  expect(applied.status).toBe('applied')
+  return applied.batchId
+}
 
 test('owner imports an Ironclad Dashboard CSV through Imports', async ({ page }) => {
   const p = await productPage(page)
@@ -19,19 +28,13 @@ test('owner imports an Ironclad Dashboard CSV through Imports', async ({ page })
     const mapping = page.getByRole('region', { name: 'Ironclad mapping' })
     await mapping.getByLabel('Property: Region', { exact: true }).selectOption('skip')
     await expect(mapping.getByText(/Kept only in the original CSV:.*Assignee Emails/)).toBeVisible()
-    await mapping.getByRole('button', { name: 'Review Ironclad dry run', exact: true }).click()
+    await clickCommand(page, mapping.getByRole('button', { name: 'Review Ironclad dry run', exact: true }), 'import.preview')
     await expect(page.getByText('Identical Record Id and values already appear in this export.')).toBeVisible()
     await expect(page.getByText('Invalid source rows')).toBeVisible()
     expect((await p.state()).agreements).toHaveLength(0)
-    await page.getByRole('button', { name: 'Apply this dry run (12 agreements)', exact: true }).click()
-    const batch = async () => (await p.state()).imports.find((item: any) => item.source_label === 'Dashboard CSV cutover')
-    while ((await batch())?.status === 'previewed') {
-      const progress = page.getByRole('button', { name: /Continue reviewed import/ })
-      if (!await progress.isVisible()) break
-      await progress.click()
-    }
-    await expect.poll(async () => (await batch())?.status).toBe('applied')
+    const batchId = await applyReviewedImport(page, page.getByRole('button', { name: 'Apply this dry run (12 agreements)', exact: true }))
     const state = await p.state()
+    expect(state.imports.find((item: any) => item.id === batchId)?.status).toBe('applied')
     expect(state.agreements).toHaveLength(12)
     const agreementId = state.artifacts.find((f: any) => f.source_id === 'rec-010').agreement_id
     await page.goto(p.origin + `/app#agreement/${agreementId}/terms`)
@@ -84,19 +87,14 @@ test('MOVE-002 owner reviews editable Ironclad mappings, imports fifty originals
     await mapping.getByLabel('Property: Legacy Flag',{exact:true}).selectOption('skip')
     expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1)).toBe(true)
     await capture('mapping')
-    await mapping.getByRole('button',{name:'Review Ironclad dry run',exact:true}).click()
+    await clickCommand(page, mapping.getByRole('button',{name:'Review Ironclad dry run',exact:true}), 'import.preview')
     await expect(page.getByText('Files not in the report (not imported): unmatched/extra.pdf',{exact:true})).toBeVisible()
     await expect(page.getByRole('button',{name:'Apply this dry run (50 agreements)',exact:true})).toBeVisible()
     expect((await p.state()).agreements).toHaveLength(0)
     await capture('reviewed-dry-run')
-    await page.getByRole('button',{name:'Apply this dry run (50 agreements)',exact:true}).click()
-    for(let i=0;i<12;i++){
-      const state=await p.state(),batch=state.imports.find((b:any)=>b.source_label==='Ironclad cutover review')
-      if(batch?.status==='applied')break
-      await page.getByRole('button',{name:/Continue reviewed import/}).click()
-    }
-    await expect.poll(async()=> (await p.state()).agreements.length).toBe(50)
+    await applyReviewedImport(page, page.getByRole('button',{name:'Apply this dry run (50 agreements)',exact:true}))
     let s=await p.state()
+    expect(s.agreements).toHaveLength(50)
     const root=s.agreements.find((a:any)=>a.type==='supplier')
     const end=s.terms.find((t:any)=>t.agreement_id===root.id&&t.key==='end_date')
     await page.goto(p.origin+`/app#agreement/${root.id}/terms`)
@@ -105,8 +103,8 @@ test('MOVE-002 owner reviews editable Ironclad mappings, imports fifty originals
     await row.getByLabel('Words from the original document',{exact:true}).fill(passage)
     await row.getByLabel('Original document page',{exact:true}).fill('1')
     await capture('cited-term')
-    await row.getByRole('button',{name:'Confirm imported term',exact:true}).click()
-    await expect.poll(async()=> (await p.state()).terms.find((t:any)=>t.id===end.id).status).toBe('confirmed')
+    await clickCommand(page, row.getByRole('button',{name:'Confirm imported term',exact:true}), 'term.decide')
+    expect((await p.state()).terms.find((t:any)=>t.id===end.id).status).toBe('confirmed')
     for(const term of s.terms.filter((t:any)=>t.agreement_id===root.id&&t.id!==end.id))await p.command('term.decide',{agreementId:root.id,termId:term.id,decision:'confirm',citation:{quote:passage,page:1}})
     for(const [key,value]of [['governing_law','New York'],['payment_terms','Net 30']]){const t=await p.command('term.propose',{agreementId:root.id,key,value,citation:{quote:passage,page:1}});await p.command('term.decide',{agreementId:root.id,termId:t.id,decision:'confirm'})}
     s=await p.state()
@@ -118,7 +116,7 @@ test('MOVE-002 owner reviews editable Ironclad mappings, imports fifty originals
     await expect(page.getByRole('heading',{name:'Terms',exact:true})).toBeVisible()
     await capture('confirmed-current-term')
     await page.goto(p.origin+`/app#agreement/${root.id}/family`)
-    await page.waitForTimeout(300)
+    await expect(page.getByRole('heading',{name:'Agreement family',exact:true})).toBeVisible()
     await capture('family')
     const artifact=s.artifacts.find((f:any)=>f.agreement_id===root.id&&f.role==='signed')
     const downloaded=await p.owner.request('/api/locket/files/'+artifact.id)

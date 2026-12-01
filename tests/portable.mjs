@@ -133,7 +133,7 @@ async function start(root, p) {
     "--no-queue",
   ]);
   try {
-    const deadline = Date.now() + 120000;
+    const deadline = Date.now() + 10 * 60 * 1000;
     while (!runtime.output().includes("RER_READY") && Date.now() < deadline) {
       if (runtime.proc.exitCode !== null)
         throw Error(clean(runtime.output()).slice(-3000));
@@ -141,7 +141,7 @@ async function start(root, p) {
     }
     assert.ok(
       runtime.output().includes("RER_READY"),
-      clean(runtime.output()).slice(-3000),
+      `The owned dev runtime did not report readiness within ten minutes.\n${clean(runtime.output()).slice(-3000)}`,
     );
     const origin = `http://127.0.0.1:${p}`;
     let cookie = "";

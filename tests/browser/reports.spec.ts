@@ -2,7 +2,7 @@ import { test, expect } from '@playwright/test'
 import { mkdir, readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { randomUUID } from 'node:crypto'
-import { productPage } from './product-harness.mjs'
+import { clickCommand, productPage } from './product-harness.mjs'
 import { reportFixture, reportView } from '../api/report-fixture.mjs'
 
 test.use({ignoreHTTPSErrors:true})
@@ -68,7 +68,7 @@ test(`REPORT-002 builds scoped renewal totals and schedules CSV and PDF at 1440p
     expect(await page.evaluate(()=>document.documentElement.scrollWidth-document.documentElement.clientWidth)).toBeLessThanOrEqual(1)
     const dir=process.env.LOCKET_SCREENSHOTS
     if(dir){await mkdir(dir,{recursive:true});await panel.screenshot({path:join(dir,`${width}-REPORT-002-preview.png`)})}
-    await card.getByRole('button',{name:'Stop schedule',exact:true}).click()
+    await clickCommand(page, card.getByRole('button',{name:'Stop schedule',exact:true}), 'report.stop')
     await expect(card).toContainText('Stopped')
     if(dir)await panel.screenshot({path:join(dir,`${width}-REPORT-002-stopped.png`)})
   }finally{await close()}

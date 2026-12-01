@@ -1,6 +1,7 @@
 import { expect, test } from '@playwright/test'
 import { docx, file } from '../api/files.mjs'
 import { clauseSession } from './clause-session.mjs'
+import { clickCommand } from './product-harness.mjs'
 
 test.use({ ignoreHTTPSErrors: true })
 
@@ -24,8 +25,8 @@ for (const width of [1440, 390]) {
         'term | Duration | counsel',
         'Preferred: The agreement runs for one year.',
       ].join('\n'))
-      await page.getByRole('button', { name: 'Save playbook draft', exact: true }).click()
-      await page.getByRole('button', { name: 'Activate v1', exact: true }).click()
+      await clickCommand(page, page.getByRole('button', { name: 'Save playbook draft', exact: true }), 'playbook.draft')
+      await clickCommand(page, page.getByRole('button', { name: 'Activate v1', exact: true }), 'playbook.activate')
       await expect(page.getByText(`Prohibited wording: ${prohibited}`, { exact: true })).toBeVisible()
 
       const draft = await session.owner.command('request.create', { title: 'Reviewable supplier draft', type: 'nda',
@@ -34,7 +35,7 @@ for (const width of [1440, 390]) {
       await page.goto(reviewUrl)
       await page.reload()
       const panel = page.getByRole('region', { name: 'Local playbook review', exact: true })
-      await panel.getByRole('button', { name: 'Run review', exact: true }).click()
+      await clickCommand(page, panel.getByRole('button', { name: 'Run review', exact: true }), 'review.run')
       const liability = panel.getByRole('listitem').filter({ hasText: 'Liability' })
       await expect(liability).toContainText('Rule breached')
       await liability.getByRole('link', { name: 'See cited passage' }).click()
@@ -45,7 +46,7 @@ for (const width of [1440, 390]) {
       await liability.getByLabel('Proposed wording (optional)').fill(alternate)
       await liability.getByLabel('Decision note (optional)').fill('Reviewed the fee cap.')
       await liability.getByRole('radio', { name: 'Accept', exact: true }).check()
-      await liability.getByRole('button', { name: 'Record finding decision' }).click()
+      await clickCommand(page, liability.getByRole('button', { name: 'Record finding decision' }), 'review.decide')
       await expect(liability).toHaveCount(0)
       await expect(page.getByText('Reviewed the fee cap.', { exact: false })).toBeVisible()
 
@@ -54,14 +55,14 @@ for (const width of [1440, 390]) {
       await law.getByLabel('Exact passage (optional)').fill('\n' + otherPassage)
       await law.getByLabel('Explanation', { exact: true }).fill('Counsel needs the missing schedule.')
       await law.getByRole('radio', { name: 'Mark reviewed', exact: true }).check()
-      await law.getByRole('button', { name: 'Record finding decision' }).click()
+      await clickCommand(page, law.getByRole('button', { name: 'Record finding decision' }), 'review.decide')
       await expect(law).toContainText('Counsel needs the missing schedule.')
       await expect(law.getByRole('link', { name: 'See cited passage' })).toBeVisible()
 
       const duration = panel.getByRole('listitem').filter({ hasText: 'Duration' })
       await duration.getByText('Review finding', { exact: true }).click()
       await duration.getByRole('radio', { name: 'Reject', exact: true }).check()
-      await duration.getByRole('button', { name: 'Record finding decision' }).click()
+      await clickCommand(page, duration.getByRole('button', { name: 'Record finding decision' }), 'review.decide')
       await expect(duration.getByText('Rejected', { exact: true })).toBeVisible()
       const state = await session.owner.state()
       const exceptions = state.routes[draft.id].filter((step: { kind: string }) => step.kind === 'exception')

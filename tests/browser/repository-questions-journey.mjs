@@ -4,7 +4,7 @@ import assert from 'node:assert/strict'
 import { mkdir } from 'node:fs/promises'
 import { join } from 'node:path'
 import { chromium,expect } from '@playwright/test'
-import { productPage } from './product-harness.mjs'
+import { clickCommand, productPage } from './product-harness.mjs'
 import { configureModel,modelBindings } from '../api/model-settings-fixture.mjs'
 import { questionFake,questionFixture,selectionQuestion,liabilityQuestion,proposedQuestion,liabilityQuote } from '../api/repository-questions-fixture.mjs'
 const browser=await chromium.launch({headless:true,...(process.env.LOCKET_CHROMIUM?{executablePath:process.env.LOCKET_CHROMIUM}:{}),args:['--no-sandbox']})
@@ -74,7 +74,8 @@ try{
    await ask(proposedQuestion)
    if(width===1440)await expect(answer).toContainText('Relies on proposed, unconfirmed values.')
    await shot('proposed')
-   await answer.getByRole('button',{name:'Accept answer record',exact:true}).click()
+   const receipt = await clickCommand(page, answer.getByRole('button',{name:'Accept answer record',exact:true}), 'question.accept')
+   assert.equal(receipt.status,'accepted')
    if(width===1440)await expect(answer).toContainText('Provider simulation · accepted')
    const viewer=await p.h.invite('synthetic-locket-question-viewer@example.test','viewer')
    await context.clearCookies()

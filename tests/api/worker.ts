@@ -22,10 +22,25 @@ import { runApprovalReminders } from '../../src/locket/approval-reminder-dispatc
 import { runDeadlineReminders } from '../../src/locket/deadline-reminder-dispatch'
 
 const systemNow = Date.now
+let testNow: number | undefined
+
+function useTestClock(env: { TEST_NOW?: string }) {
+  const now = testNow ?? (env.TEST_NOW ? Number(env.TEST_NOW) : undefined)
+  Date.now = now === undefined ? systemNow : () => now
+}
+
 export default {
   async fetch(request: Request, env: any) {
-    Date.now = env.TEST_NOW ? () => Number(env.TEST_NOW) : systemNow
     const path = new URL(request.url).pathname
+    // This entry point is bundled only by the test harness. Advance its existing
+    // controlled clock without restarting the Worker and reopening D1.
+    if (path === '/__test/clock' && request.method === 'POST') {
+      const value = await request.json()
+      if (typeof value !== 'number' || !Number.isFinite(value)) return new Response(null, { status: 400 })
+      testNow = value
+      return new Response(null, { status: 204 })
+    }
+    useTestClock(env)
     if (path.startsWith('/test-assets/') && env.TEST_BROWSER_ASSETS) return env.TEST_BROWSER_ASSETS.fetch(request)
     if (path === '/api/rer/business-settings') return (await businessSettings(env).handle(request))!
     if (path === '/mcp' || path === '/api/rer/agent-policy' || path === '/api/rer/agent-decisions' || path.startsWith('/agents/api/')) {
@@ -34,7 +49,7 @@ export default {
     return (await locketResponse(request, env)) ?? (await authResponse(request, env)) ?? new Response('Not found', { status: 404 })
   },
   async scheduled(controller: ScheduledController, env: any) {
-    Date.now = env.TEST_NOW ? () => Number(env.TEST_NOW) : systemNow
+    useTestClock(env)
     await runPdfRenditions(env,controller.scheduledTime)
     await runExecutionRetrievals(env,controller.scheduledTime)
     if(controller.cron==='* * * * *') {
