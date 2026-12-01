@@ -116,7 +116,7 @@
       "executable": false
     },
     "ACCEPTANCE.md": {
-      "sha256": "9cf1421b951d5a64bfefa07324de2fb610a6f099a3dc133cf91ef3f45f115295",
+      "sha256": "2a3f39362f82f1fee18e211e0170250ac8016a02838888d3d162367e7d5d8c6d",
       "executable": false
     },
     "agent-surface.json": {
@@ -132,7 +132,7 @@
       "executable": false
     },
     "API.md": {
-      "sha256": "2053d265b8a9ffeea5fddb54ae89788bf00be5f5f9263cbcab0c56437415f574",
+      "sha256": "645b6afee24e5ac46b49d9293f741a36fd1324089fc9bbf1a54ce41daba95ce7",
       "executable": false
     },
     "base-copies.json": {
@@ -144,7 +144,7 @@
       "executable": false
     },
     "CONTRACT.md": {
-      "sha256": "fb6d4bbcfb9ffb0821541f880c7a2f4cfdc5eb0a3f91c10ce4949d13ca843f8e",
+      "sha256": "1555458e3c1b7aea993badb445ac5bd3da1c04ce70ed9145e36c7873ceaf79c3",
       "executable": false
     },
     "DEMO.md": {
@@ -2260,7 +2260,7 @@
       "executable": false
     },
     "src/locket/lifecycle.ts": {
-      "sha256": "7668c837b2b11efcc5c60d0ba65504ed16807b04530d09d98e6aa5aff008ce7b",
+      "sha256": "ce35d8ba47ba87bf7643d77b22f80f7b958e506ddb2d7a128b7869ba102f6895",
       "executable": false
     },
     "src/locket/mail-webhook.d.ts": {
@@ -2328,7 +2328,7 @@
       "executable": false
     },
     "src/locket/obligations.ts": {
-      "sha256": "13d4e899381d25bb5a8218f73c936fe027cbfa20ded35115a59a4bab90fda949",
+      "sha256": "33062291baaac58a86277716cb8ae7871103e77659ba5d04d7c7e1e1e445af89",
       "executable": false
     },
     "src/locket/outcome-report-data.ts": {
@@ -2480,7 +2480,7 @@
       "executable": false
     },
     "src/locket/renewal-lifecycle.ts": {
-      "sha256": "2d772f5c813968f977a8918657e2cdcb7bb27b12e48b9cf53f73ff1bf7a06e8d",
+      "sha256": "f4113f85de50f376829efd840e58a1e6565d43fb65bc587df16fba1815b1556d",
       "executable": false
     },
     "src/locket/renewal-notice-guard.ts": {
@@ -2488,7 +2488,7 @@
       "executable": false
     },
     "src/locket/renewal-suggestions.ts": {
-      "sha256": "ecbe372e2c94606fc384a54c6b966504f3cd46f276c48463fb6d3703cc6b27f3",
+      "sha256": "c97b9db288bcd04293211371e8288657d76d3887e8133f3efa63ad3ba8d62dfb",
       "executable": false
     },
     "src/locket/report-dispatch.ts": {
@@ -5828,7 +5828,7 @@
       "executable": false
     },
     "tests/api/flows.test.mjs": {
-      "sha256": "d9e64cc2e4d1408f3e16e773a7e29eb060d57416eace432508243ea1e8583370",
+      "sha256": "d29cca132c522e2e4961284a84ec48249f62d5953ead261cf6ba519801472553",
       "executable": false
     },
     "tests/api/harness.mjs": {
@@ -5860,7 +5860,7 @@
       "executable": false
     },
     "tests/api/move-in.test.mjs": {
-      "sha256": "57afeb0a221bb2347942c3c6053cb79a833a234fbc541d81120310eeb906ee8c",
+      "sha256": "f5d617c08ff6a142eb12ba5bf6ccd5ebef455540bf637a9afbfdb3dbcc49d6b3",
       "executable": false
     },
     "tests/api/notice-fixture.mjs": {
@@ -6344,7 +6344,7 @@
       "executable": false
     },
     "tests/portable.mjs": {
-      "sha256": "bc93e06e37099ef98c0064d52c086e1e0d054656a87554c66b7ab42244413504",
+      "sha256": "d8360d1f1419b1e64004e2d89d0dde0733726cd2f2577684e81a1038fe646ea5",
       "executable": false
     },
     "tests/runtime.mjs": {
@@ -6356,7 +6356,7 @@
       "executable": false
     },
     "verification.json": {
-      "sha256": "ccb4fc9ca7fcc2fe1855539551c0233e28f590a911b8af0881c23148f25010a5",
+      "sha256": "0e8293d26b3da2887ea83ce28172704b2131b3463584c58d17be3aac8d4aeeec",
       "executable": false
     },
     "VERIFY-WORKFLOW.md": {

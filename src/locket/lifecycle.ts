@@ -41,10 +41,12 @@ export function lifecycle(a: Row, terms: Row[], renewals: Row[], notices: Row[],
   const r = renewals.find(row => row.agreement_id === a.id), zone = a.timezone, today = localDate(now, zone)
   const result: Lifecycle = { status: 'terms_unconfirmed', start, end, term: 1, deadline: null, missing, terminationUnsent: false, renewalType: type, remaining: limit, review: null, chain: [] }
   if (!['executed', 'imported'].includes(a.status)) return { ...result, status: 'not_executed' }
-  // The fixed-term fallback is for legacy records. A newly extracted deadline
-  // also needs an explicit human-confirmed renewal type or auto-renew flag.
-  if (!get('renewal_type') && !get('auto_renew') && sources.some(t =>
-    ['end_date', 'notice_days'].includes(t.key) && t.citation && parse<{ method?: string }>(t.citation).method === 'renewal-suggestion')) return result
+  // Keep the fixed-term fallback for existing manual/imported dates. A
+  // suggested deadline needs a confirmed type, and a suggested roll-forward
+  // needs the confirmed start of the original term.
+  const suggested = sources.some(t => ['end_date', 'notice_days', 'renewal_type', 'renewal_term_months'].includes(t.key) &&
+    t.citation && parse<{ method?: string }>(t.citation)?.method === 'renewal-suggestion')
+  if (suggested && (!get('renewal_type') && !get('auto_renew') || ['auto_renew', 'optional'].includes(type) && !start)) return result
   const terminationDate = r?.termination_date as string | undefined
   if (type === 'evergreen') {
     if (!start) return result

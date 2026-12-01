@@ -1381,12 +1381,12 @@ test('REPO-004 uses the signed PDF for page-cited proposals and waits for human-
   assert.ok(!s.renewals.some(r => r.agreement_id === id))
   const decide = key => ({ agreementId: id, termId: terms.get(key).id, decision: 'confirm' })
   await tm.requester.command('term.decide', decide('end_date'), { error: 'FORBIDDEN' })
-  for (const key of ['effective_date', 'end_date', 'notice_days', 'renewal_type']) {
+  for (const key of ['end_date', 'notice_days', 'renewal_type', 'renewal_term_months']) {
     await tm.approver.command('term.decide', decide(key))
     s = await tm.owner.state()
     assert.ok(!s.renewals.find(r => r.agreement_id === id)?.deadline_date, `deadline before every required confirmation after ${key}`)
   }
-  await tm.approver.command('term.decide', decide('renewal_term_months'))
+  await tm.approver.command('term.decide', decide('effective_date'))
   s = await tm.owner.state()
   assert.equal(s.renewals.find(r => r.agreement_id === id).deadline_date, '2031-11-01')
   assert.ok(s.terms.filter(row => row.agreement_id === id).every(row => row.confirmed_by === tm.approver.id))
@@ -1406,14 +1406,19 @@ test('REPO-004 skips ambiguous, unreadable and unsigned sources and keeps earlie
   const input = { agreementId: imported.id, version: 1 }
   await viewer.command('term.suggest-renewal', input, { error: 'FORBIDDEN' })
   await requester.command('term.suggest-renewal', input, { error: 'NOT_FOUND' })
-  const suggested = await h.owner.command('term.suggest-renewal', input)
+  await h.owner.command('access.set', { agreementId: imported.id, operatorId: requester.id, grant: 'grant' })
+  const granted = { ...input, version: (await find(requester, imported.id)).version }, commandId = randomUUID()
+  const suggested = await requester.command('term.suggest-renewal', granted, { commandId })
   assert.deepEqual(suggested, { status: 'proposed', count: 1 })
+  await h.owner.command('access.set', { agreementId: imported.id, operatorId: requester.id, grant: 'revoke' })
+  await requester.command('term.suggest-renewal', granted, { commandId, error: 'NOT_FOUND' })
+  assert.ok(!(await requester.state()).terms.some(row => row.agreement_id === imported.id))
   const [term, ...other] = (await h.owner.state()).terms.filter(row => row.agreement_id === imported.id)
   assert.deepEqual(other, [])
   assert.deepEqual([term.key, term.value, JSON.parse(term.citation).quote, JSON.parse(term.citation).imported],
     ['effective_date', '2026-01-01', effectiveClause, 1])
   await h.owner.command('term.decide', { agreementId: imported.id, termId: term.id, decision: 'reject', reason: 'Verify date manually.' })
-  assert.deepEqual(await h.owner.command('term.suggest-renewal', { ...input, version: 3 }), { status: 'no_new_terms', count: 0 })
+  assert.deepEqual(await h.owner.command('term.suggest-renewal', { ...input, version: (await find(h.owner, imported.id)).version }), { status: 'no_new_terms', count: 0 })
   assert.deepEqual((await h.owner.state()).terms.filter(row => row.agreement_id === imported.id).map(row => row.status), ['rejected'])
 
   for (const [label, signed, bytes, status] of [
@@ -1424,6 +1429,18 @@ test('REPO-004 skips ambiguous, unreadable and unsigned sources and keeps earlie
     assert.deepEqual(await h.owner.command('term.suggest-renewal', { agreementId: a.id, version: 1 }), { status, count: 0 })
     assert.ok(!(await h.owner.state()).terms.some(row => row.agreement_id === a.id))
   }
+
+  const limited = await h.owner.command('legacy.import', nativePdfImport(await renewalPdf(
+    [effectiveClause, endClause], [autoClause.replace('then-current term.', 'initial term.'), 'Notice period: 60 calendar days.'],
+  ), 'initial-notice-only'))
+  assert.deepEqual(await h.owner.command('term.suggest-renewal', { agreementId: limited.id, version: 1 }), { status: 'proposed', count: 4 })
+  assert.deepEqual((await h.owner.state()).terms.filter(row => row.agreement_id === limited.id).map(row => row.key).sort(),
+    ['effective_date', 'end_date', 'renewal_term_months', 'renewal_type'])
+
+  const conflicting = await h.owner.command('legacy.import', nativePdfImport(await renewalPdf(
+    ['Renewal type: automatic.', 'This Agreement will not renew after the initial term.'],
+  ), 'conflicting-renewal-type'))
+  assert.deepEqual(await h.owner.command('term.suggest-renewal', { agreementId: conflicting.id, version: 1 }), { status: 'no_new_terms', count: 0 })
 })
 
 test('REPO-002 stored embedded PDF text becomes a source-bound rendition and human-confirmed cited terms', async t => {

@@ -7,6 +7,7 @@ import { createHash } from 'node:crypto'
 import { readFile } from 'node:fs/promises'
 import { installation } from './harness.mjs'
 import { file, pdf } from './files.mjs'
+import { autoClause, effectiveClause, renewalPdf } from './renewal-pdf-fixture.mjs'
 
 const sha = bytes => createHash('sha256').update(bytes).digest('hex')
 const MSA = '3F2A9C10-5B7E-4D21-9A6B-1C2D3E4F5A60', NDA = '7C1B2D3E-8F90-4A1B-BC2D-3E4F5A6B7C80'
@@ -24,6 +25,45 @@ async function archive() {
     files,
   }
 }
+
+test('REPO-004 DocuSign move-in keeps cited renewal terms pending and withdraws a superseded deadline', async t => {
+  const h = await installation({ bindings: { TEST_NOW: String(Date.parse('2026-10-29T12:00:00Z')) } })
+  t.after(() => h.close())
+  const { payload } = await archive()
+  const signed = await renewalPdf([effectiveClause, 'End date: 2027-03-31.'], [autoClause])
+  payload.files.find(f => f.path === `${MSA}/Harbour Supplies MSA.pdf`).base64 = signed.toString('base64')
+  const dry = await h.owner.command('import.preview', payload)
+  const batch = (await h.owner.state()).imports.find(b => b.id === dry.batchId)
+  await h.owner.command('import.apply', { batchId: batch.id, version: batch.version, fingerprint: batch.fingerprint })
+  const initial = await h.owner.state()
+  const execution = initial.executions.find(e => e.envelope_id === MSA), agreementId = execution.agreement_id
+  const confirm = term => h.owner.command('term.decide', { agreementId, termId: term.id, decision: 'confirm' })
+  for (const term of initial.terms.filter(t => t.agreement_id === agreementId)) await confirm(term)
+  const before = await h.owner.state()
+  const old = before.renewals.find(r => r.agreement_id === agreementId)
+  assert.equal(old.deadline_date, '2027-01-30')
+  await h.owner.command('renewal.decide', { renewalId: old.id, decision: 'renew' })
+  const version = (await h.owner.state()).agreements.find(a => a.id === agreementId).version
+  assert.deepEqual(await h.owner.command('term.suggest-renewal', { agreementId, version }), { status: 'proposed', count: 3 })
+  const proposed = await h.owner.state()
+  assert.equal(proposed.renewals.find(r => r.id === old.id).decision, 'renew')
+  const terms = new Map(proposed.terms.filter(t => t.agreement_id === agreementId && t.status === 'proposed').map(t => [t.key, t]))
+  const citation = JSON.parse(terms.get('renewal_type').citation)
+  assert.deepEqual([citation.executionId, citation.signedArtifactId, citation.sourceSha256, citation.imported, citation.quote, citation.page],
+    [execution.id, execution.signed_artifact_id, sha(signed), 1, autoClause, 2])
+  await confirm(terms.get('renewal_type'))
+  const incomplete = await h.owner.state()
+  const pending = incomplete.renewals.find(r => r.id === old.id)
+  assert.equal(pending.deadline_at, 0)
+  assert.equal(pending.decision, null)
+  assert.ok(incomplete.renewalGenerations.find(g => g.id === old.generation_id).superseded_at)
+  await h.owner.command('renewal.decide', { renewalId: old.id, decision: 'renew' }, { error: 'NO_DEADLINE' })
+  await confirm(terms.get('effective_date'))
+  await confirm(terms.get('renewal_term_months'))
+  const complete = (await h.owner.state()).renewals.find(r => r.id === old.id)
+  assert.equal(complete.deadline_date, '2027-01-30')
+  assert.equal(complete.auto_renew, 1)
+})
 
 test('DocuSign archive move-in: dry run, apply with originals, duplicates, undo and dependency refusal', async t => {
   const h = await installation(); t.after(() => h.close())

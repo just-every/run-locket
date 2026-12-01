@@ -100,8 +100,8 @@ async function suggestionSource(c: Ctx, a: AgreementRow): Promise<SuggestionSour
   const source = await c.db.prepare(`
     SELECT f.id AS signedArtifactId, f.sha256 AS sourceSha256, e.id AS executionId, e.imported
     FROM lk_executions e JOIN lk_artifacts f ON f.id=e.signed_artifact_id AND f.agreement_id=e.agreement_id
-    LEFT JOIN lk_packages p ON p.id=e.package_id
-    WHERE e.agreement_id=? AND
+    LEFT JOIN lk_packages p ON p.id=e.package_id AND p.agreement_id=e.agreement_id
+    WHERE e.agreement_id=? AND f.role='signed' AND
       ((e.imported=0 AND e.status IN ('reconciled','accepted') AND p.version_id=?)
         OR (e.imported=1 AND f.version_id=?))
     UNION ALL

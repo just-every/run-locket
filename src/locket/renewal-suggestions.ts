@@ -26,8 +26,8 @@ const renewalType = new Map<string, string>([
   ['optional', 'optional'], ['optional renewal', 'optional'], ['evergreen', 'evergreen'],
 ])
 const automatic = /^(?:(?:this|the) agreement )?(?:shall |will )?automatically renews?\b/i
-const automaticTerms = /^(?:for (?:successive )?(\d{1,3})[- ](months?|years?) (?:renewal )?terms?)(?: unless (?:either party|a party) (?:gives|provides) (?:at least )?(\d{1,3}) (?:calendar )?days['’]? (?:prior )?written notice(?: of non-renewal)? (?:before|prior to) (?:the )?(?:end|expiration|expiry) of the (?:then-current|current|initial) term)?$/i
-const nonRenewalNotice = /^(?:either party|a party) (?:may prevent renewal by giving|must give|shall give) (?:at least )?(\d{1,3}) (?:calendar )?days['’]? (?:prior )?written notice of non-renewal (?:before|prior to) (?:the )?(?:end|expiration|expiry) of the (?:then-current|current|initial) term$/i
+const automaticTerms = /^for (?:successive )?(\d{1,3})[- ](months?|years?) (?:renewal )?terms?(?: unless (?:either party|a party) (?:gives|provides) (?:at least )?(\d{1,3}) (?:calendar )?days['’]? (?:prior )?written notice(?: of non-renewal)? (?:before|prior to) (?:the )?(?:end|expiration|expiry) of the (then-current|current|initial) term)?$/i
+const nonRenewalNotice = /^(?:either party|a party) (?:may prevent renewal by giving|must give|shall give) (?:at least )?(\d{1,3}) (?:calendar )?days['’]? (?:prior )?written notice of non-renewal (?:before|prior to) (?:the )?(?:end|expiration|expiry) of the (?:then-current|current) term$/i
 const labels = /\n(?=\s*(?:effective date|(?:initial )?(?:end|expiration|expiry) date|renewal type|renewal term|(?:renewal )?notice period)\s*:)/gi
 
 /** Recognize complete, explicit clauses. Unknown values and conflicting passages
@@ -52,17 +52,18 @@ export function renewalSuggestions(pages: string[]): RenewalSuggestion[] {
 
       const type = /^renewal type\s*:\s*(.*)$/i.exec(clause)
       if (type) add('renewal_type', renewalType.get(type[1].toLowerCase()) ?? null)
-      if (/^(?:this|the) agreement (?:shall|will|does) not (?:automatically renew|renew automatically)$/i.test(clause)) {
-        // A ban on automatic renewal still permits an optional renewal.
+      if (/^(?:this|the) agreement (?:shall|will|does) not renew$/i.test(clause)) add('renewal_type', 'fixed')
+      else if (/^(?:this|the) agreement (?:shall|will|does) not (?:automatically renew|renew)\b/i.test(clause)) {
+        // Qualified or automatic-only exclusions do not establish a fixed term.
         add('renewal_type', null)
       }
-      if (/^(?:this|the) agreement (?:shall|will|does) not renew$/i.test(clause)) add('renewal_type', 'fixed')
       const auto = automatic.exec(clause)
       if (auto) {
-        const terms = automaticTerms.exec(clause.slice(auto[0].length).trim())
-        add('renewal_type', terms ? 'auto_renew' : null)
-        add('renewal_term_months', terms ? interval(Number(terms[1]) * (/^year/i.test(terms[2]) ? 12 : 1), 1, 120) : null)
-        if (terms?.[3]) add('notice_days', interval(Number(terms[3]), 0, 730))
+        const tail = clause.slice(auto[0].length).trim()
+        const terms = automaticTerms.exec(tail)
+        add('renewal_type', !tail || terms ? 'auto_renew' : null)
+        if (tail) add('renewal_term_months', terms ? interval(Number(terms[1]) * (/^year/i.test(terms[2]) ? 12 : 1), 1, 120) : null)
+        if (terms?.[3]) add('notice_days', terms[4].toLowerCase() === 'initial' ? null : interval(Number(terms[3]), 0, 730))
         else if (/\bnotice\b/i.test(clause)) add('notice_days', null)
       }
       const renewal = /^renewal term\s*:\s*(.*)$/i.exec(clause)
