@@ -29,6 +29,7 @@ async function sent(h, label, { pages = 1, restricted = false, makePdf = pdf, re
 
 test('SIGN-002 records signer changes on the same envelope and reconciles the current signer', async t => {
   const h = await installation(); t.after(() => h.close())
+  const otherCompany = await installation(); t.after(() => otherCompany.close())
   const outsider = await h.invite('unrelated-approver@example.test', 'approver')
   const otherSigner = { name: 'Casey', email: 'casey@example.test', action: 'sign' }
   const copy = { name: 'Finance', email: 'finance@example.test', action: 'copy' }
@@ -49,6 +50,7 @@ test('SIGN-002 records signer changes on the same envelope and reconciles the cu
       order: 1, name, email, reason, confirmed: true, evidence: file('signer-change.pdf', evidence) }
     if (returnKind === 'replacement') {
       await outsider.command('package.signer.correct', payload, { error: 'NOT_FOUND' })
+      await otherCompany.owner.command('package.signer.correct', payload, { error: 'NOT_FOUND' })
       await h.owner.command('package.signer.correct', { ...payload, order: 2 }, { error: 'INVALID' })
       await h.owner.command('package.signer.correct', { ...payload, email: copy.email }, { error: 'INVALID' })
       await h.owner.command('package.signer.correct', { ...payload, confirmed: false }, { error: 'CONFIRMATION' })
@@ -80,6 +82,10 @@ test('SIGN-002 records signer changes on the same envelope and reconciles the cu
     assert.ok(audit[0].summary.includes(result.evidenceArtifactId))
     assert.ok(!(await outsider.state()).packages.some(p => p.id === packet.id))
     assert.equal((await outsider.request(`/api/locket/files/${result.evidenceArtifactId}`)).status, 404)
+    if (returnKind === 'replacement') {
+      assert.ok(!(await otherCompany.owner.state()).packages.some(p => p.id === packet.id))
+      assert.equal((await otherCompany.owner.request(`/api/locket/files/${result.evidenceArtifactId}`)).status, 404)
+    }
     const current = await agreement(h.owner, f.a.id)
     const returned = f.payload(f.approved)
     if (returnKind === 'replacement') returned.signers[0] = { name, email }
