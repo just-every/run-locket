@@ -8,7 +8,7 @@ The **Clause playbook** holds your preferred wording, allowed alternatives, proh
 
 ## Record findings
 
-On an agreement's **Review** tab, select **Run review** to check the current draft against its applicable playbook. The check looks for literal, case-sensitive wording. It cites the exact matching passage and treats prohibited wording as a breach even if accepted wording also appears. If no configured wording matches, counsel sees an inconclusive finding. The check runs within Locket without a model provider.
+On an agreement's **Review** tab, select **Run review** to check the current draft against its applicable playbook. Use a readable DOCX or supply the draft text when uploading a PDF. The check looks for literal, case-sensitive wording. It cites the exact matching passage and treats prohibited wording as a breach even if accepted wording also appears. If no configured wording matches, counsel sees an inconclusive finding. The check runs within Locket without a model provider.
 
 Counsel or the owner can edit a finding's result, explanation, cited passage and replacement wording before accepting it. They can also reject a finding or mark it as reviewed while it remains inconclusive. A finding marked met or breached needs an exact passage. Only accepted breaches from this check enter the exception approval route. A new draft, an attached signing PDF, or a change to the applicable playbook supersedes pending findings. Run review again to check the current draft and playbook.
 

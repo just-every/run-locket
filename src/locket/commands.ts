@@ -37,7 +37,7 @@ import { runNotifications } from './notification-dispatch'
 // versions) → writes → durable command outcome → audit → guard release.
 // Retrying the same commandId with the same payload returns the first outcome.
 import type { Bindings } from '../auth.server'
-import { authority, requireRole } from './access'
+import { authority, may, requireRole } from './access'
 import { authorizeBulkPreviewResult } from './bulk-reminders'
 import { dispatchNotice } from './notice-mail'
 import { dispatchApprovalMail } from './approval-mail'
@@ -118,6 +118,10 @@ export async function runCommand(env: Bindings, actor: Actor, body: unknown, han
   const integrationChecks=await integrationCommandChecks(c,type)
   const completed = async (result: unknown) => {
     result=await completeQuestionCommand(c,type,result)
+    if (type === 'review.run' || type === 'review.decide') {
+      requireRole(c.actor, type === 'review.run' ? may.review : ['owner', 'counsel'], 'read the local review outcome')
+      await visibleAgreement(c, payload.agreementId)
+    }
     if (type.startsWith('import.') && type !== 'import.value.confirm') requireRole(c.actor, ['owner'], 'read import outcomes')
     if(type==='import.value.confirm') {
       requireRole(c.actor,['owner','counsel','approver'],'read imported metadata decisions')

@@ -202,12 +202,26 @@ try {
   const notification = (await state()).notifications.items.find(n => !n.read_at)
   assert.ok(notification, 'NOTIFY-001 has a current event before export')
   await running.cmd('notification.read', { id: notification.id })
+  const reviewText = 'Liability is uncapped.'
+  const book = await running.cmd('playbook.draft', { rules: [
+    { key: 'liability', title: 'Liability', authority: 'counsel', preferred: 'Liability is capped.', alternatives: ['The cap is fees paid.'], prohibited: [reviewText] },
+    { key: 'term', title: 'Duration', authority: 'counsel', preferred: 'This agreement runs for one year.', alternatives: [] },
+  ] })
+  await running.cmd('playbook.activate', { id: book.id })
+  const reviewDraft = await running.cmd('request.create', { title: 'Portable review', type: 'nda',
+    party: { name: 'Portable Review Co', kind: 'partner' }, file: file('review.docx', docx([reviewText])) })
+  await running.cmd('review.run', { agreementId: reviewDraft.id, versionId: reviewDraft.versionId, playbookVersionId: book.id })
+  const reviewFindings = (await state()).proposals.filter(p => p.agreement_id === reviewDraft.id && p.local_playbook_id === book.id)
+  const reviewFinding = key => reviewFindings.find(p => JSON.parse(p.payload).findings[0].clauseKey === key)
+  const accepted = await running.cmd('review.decide', { agreementId: reviewDraft.id, proposalId: reviewFinding('liability').id,
+    decision: 'accept', proposedWording: 'Liability is capped at fees paid.', reason: 'Retain the reviewer’s wording.' })
   const before = await (await running.request('/api/locket/export')).json()
   assert.ok(before.records.lk_workflow_history.some(e => e.agreement_id === a.id && e.to_status === 'executed'), 'REPORT-001 observed execution is archived')
   assert.ok(before.records.lk_notifications.some(n => n.id === notification.id && n.read_at), 'NOTIFY-001 read state is archived')
   assert.ok(before.records.lk_notification_deliveries.some(n => n.status === 'suppressed'), 'NOTIFY-001 retains honest local suppression')
-  assert.equal(before.records.lk_agreements.length, 2)
+  assert.equal(before.records.lk_agreements.length, 3)
   assert.equal(before.records.lk_renewals.length, 1)
+  assert.equal(before.records.lk_proposals.find(p => p.id === reviewFinding('liability').id).decision_reason, 'Retain the reviewer’s wording.')
   const oldSession = running.sessionCookie()
   await running.close()
   running = null
@@ -222,13 +236,17 @@ try {
   const ids = rows => [...rows].sort((x, y) => String(x.id ?? x.operator_id ?? x.agreement_id).localeCompare(String(y.id ?? y.operator_id ?? y.agreement_id)))
   for (const table of Object.keys(before.records)) assert.deepEqual(ids(after.records[table]), ids(before.records[table]), `${table.startsWith('lk_notification') || table === 'lk_person_preferences' ? 'NOTIFY-001 ' : ''}${table} restored exactly`)
   assert.deepEqual(after.files.map(f => [f.id, f.sha256, f.base64]).sort(), before.files.map(f => [f.id, f.sha256, f.base64]).sort(), 'every file restored byte for byte')
+  const reviewState = await (await running.request('/api/locket/state')).json()
+  assert.deepEqual(reviewState.routes[reviewDraft.id].filter(step => step.kind === 'exception').map(step => step.deviationId), [accepted.deviationId])
+  await running.cmd('review.decide', { agreementId: reviewDraft.id, proposalId: reviewFinding('term').id, decision: 'reject', reason: 'Closed after restore.' })
   // The restored owner continues work: the move-in journal still undoes, and new terms still compute.
   batch = (await (await running.request('/api/locket/state')).json()).imports.find(b => b.id === dry.batchId)
   await running.cmd('import.undo', { batchId: batch.id, version: batch.version, reason: 'Undo the restored move-in through its retained journal' })
   const fix = await running.cmd('term.propose', { agreementId: a.id, key: 'end_date', value: '2028-09-01', reason: 'Correction after restore', citation: { quote: 'Obligations last 3 years.' } })
   await running.cmd('term.decide', { agreementId: a.id, termId: fix.id, decision: 'confirm' })
   const final = await (await running.request('/api/locket/state')).json()
-  assert.equal(final.agreements.length, 1)
+  assert.equal(final.agreements.length, 2)
+  assert.equal(final.proposals.find(p => p.id === reviewFinding('term').id).status, 'rejected')
   assert.equal(final.renewals.find(r => r.agreement_id === a.id).deadline_date, '2028-07-18')
   await running.close()
   running = null

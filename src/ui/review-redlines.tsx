@@ -2,10 +2,13 @@ import { useState } from 'react'
 import type { LocketState, Row } from './api'
 import type { Locket } from './app'
 import { currentVersion, parse, personName } from './format'
+import type { LocalReviewPayload } from '../locket/review'
 
 export function ReviewRedlines({state,a,locket}:{state:LocketState;a:Row;locket:Locket}) {
  const v=currentVersion(state,a),[edits,setEdits]=useState<Record<string,{selected:boolean;wording:string;reason:string;external:boolean}>>({})
- const findings=state.deviations.filter(d=>d.version_id===v?.id&&d.proposed_wording&&state.proposals.some(p=>p.id===d.proposal_id&&p.status==='approved'))
+ const currentProposals = new Set(state.proposals.filter(p => p.status === 'approved' &&
+  (!p.local_playbook_id || parse<LocalReviewPayload>(p.payload).versionDigest === v?.digest)).map(p => p.id))
+ const findings=state.deviations.filter(d=>d.version_id===v?.id&&d.proposed_wording&&currentProposals.has(d.proposal_id))
  const saved=v?parse<any>(v.fields??'{}').reviewRedlines:null
  const editable=['owner','counsel'].includes(state.actor.role)&&['draft','in_review','approved'].includes(a.status)
  const entry=(d:Row)=>edits[d.id]??{selected:false,wording:d.proposed_wording,reason:d.explanation,external:false}

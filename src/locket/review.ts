@@ -136,7 +136,7 @@ const decideLocalFinding: Handler = async (c, p) => {
   if (decision === 'accept') {
     const result = p.result === undefined ? finding.result : oneOf(p, 'result', findingResults)
     const explanation = p.explanation === undefined ? finding.explanation : text(p, 'explanation', 4000)
-    const citation = p.citation === undefined ? finding.citation : p.citation === null ? null : checkedPassage(v, object(p.citation, 'citation'), 20_000)
+    const citation = p.citation === undefined ? finding.citation : p.citation === null ? null : checkedPassage(v, object(p.citation, 'citation'), 20_000, true)
     const proposedWording = p.proposedWording === undefined ? finding.proposedWording : optionalText(p, 'proposedWording', 20_000)
     if (result !== 'undetermined') {
       if (!citation) fail('CITATION', 'Cite an exact passage to record a finding as met or breached.', 400)
@@ -207,7 +207,7 @@ export async function deviationOutcome(c: Ctx, a: AgreementRow, p: Record<string
   if (!rule) fail('INVALID', `Playbook v${playbook.number} has no rule for ${clauseKey}.`, 400, { field: 'clauseKey' })
   requireEntityScope(rule.entityId, a, `Playbook rule ${clauseKey}`)
   const result = oneOf(p, 'result', findingResults)
-  const { start, end, quote } = checkedPassage(v, p, localPlaybookId ? v.text.length : 20_000)
+  const { start, end, quote } = checkedPassage(v, p, localPlaybookId ? v.text.length : 20_000, !!localPlaybookId)
   const questions = list(p, 'questions', 20).map(q => (typeof q === 'string' && q.trim() ? q.trim().slice(0, 1000) : fail('INVALID', 'Questions must be text.')))
   const id = crypto.randomUUID()
   const writes: Sql[] = [
@@ -227,10 +227,11 @@ export async function deviationOutcome(c: Ctx, a: AgreementRow, p: Record<string
   }
 }
 
-function checkedPassage(v: VersionRow, p: Record<string, unknown>, maxLength: number): Passage {
+function checkedPassage(v: VersionRow, p: Record<string, unknown>, maxLength: number, preserveWhitespace = false): Passage {
   if (v.text === null) fail('NO_TEXT', `Version ${v.number} has no text to cite.`, 409)
   const start = integer(p, 'start', 0, v.text.length), end = integer(p, 'end', start + 1, v.text.length)
-  const quote = text(p, 'quote', maxLength)
+  const trimmedQuote = text(p, 'quote', maxLength)
+  const quote = preserveWhitespace ? p.quote as string : trimmedQuote
   if (v.text.slice(start, end) !== quote) fail('CITATION', `The quoted passage does not match version ${v.number} at characters ${start}–${end}.`, 400, { actual: v.text.slice(start, end) })
   return { start, end, quote }
 }

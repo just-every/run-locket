@@ -3,7 +3,7 @@ import { executionFollowupJourney, executionFollowupRefusals, acrobatRetrievalJo
 // HTTP API of the real Worker with D1.
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { createHash, createHmac } from 'node:crypto'
+import { createHash, createHmac, randomUUID } from 'node:crypto'
 import { installation } from './harness.mjs'
 import { agreement, approved, docx, executed, file, find, library, outForSignature, pdf, submitted, team } from './setup.mjs'
 
@@ -181,6 +181,12 @@ test('REVIEW-002 checks the current draft locally and routes only counsel-accept
   await viewer.command('review.run', review, { error: 'FORBIDDEN' })
 
   assert.deepEqual(await tm.requester.command('review.run', review), { versionId: draft.versionId, playbookVersionId: book.id, findingCount: 7 })
+  const commandId = randomUUID()
+  await h.owner.command('access.set', { agreementId: draft.id, operatorId: tm.approver.id, grant: 'grant' })
+  const scopedOutcome = await tm.approver.command('review.run', review, { commandId })
+  assert.deepEqual(await tm.approver.command('review.run', review, { commandId }), scopedOutcome)
+  await h.owner.command('access.set', { agreementId: draft.id, operatorId: tm.approver.id, grant: 'revoke' })
+  await tm.approver.command('review.run', review, { commandId, error: 'NOT_FOUND' })
   await tm.counsel.command('review.run', review)
   let s = await tm.counsel.state()
   const local = s.proposals.filter(p => p.agreement_id === draft.id && p.local_playbook_id === book.id)
@@ -214,7 +220,7 @@ test('REVIEW-002 checks the current draft locally and routes only counsel-accept
   await decide(tm.counsel, 'term', 'accept')
   const explanation = 'Counsel checked the text and needs the governing-law schedule.'
   await decide(tm.counsel, 'law', 'accept', { explanation })
-  const clause = 'These rights are nonassignable.'
+  const clause = '\nThese rights are nonassignable.'
   const start = version.text.indexOf(clause)
   const citation = { start, end: start + clause.length, quote: clause }
   const resolution = { agreementId: draft.id, proposalId: found.assignment.id, decision: 'accept', result: 'met' }
@@ -258,17 +264,21 @@ test('REVIEW-002 checks the current draft locally and routes only counsel-accept
   const liability = updated.map(p => JSON.parse(p.payload).findings[0]).find(f => f.clauseKey === 'liability')
   assert.equal(liability.result, 'met')
   assert.equal(liability.citation.quote, rules[2].preferred)
-  const replacementAgreement = s.agreements.find(a => a.id === draft.id)
-  const { digest } = await tm.counsel.command('version.rendition', { agreementId: draft.id, version: replacementAgreement.version, versionId: replacement.versionId,
+  const termProposal = updated.find(p => JSON.parse(p.payload).findings[0].clauseKey === 'term')
+  const termDecision = await tm.counsel.command('review.decide', { agreementId: draft.id, proposalId: termProposal.id, decision: 'accept', proposedWording: 'The agreement runs for two years.' })
+  const { digest } = await tm.counsel.command('version.rendition', { agreementId: draft.id, version: (await find(tm.counsel, draft.id)).version, versionId: replacement.versionId,
     file: file('signing-rendition.pdf', pdf('Signing rendition of the replacement draft')) })
   const revisedReview = { ...review, versionId: replacement.versionId }
   await tm.counsel.command('review.run', { ...revisedReview, versionDigest: JSON.parse(updated[0].payload).versionDigest }, { error: 'STALE' })
-  await tm.counsel.command('review.decide', { agreementId: draft.id, proposalId: updated[0].id, decision: 'accept' }, { error: 'NOT_CURRENT' })
+  const priorPending = updated.find(p => p.id !== termProposal.id)
+  await tm.counsel.command('review.decide', { agreementId: draft.id, proposalId: priorPending.id, decision: 'accept' }, { error: 'NOT_CURRENT' })
+  await tm.counsel.command('review.redlines', { agreementId: draft.id, version: (await find(tm.counsel, draft.id)).version, versionId: replacement.versionId,
+    changes: [{ findingId: termDecision.deviationId }] }, { error: 'NOT_CURRENT' })
   await tm.counsel.command('review.run', { ...revisedReview, versionDigest: digest })
   s = await tm.counsel.state()
   const revised = s.proposals.filter(p => p.status === 'pending' && JSON.parse(p.payload).versionDigest === digest)
   assert.equal(revised.length, rules.length)
-  assert.ok(updated.every(p => s.proposals.find(row => row.id === p.id).status === 'stale'))
+  assert.ok(updated.filter(p => p.id !== termProposal.id).every(p => s.proposals.find(row => row.id === p.id).status === 'stale'))
   const newBook = await tm.counsel.command('playbook.draft', { rules })
   await tm.counsel.command('playbook.activate', { id: newBook.id })
   assert.equal((await tm.counsel.state()).proposals.find(p => p.id === revised[0].id).status, 'stale')
