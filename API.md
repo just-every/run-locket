@@ -98,6 +98,12 @@ Every acceptance keeps account, email, identity kind, exact version/digest, serv
 
 For local configuration, keep the owner-only answers JSON inside the checkout (for example `.rer/local/clickwrap-answers.json`, mode 0600), with `CLICKWRAP_SIGNING_KEY` set to a server-only random key. Run `rer setup --answers .rer/local/clickwrap-answers.json --non-interactive`; this explicitly updates that optional setting while preserving existing owner and other private settings. Omit the field to preserve it; an explicit empty value disables the external door. Hosted operators provide the declared optional secret through the deployment environment or private environment file. The key is never included in product archives or rendered pages.
 
+## Personal deadline calendar (`RENEW-003`)
+
+Use the signed-in browser session to call `preferences.calendar.enable` or `preferences.calendar.revoke` with `{}`. Each person manages one subscription. Workspace state exposes `personalCalendarEnabled`. A signed-in `GET /api/locket/calendar/subscription` returns `{url}` for the current subscription.
+
+Calendar clients fetch that private URL without a session. The `text/calendar` response uses current agreement access and field restrictions. It includes undecided notice deadlines, agreement ends and confirmed open obligation due dates, using the agreement's time zone. Dates may move under the same event UID. Revoking the subscription invalidates the URL, and creating another subscription issues a new URL. A revoked or invalid URL returns 404.
+
 ## Bulk renewal schedules (`RENEW-004`)
 
 Owner/approver starts a whole-selection operation with `renewal.bulk.start` and `{agreementIds, ownerId, offsets}`. Repeated sequential `renewal.bulk.next` `{operationId}` requests preview the next internal batch; the final status is `reviewed`. The UI performs that sequence as one action and shows progress. State exposes only the actor's currently visible `reminderOperations`, so a reload can resume the same operation. After review, sequential `renewal.bulk.next` `{operationId, apply:true}` requests apply batches until `done`; a refused batch leaves earlier completed batches recorded, with resumable progress. There is no user-facing selection count cap; each internal batch holds at most 100 agreements.

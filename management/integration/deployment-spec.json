@@ -582,6 +582,12 @@
       "name": "0099_business_retired.sql",
       "sha256": "1bfc79bfe6432e03a4eba9843ab10fae6a501e7ac5b9fd98caf42054c9f36c0c",
       "sql": "-- Value-free tombstones of people erased from the installation: domain-separated SHA-256 digests of the roster\n-- address and the Business member id, with the invite number they had. Never a name, address or id.\nCREATE TABLE bs_retired (\n  digest TEXT PRIMARY KEY,\n  invite INTEGER NOT NULL CHECK(invite >= 0),\n  erasure_id TEXT NOT NULL\n);\n"
+    },
+    {
+      "binding": "DB",
+      "name": "0100_personal_calendars.sql",
+      "sha256": "1fab985d5be4727f5077f6bf2c963e0fdcae6de3a41e78f05f7f32664ee5b465",
+      "sql": "CREATE TABLE lk_personal_calendars (\n  operator_id TEXT NOT NULL PRIMARY KEY REFERENCES oa_operators(id) ON DELETE CASCADE,\n  id TEXT NOT NULL UNIQUE\n);\n\nCREATE INDEX lk_calendar_confirmed_terms ON lk_terms(agreement_id) WHERE status='confirmed';\nCREATE INDEX lk_calendar_open_obligations ON lk_obligations(agreement_id) WHERE status='confirmed' AND due_date IS NOT NULL;\nCREATE INDEX lk_calendar_sent_notices ON lk_notices(agreement_id) WHERE status='sent';\n"
     }
   ],
   "compatibilityDate": "2026-09-08",
