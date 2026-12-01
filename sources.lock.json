@@ -116,7 +116,7 @@
       "executable": false
     },
     "ACCEPTANCE.md": {
-      "sha256": "2e3577670b4544fd8c69316f7013ee31c86246eaddc9479dcd64637caab19b3c",
+      "sha256": "d89c82fb98aeace47ce4cb2fb6b357d933832e2cdae5510f496940b17b601efa",
       "executable": false
     },
     "agent-surface.json": {
@@ -132,7 +132,7 @@
       "executable": false
     },
     "API.md": {
-      "sha256": "c7e1f9854db543bc0a185524eec6828c3252c5e1f07bb60681b9cb80ebd529f5",
+      "sha256": "a30d573ae21c4b42616874118991c698fbf85db406b9cfea0ebab7b174513d5e",
       "executable": false
     },
     "base-copies.json": {
@@ -144,7 +144,7 @@
       "executable": false
     },
     "CONTRACT.md": {
-      "sha256": "3f8f574c053bfe2477f49858172570dd307c6e6f106077edbb67649144d40ce5",
+      "sha256": "ba6b3b9a9a140650ea207841d0e6d82b4656221b44ed23e094a372d39402f2be",
       "executable": false
     },
     "DEMO.md": {
@@ -617,6 +617,10 @@
     },
     "migrations/core/0099_business_retired.sql": {
       "sha256": "1bfc79bfe6432e03a4eba9843ab10fae6a501e7ac5b9fd98caf42054c9f36c0c",
+      "executable": false
+    },
+    "migrations/core/0100_agreement_summaries.sql": {
+      "sha256": "4ac68028ff1bfefce69b6388a3ba4972c1d5a763337c9c104cda3aa79ee5083b",
       "executable": false
     },
     "ONBOARDING.md": {
@@ -1884,7 +1888,7 @@
       "executable": false
     },
     "src/locket/agreement-summaries.ts": {
-      "sha256": "b6c69f3effcbf4e62b3b79bce2c116d6058ce4a3d9c1c34925362713a25d1002",
+      "sha256": "c269479a00a66f3dc3ee2ad2194edd2aac613dddc4db3201ad9e997f372a6f94",
       "executable": false
     },
     "src/locket/agreements.ts": {
@@ -1896,7 +1900,7 @@
       "executable": false
     },
     "src/locket/api.ts": {
-      "sha256": "10c1de5195b5d6301ad3374adc1ff9d971620fe6472d644514958f3313fa8f46",
+      "sha256": "deb39969182123ce208c89ecd7ba3e15a307fff5e948f3755a06ba6e3aed54fc",
       "executable": false
     },
     "src/locket/approval-channel-automatic.ts": {
@@ -2052,7 +2056,7 @@
       "executable": false
     },
     "src/locket/display.ts": {
-      "sha256": "b324e5a785fc934c64e71b6abac2363710d9707d6cd54509b0d2ebf685c89972",
+      "sha256": "163b9fb6b9cc73feef511d1a37ef1837f7ed8da4bb306efcb26920993e240194",
       "executable": false
     },
     "src/locket/docx.ts": {
@@ -2072,7 +2076,7 @@
       "executable": false
     },
     "src/locket/erasure-plan.ts": {
-      "sha256": "10e821d8cfc68941aa306b4e0c5c5c341bd8517d30e4a5e42edbace2ec640071",
+      "sha256": "8d09286e7dae80804cd9ed94721decd3789ac0ed2c5d5893a1de15d88bbf5974",
       "executable": false
     },
     "src/locket/erasure-reseal.ts": {
@@ -2180,7 +2184,7 @@
       "executable": false
     },
     "src/locket/imports/adapter.ts": {
-      "sha256": "882ec5f3e8103257531a0de5ae1bfb5573e242b011e21b43ff7559f690da31ed",
+      "sha256": "d29e3e34038b55fc1e2a7634f14c5a3aa940876e7fa4bc285fc544583e6425dc",
       "executable": false
     },
     "src/locket/imports/commands.ts": {
@@ -2696,7 +2700,7 @@
       "executable": false
     },
     "src/locket/views.ts": {
-      "sha256": "586074584a69e74e8d570495c7ef59c753151ad8d1d714c291a93647db542c2d",
+      "sha256": "4b1b73281955b602d9ab120be15c1d114f4f239d6b8385ac85cebeca9c26d364",
       "executable": false
     },
     "src/locket/word-pricing.ts": {
@@ -5236,11 +5240,11 @@
       "executable": false
     },
     "src/ui/agreement-summaries.tsx": {
-      "sha256": "39261e76b78c69b075ead23dcb61d8668d4a2d2f86832ff6ae02cb19e1ffe93a",
+      "sha256": "eb2926a2f0817e8aa961a43d4981608e17dd3066920af31bc29c45a653dd1492",
       "executable": false
     },
     "src/ui/agreement.tsx": {
-      "sha256": "6cbd0b3c201f1b2ee514dfcb5aa9aa5d742e2b11738782f36eec167853287587",
+      "sha256": "e76e70cd6110819f461b9b588bfa936151e00e9e1fc0f15256491c732b5bbd29",
       "executable": false
     },
     "src/ui/api.ts": {
@@ -5711,6 +5715,10 @@
       "sha256": "2456726edd41afaeeacd65a3818def51e85e107ac82334ac68b337656bcfc2b0",
       "executable": false
     },
+    "tests/api/agreement-summaries.test.mjs": {
+      "sha256": "94e72671e8a22d26917f69b787d20de8e361ac360add2359f86bec6fce909b70",
+      "executable": false
+    },
     "tests/api/agreement-summary-fixture.mjs": {
       "sha256": "0a231e5022092660fa3fd24d0abd5ff464dab0ec04f38d462c326b9292ee821a",
       "executable": false
@@ -6013,6 +6021,10 @@
     },
     "tests/api/workforce-fixture.mjs": {
       "sha256": "5bc012995e5f786807b39e07f36db9c20eda239c14ab409bee1d8c3da8272b54",
+      "executable": false
+    },
+    "tests/browser/agreement-summaries.spec.ts": {
+      "sha256": "7663aab6d140a8f9751646dc3bdce5a14423982fa2e61cf3b72217b7ac8ae444",
       "executable": false
     },
     "tests/browser/agreement-summary-journey.mjs": {

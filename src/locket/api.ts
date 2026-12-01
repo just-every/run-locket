@@ -1,7 +1,7 @@
 import { questionHandlers, readRepositoryQuestion } from './repository-questions'
 import { playbookDraftingHandlers } from './playbook-drafting'
 import { followupHandlers } from './execution-followups'
-import { readAgreementSummary } from './agreement-summaries'
+import { agreementSummaryHandlers, readAgreementSummary } from './agreement-summaries'
 import { modelHandlers } from './model-settings'
 import { proposalHandoffHandlers } from './proposal-handoffs'
 import { executionCompletionResponse, retrievalHandlers } from './execution-retrieval'
@@ -100,7 +100,7 @@ import { compare, download, exportArchive, state } from './views'
 
 export const handlers: Record<string, Handler> = {
   ...accountingDestinationHandlers,
-  ...questionHandlers, ...playbookDraftingHandlers, ...modelHandlers, ...signatureHandlers(), ...redactedRenditionHandlers,
+  ...questionHandlers, ...playbookDraftingHandlers, ...modelHandlers, ...agreementSummaryHandlers, ...signatureHandlers(), ...redactedRenditionHandlers,
   ...chatHandlers, ...scopedTokenHandlers, ...workforceHandlers,
   ...wordReviewHandlers,
   ...remediationHandlers,

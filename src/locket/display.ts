@@ -79,6 +79,8 @@ export function termValue(key: string, value: string) {
 
 /** Audit actions as people name them; the action key stays for search and the export. */
 export const actionLabel: Record<string, string> = {
+  'summary.save': 'Agreement summary saved',
+  'summary.read': 'Agreement summary read',
   'request.create': 'Request created',
   'request.update': 'Details changed',
   'requirement.add': 'Attachment required',

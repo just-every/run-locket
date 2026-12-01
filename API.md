@@ -666,6 +666,21 @@ labelled datasets, live evaluation command, passing scores and provider receipts
 
 ## Version-pinned agreement summaries
 
+The Review button **Save summary from records** calls
+`summary.save {agreementId,version}` and returns `{id}`. Owner, counsel,
+approver and requester roles need current agreement and full field access.
+This command saves an immutable snapshot of that agreement's recorded facts,
+including cited terms, obligations and accepted exceptions for the pinned version.
+Unset facts are labeled missing, and proposals retain their status. Financial
+and deadline records are unchanged. The command uses only the installation's
+database and requires no model settings or credentials.
+
+Both summary types use `state.summaries` and `GET /api/locket/summaries/ID`,
+with `source` set to `recorded` or `model`. Recorded `content` is JSON with
+`lines` containing `id`, `label`, `status`, `value` and `citations`
+(`href`, `label` and optional `quote`). A new document version or changed
+source records makes an earlier snapshot stale.
+
 `model.run` also accepts `task:"summaries"` through the existing owner consent,
 provider and live-evaluation gates. The model must return one cited proposal for
 each required section: parties, our entity, each side's duties, price, payment,

@@ -99,7 +99,7 @@ export function AgreementPage({ state, id, tab, shown: shownNumber, passage, loc
           {a.status !== 'draft' && !state.requirements.some(r => r.agreement_id === a.id && !r.artifact_id && !r.waived_reason) && state.requirements.some(r => r.agreement_id === a.id) && <Attachments state={state} a={a} locket={locket} />}
         </>
       )}
-      {selected === 'review' && <><Review state={state} a={a} locket={locket} /><AgreementSummaries state={state} agreementId={a.id} /></>}
+      {selected === 'review' && <><Review state={state} a={a} locket={locket} /><AgreementSummaries state={state} a={a} locket={locket} /></>}
       {selected === 'approvals' && <Approvals state={state} a={a} locket={locket} />}
       {selected === 'signature' && <Signature state={state} a={a} locket={locket} />}
       {selected === 'execution' && <Execution state={state} a={a} locket={locket} />}
