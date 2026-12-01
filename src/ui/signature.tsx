@@ -1,11 +1,12 @@
 import { ExecutionFollowups } from './execution-followups'
 import { useState } from 'react'
-import { fileToPayload, type LocketState, type Row } from './api'
+import type { LocketState, Row } from './api'
 import type { Locket } from './app'
 import { Badge, Empty, EnvelopeId, Field, Form, Icon, value } from './controls'
 import { SignatureSettings,signatureWorkspace } from './signature-settings'
 import { SignaturePacketEditor } from './signature-packet-editor'
 import { ExecutionComparison, ExecutionFieldEvidence } from './execution-comparison'
+import { ExecutionForm } from './execution-form'
 import { can, currentVersion, day, parse, personName, providerName, providers, versionsOf, when } from './format'
 
 
@@ -42,7 +43,6 @@ export function Signature({ state, a, locket }: { state: LocketState; a: Row; lo
 export function Execution({ state, a, locket }: { state: LocketState; a: Row; locket: Locket }) {
   const { run, busy } = locket
   const sent = state.packages.find(p => p.agreement_id === a.id && p.status === 'sent')
-  const signers = sent ? parse(sent.manifest).recipients.filter((r: any) => r.action === 'sign') : []
   const retrievals = (state.executionRetrievals ?? []).filter(r => r.agreement_id === a.id)
   const executions = state.executions.filter(e => e.agreement_id === a.id)
   const file = (id: string | null) => state.artifacts.find(f => f.id === id)
@@ -51,19 +51,7 @@ export function Execution({ state, a, locket }: { state: LocketState; a: Row; lo
       <section className="lk-panel">
         <div className="lk-panel-head"><h2>Record the signed agreement</h2></div>
         {a.status !== 'out_for_signature' || !sent ? <p className="lk-muted">{a.status === 'executed' || a.status === 'imported' ? 'Executed evidence is recorded under Execution evidence.' : 'Record the signature handoff first.'}</p> : can(state, 'owner', 'approver', 'requester') ? (
-          <Form busy={busy} submit="Record execution" onSubmit={async data => {
-            const signed = data.get('signed') as File | null, certificate = data.get('certificate') as File | null
-            if (!signed?.size) return locket.setError('Choose the signed PDF returned by the signing service.')
-            const names = value(data, 'signers').split('\n').map(s => s.trim()).filter(Boolean).map(s => { const m = s.match(/^(.*?)\s*<([^>]+)>$/); return m ? { name: m[1], email: m[2] } : { name: s, email: s } })
-            await run('execution.record', { agreementId: a.id, version: a.version, envelopeId: value(data, 'envelopeId'), executedOn: value(data, 'executedOn'), signers: names, documentConfirmed: data.get('documentConfirmed') === 'on', signed: await fileToPayload(signed), certificate: certificate?.size ? await fileToPayload(certificate) : undefined })
-          }}>
-            <Field label="Signed PDF"><input type="file" name="signed" accept=".pdf" required /></Field>
-            <Field label="Certificate of completion (as issued by the provider)"><input type="file" name="certificate" accept=".pdf" /></Field>
-            <Field label="Envelope ID"><input name="envelopeId" defaultValue={sent.envelope_id} required /></Field>
-            <Field label="Signed by (Name <email>, one per line)"><textarea name="signers" rows={3} defaultValue={signers.map((s: any) => `${s.name} <${s.email}>`).join('\n')} /></Field>
-            <Field label="Executed on"><input type="date" name="executedOn" required /></Field>
-            <label className="lk-check"><input type="checkbox" name="documentConfirmed" /> I checked that this signed file is the packaged document.</label>
-          </Form>
+          <ExecutionForm key={sent.id} agreement={a} sent={sent} locket={locket} />
         ) : <p className="lk-muted">Your role cannot record execution.</p>}
       </section>
       <section className="lk-panel">

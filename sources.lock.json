@@ -116,7 +116,7 @@
       "executable": false
     },
     "ACCEPTANCE.md": {
-      "sha256": "2e3577670b4544fd8c69316f7013ee31c86246eaddc9479dcd64637caab19b3c",
+      "sha256": "b386f355f1f345f4a21adf257b51c5c0ca33e6c3963bc495617eb1a445c6eef2",
       "executable": false
     },
     "agent-surface.json": {
@@ -144,7 +144,7 @@
       "executable": false
     },
     "CONTRACT.md": {
-      "sha256": "3f8f574c053bfe2477f49858172570dd307c6e6f106077edbb67649144d40ce5",
+      "sha256": "820ec130dbf758f47203e1f5cf9326dabcd4819b542c4b0e818ebb4389172b6a",
       "executable": false
     },
     "DEMO.md": {
@@ -176,7 +176,7 @@
       "executable": false
     },
     "docs/CLAIMS.md": {
-      "sha256": "cc3d06ecb83f294f48d221344ca4c91a0a7819e384b11918e866ba3158cd72c5",
+      "sha256": "6e2030360c35ab7b21f3e861c127d3badcc6ca566dd3e7a207ac274af4fe13c1",
       "executable": false
     },
     "docs/getting-started.md": {
@@ -5363,6 +5363,10 @@
       "sha256": "958c006bdec36f5bf729f725631d6846099dc8707cb67d707bd9f23b70d28e60",
       "executable": false
     },
+    "src/ui/execution-form.tsx": {
+      "sha256": "2445498905e5d1b4197e8f7d70b27c99dc83b92f9a33d73a9b7fbed06c043856",
+      "executable": false
+    },
     "src/ui/family-analysis.tsx": {
       "sha256": "af6c5d3f3f14661e47cdfed22686816577b3cad1db9d97dd333e6eb49b9e7283",
       "executable": false
@@ -5584,7 +5588,7 @@
       "executable": false
     },
     "src/ui/signature.tsx": {
-      "sha256": "475010cc19f5e0cd5a600ce1f31028ab7fa4a733f9a917ef7e7cfa69ae0a6476",
+      "sha256": "b13714049168b7a1cb5e89293230adda4716d18dac0ff14b58124ddb90e7f278",
       "executable": false
     },
     "src/ui/style/bulk-reminders.css": {
@@ -5605,6 +5609,10 @@
     },
     "src/ui/style/execution-comparison.css": {
       "sha256": "b41f331bcd7f87c56b7bf2d7f6ab018bc779faab0b11363749528afc8e7a0368",
+      "executable": false
+    },
+    "src/ui/style/execution-scan.css": {
+      "sha256": "2fb5a891f839ccbb0abfe8d2bee0cf40dbe3f2e463457655b80b6cf76e1a49fc",
       "executable": false
     },
     "src/ui/style/family.css": {
@@ -6137,6 +6145,10 @@
     },
     "tests/browser/mobile-approval.spec.ts": {
       "sha256": "06c5948958c28802fff845528dba4423351cbbe89a5dd3cf0de47592e6b9d8be",
+      "executable": false
+    },
+    "tests/browser/mobile-scan.spec.ts": {
+      "sha256": "d33a87ed3d345a84a05791fcb9a76a0c77daeb35fcdc02beea98eaa0b94e4a8b",
       "executable": false
     },
     "tests/browser/model-settings-journey.mjs": {

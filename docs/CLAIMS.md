@@ -5,8 +5,8 @@ Generated from CONTRACT.md. These source claims retain every named gap and requi
 | Clauses | Done | Partial | Missing | Total |
 | --- | ---: | ---: | ---: | ---: |
 | Published | 19 | 0 | 0 | 19 |
-| Target and push further | 45 | 33 | 17 | 95 |
-| All | 64 | 33 | 17 | 114 |
+| Target and push further | 45 | 34 | 16 | 95 |
+| All | 64 | 34 | 16 | 114 |
 
 | Clause | Title | Kind | Status | Evidence | Gap |
 | --- | --- | --- | --- | --- | --- |
@@ -95,7 +95,7 @@ Generated from CONTRACT.md. These source claims retain every named gap and requi
 | `REPORT-002` | Custom and scheduled reports | target | done | [Source evidence](CONTRACT.md#status) |  |
 | `REPORT-003` | Portfolio dashboard | target | done | [Source evidence](CONTRACT.md#status) |  |
 | `MOBILE-001` | Phone-width web app | target | done | [Source evidence](CONTRACT.md#status) |  |
-| `MOBILE-002` | iOS and Android apps | target | missing | [Source evidence](CONTRACT.md#status) | No native apps exist |
+| `MOBILE-002` | iOS and Android apps | target | partial | [Source evidence](CONTRACT.md#status) | Native iOS and Android apps and device-farm journeys remain pending |
 | `MOVE-002` | Ironclad move-in | target | missing | [Source evidence](CONTRACT.md#status) | Only the DocuSign kit exists |
 | `MOVE-003` | Icertis and Agiloft move-in | target | missing | [Source evidence](CONTRACT.md#status) | No Icertis or Agiloft kit exists |
 | `MOVE-004` | SpotDraft and Juro move-in | target | missing | [Source evidence](CONTRACT.md#status) | No SpotDraft or Juro kit exists |

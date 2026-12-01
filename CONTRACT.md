@@ -762,11 +762,11 @@ Every screen works at 390 pixels wide: a person can submit a request, read a rev
 *Status:* done. The released phone flow, real captured approval-email link, current-version approval and files upload are proven (`tests/browser/journey.spec.ts`, `tests/browser/mobile-approval.spec.ts`, `tests/api/approval-mail.test.mjs`).
 
 #### MOBILE-002 — iOS and Android apps.
-This clause carries MOBILE-001's camera-upload requirement: capture a signed paper copy with the camera as a PDF and attach it to the execution record, keeping the same phone layout, current authority/version checks and byte-preserving file evidence. Native iOS and Android apps (App Store and Google Play) sign in with the installation, receive push notifications for approvals, mentions and deadlines, approve the exact version, search the repository and view documents, and capture a signed paper copy with the camera as a PDF.
+The phone-width execution form opens the rear-camera picker where supported, previews pages of the signed paper copy and lets the recorder reorder or retake them. It builds a PDF in the browser and sends it through the existing execution review, which checks current access and agreement revision and keeps the submitted PDF byte-for-byte. Native iOS and Android apps (App Store and Google Play) sign in with the installation, receive push notifications for approvals, mentions and deadlines, approve the exact version, search the repository and view documents, and capture a signed paper copy with the camera as a PDF.
 
-*Acceptance:* naming MOBILE-001 and MOBILE-002, device-farm journeys on a current iPhone and Pixel receive an approval push, approve the version with its digest recorded, search for an agreement and scan a two-page signed copy into its execution record.
+*Acceptance:* `tests/browser/mobile-scan.spec.ts` names MOBILE-001 and MOBILE-002. At 390 pixels the recorder supplies two camera-picker images, previews, reorders and retakes pages, sees a stale agreement revision refused with no evidence saved, and submits the same scan for execution review after reloading. The downloaded PDF preserves the selected page order and submitted bytes, and a viewer outside the restricted agreement cannot download it. The recorder accepts the scanned evidence with a reason in the existing review. Native acceptance still requires device-farm journeys on a current iPhone and Pixel that receive an approval push, approve the version with its digest recorded, search for an agreement and scan a two-page signed copy into its execution record.
 
-*Status:* missing. No native apps exist.
+*Status:* partial. The phone-width web scan is locally proven. Native apps and device-farm journeys remain pending.
 
 ### Move-in from incumbents
 
@@ -1222,8 +1222,8 @@ REPO-005 and INTAKE-002 updated 22 October 2026 with named public-door evidence 
 | Clauses | Done | Partial | Missing | Total |
 | --- | ---: | ---: | ---: | ---: |
 | Published | 19 | 0 | 0 | 19 |
-| Target and push further | 45 | 33 | 17 | 95 |
-| All | 64 | 33 | 17 | 114 |
+| Target and push further | 45 | 34 | 16 | 95 |
+| All | 64 | 34 | 16 | 114 |
 
 | Clause | Title | Kind | Status | Evidence | Gap |
 | --- | --- | --- | --- | --- | --- |
@@ -1312,7 +1312,7 @@ REPO-005 and INTAKE-002 updated 22 October 2026 with named public-door evidence 
 | `REPORT-002` | Custom and scheduled reports | target | done | `tests/api/reports.test.mjs`; `tests/browser/reports.spec.ts`; `src/locket/reports.ts`; `src/locket/report-output.ts`; `src/locket/report-dispatch.ts`; `src/locket/report-read-authority.ts`; `src/locket/report-schedule.ts`; `src/ui/reports.tsx` |  |
 | `REPORT-003` | Portfolio dashboard | target | done | `src/locket/portfolio.ts`; `src/locket/lifecycle.ts`; `tests/api/portfolio.test.mjs`; `tests/browser/portfolio.spec.ts` |  |
 | `MOBILE-001` | Phone-width web app | target | done | `tests/browser/journey.spec.ts`; `tests/browser/mobile-approval.spec.ts`; `tests/api/approval-mail.test.mjs`; `src/locket/approval-mail.ts` |  |
-| `MOBILE-002` | iOS and Android apps | target | missing |  | No native apps exist |
+| `MOBILE-002` | iOS and Android apps | target | partial | PHONE-WIDTH WEB SCAN LOCAL PROVEN — `tests/browser/mobile-scan.spec.ts` | Native iOS and Android apps and device-farm journeys remain pending |
 | `MOVE-002` | Ironclad move-in | target | missing | `tests/api/ironclad-move-in.test.mjs`; `tests/browser/ironclad-move-in.spec.ts` | Only the DocuSign kit exists |
 | `MOVE-003` | Icertis and Agiloft move-in | target | missing | `tests/api/enterprise-move-in.test.mjs`; `tests/browser/enterprise-move-in.spec.ts`; `tests/fixtures/enterprise-move-in/README.md` | No Icertis or Agiloft kit exists |
 | `MOVE-004` | SpotDraft and Juro move-in | target | missing |  | No SpotDraft or Juro kit exists |

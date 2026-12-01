@@ -181,7 +181,7 @@ Contract status is `done`, `partial` (some behavior ships with named gaps), or `
 | Clause | What a person can do | Acceptance evidence | Contract status | Status |
 | --- | --- | --- | --- | --- |
 | `MOBILE-001` | Phone-width web app | Clause-named `tests/browser/journey.spec.ts` proves request to renewal notice, search and deadlines at 390px. `tests/browser/mobile-approval.spec.ts` proves at 1440/390 the explicit approval-email form, captured generic provider email link followed by its named approver, stale-version refusal, current digest approval, signed PDF/certificate file upload and byte-identical download, with no horizontal scrolling. `tests/api/approval-mail.test.mjs` asserts current sender/recipient authority, restricted scope, generic email privacy, attributed audit, identical command acknowledgments on concurrent/serial retries, separate provider-outcome snapshots and single-send dispatch and honest local suppression. Provider acceptance is not mailbox delivery; phone files picker is supported, camera capture and scanning are carried by MOBILE-002, whose acceptance names MOBILE-001. | done | LOCAL PROVEN |
-| `MOBILE-002` | iOS and Android apps | Carries MOBILE-001 camera upload: device-farm journeys naming both MOBILE-001 and MOBILE-002 on a current iPhone and Pixel receive an approval push, approve the version with its digest recorded, search for an agreement and scan a two-page signed copy into its execution record. | missing | NOT PROVEN |
+| `MOBILE-002` | iOS and Android apps | `tests/browser/mobile-scan.spec.ts` names MOBILE-001 and MOBILE-002. At 390 pixels the recorder supplies two camera-picker images, previews, reorders and retakes pages, sees a stale agreement revision refused with no evidence saved, and submits the same scan for execution review after reloading. The downloaded PDF preserves the selected page order and submitted bytes, and a viewer outside the restricted agreement cannot download it. The recorder accepts the scanned evidence with a reason in the existing review. Native acceptance still requires device-farm journeys on a current iPhone and Pixel that receive an approval push, approve the version with its digest recorded, search for an agreement and scan a two-page signed copy into its execution record. | partial | PHONE-WIDTH WEB SCAN LOCAL PROVEN — `tests/browser/mobile-scan.spec.ts` Gap: Native iOS and Android apps and device-farm journeys remain pending |
 
 ### Move-in from incumbents
 
@@ -515,3 +515,11 @@ Live CRM interoperability retains the EXEC-002 separately consented exact-deal w
 
 
 <!-- /contract-source:OPS-001 -->
+
+<!-- contract-source:MOBILE-002 -->
+#### MOBILE-002 — Contract source
+
+*Acceptance:* `tests/browser/mobile-scan.spec.ts` names MOBILE-001 and MOBILE-002. At 390 pixels the recorder supplies two camera-picker images, previews, reorders and retakes pages, sees a stale agreement revision refused with no evidence saved, and submits the same scan for execution review after reloading. The downloaded PDF preserves the selected page order and submitted bytes, and a viewer outside the restricted agreement cannot download it. The recorder accepts the scanned evidence with a reason in the existing review. Native acceptance still requires device-farm journeys on a current iPhone and Pixel that receive an approval push, approve the version with its digest recorded, search for an agreement and scan a two-page signed copy into its execution record.
+
+
+<!-- /contract-source:MOBILE-002 -->

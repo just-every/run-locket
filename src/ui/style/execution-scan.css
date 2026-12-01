@@ -1,0 +1,10 @@
+.lk-execution-source { min-inline-size: 0; grid-template-columns: minmax(0, 1fr); }
+.lk-scan-pages { margin: 0; padding-inline-start: 1.5rem; }
+.lk-scan-pages > .lk-card { display: list-item; }
+.lk-scan-pages > .lk-card:last-child { margin-bottom: 0; }
+.lk-scan-pages img {
+  display: block;
+  max-inline-size: 100%;
+  max-block-size: 16rem;
+  margin-bottom: 10px;
+}
