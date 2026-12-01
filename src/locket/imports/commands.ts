@@ -14,6 +14,7 @@ import { previewEnterprise, confirmImportValue, remapEnterprise } from './enterp
 import { enterpriseKits } from './enterprise-source'
 import { IRONCLAD, IRONCLAD_MAPPING, readIroncladInput, mappingCatalogue } from './ironclad'
 import { planIronclad } from './ironclad-plan'
+import { previewSpotDraft, SPOTDRAFT, spotDraftReviewChecks } from './spotdraft'
 import type { Sql } from '../model'
 import { fullFieldsCheck } from '../repository-access'
 
@@ -106,6 +107,7 @@ function plannedEntities(c: Ctx, r: PreviewRow, files: Map<string, Uint8Array>, 
 const previewImport: Handler = async (c, p) => {
   requireRole(c.actor, may.imports, 'move archives in')
   if (p.kit === IRONCLAD) return previewIronclad(c, p)
+  if (p.kit === SPOTDRAFT) return previewSpotDraft(c, p)
   oneOf(p, 'kit', [KIT, IRONCLAD, ...enterpriseKits] as const)
   if (enterpriseKits.includes(p.kit as any)) return previewEnterprise(c, p)
   const input = await readKitInput(p)
@@ -176,6 +178,7 @@ async function previewIronclad(c: Ctx, p: Record<string, unknown>) {
 }
 
 function reviewedChecks(batch: any): Sql[] {
+  if (batch.kit === SPOTDRAFT) return spotDraftReviewChecks(parse(batch.preview).review, batch.job_id)
   if (batch.kit !== IRONCLAD) return []
   const summary = parse<any>(batch.preview)
   if (summary.reviewedGuards) return summary.reviewedGuards
@@ -200,7 +203,7 @@ const applyImport: Handler = async (c, p) => {
   if (batch.status !== 'previewed') fail('STATUS', `This batch is already ${batch.status}.`, 409)
   if (p.fingerprint !== batch.fingerprint) fail('FINGERPRINT', 'Apply exactly the dry run you reviewed (its fingerprint did not match).', 409)
   const checks = reviewedChecks(batch)
-  for(const check of checks)if(!await c.db.prepare(`SELECT 1 WHERE ${check.sql}`).bind(...check.params).first())fail('STALE','Our entity or custom field definitions changed since this dry run. Review a new dry run before applying.',409)
+  for(const check of checks)if(!await c.db.prepare(`SELECT 1 WHERE ${check.sql}`).bind(...check.params).first())fail('STALE',batch.kit===SPOTDRAFT?'The contracting entity, counterparty or imported contract links changed. Run a new dry run before applying.':'Our entity or custom field definitions changed since this dry run. Review a new dry run before applying.',409)
   const originals=await readD1ImportOriginals(batch.job_id,importContext(c,batch.id,batch.kit,checks))
   c.erasureChecks=[...await refuseErasedAddress(c,'import.apply',{originals}),sql('EXISTS(SELECT 1 FROM lk_import_batches WHERE id=? AND version=? AND status=?)',batch.id,batch.version,'previewed')]
   const reviewed = parse<any>(batch.preview)
@@ -230,7 +233,9 @@ const applyImport: Handler = async (c, p) => {
     result: { batchId: batch.id, status: 'applied', job: { state: job.state, checkpoint: job.checkpoint, total: job.total } },
     writes: [sql("UPDATE lk_import_batches SET status='applied', applied_by=?, applied_at=?, version=version+1 WHERE id=?", c.actor.id, c.now, batch.id)],
     checks: [...checks, sql("EXISTS(SELECT 1 FROM lk_import_batches WHERE id=? AND status='previewed' AND version=?)", batch.id,batch.version)],
-    audit: [{ action: 'import.apply', summary: `Applied ${batch.source_label}: ${plural(summary.counts.import, 'agreement')} imported with original files and ${batch.kit===IRONCLAD?'labelled imported execution history':'certificates'}` },
+    audit: [{ action: 'import.apply', summary: batch.kit===SPOTDRAFT
+      ? `Applied ${batch.source_label}: ${plural(summary.counts.import, 'restricted agreement')} imported from the SpotDraft report. The journal retained the original CSV.`
+      : `Applied ${batch.source_label}: ${plural(summary.counts.import, 'agreement')} imported with original files and ${batch.kit===IRONCLAD?'labelled imported execution history':'certificates'}` },
       ...(batch.kit===IRONCLAD?(await c.db.prepare("SELECT DISTINCT agreement_id FROM lk_artifacts WHERE source_system='ironclad' AND json_extract(provenance,'$.batch')=? AND agreement_id IS NOT NULL").bind(batch.id).all<{agreement_id:string}>()).results.map(row=>({action:'import.agreement',agreementId:row.agreement_id,summary:`Imported Ironclad agreement from reviewed batch ${batch.id}; originals retained, signature evidence requires human review.`})):[])],
   }
 }
