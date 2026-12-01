@@ -5,7 +5,7 @@ import { runCommand, type Handler } from '../locket/commands'
 import { Problem, sha256, canonical, type Actor } from '../locket/model'
 
 /** Door metadata is server-owned and never read from MCP arguments. */
-export async function agentActor(env: Bindings, ctx: ToolContext): Promise<Actor> {
+export async function agentActor(env: Bindings, ctx: Pick<ToolContext, 'person' | 'agent' | 'consent' | 'operationId' | 'approvers'>): Promise<Actor> {
   const actor = await nativeActor(env, ctx.person.id)
   const state = await env.DB.prepare('SELECT envelope,local_revision FROM agent_door_state WHERE id=1').first<{ envelope: string | null; local_revision: number }>()
   return { ...actor, agentAdmission: {

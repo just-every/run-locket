@@ -120,7 +120,7 @@
       "executable": false
     },
     "agent-surface.json": {
-      "sha256": "456c1601822a90c890664b400e81ba14882458f1ae14f0e01f991dee30ba4820",
+      "sha256": "ac44af8a79a206a7444dd6060079a89a784f2742b4131930dee8b98f804df16b",
       "executable": false
     },
     "AGENTS.consumer.md": {
@@ -1608,11 +1608,11 @@
       "executable": false
     },
     "src/agent-door/index.server.ts": {
-      "sha256": "1a65c147c8fb3f7705b35c1047c95b18a9a34a61ab5cdfd430f38beb894e323d",
+      "sha256": "515a069b08401f866ea6f8ad434fb3f2e6a2d08c317abc5617186ce9fc6caa6b",
       "executable": false
     },
     "src/agent-door/native.ts": {
-      "sha256": "474eb4d804c040c279be55c2e5940a4be2335caae5583956711e271db255c96a",
+      "sha256": "5b65dc7cfde0bb83d00c2f5d658b0d8635a11ba4e1189c5fbe59aff94c25e011",
       "executable": false
     },
     "src/agent-door/people-projection.ts": {
@@ -1632,7 +1632,7 @@
       "executable": false
     },
     "src/agent-door/resources.ts": {
-      "sha256": "2aa725ca92275c6c50b3387aabe8e60f5d2467773642e5f18f838a21e05bb48a",
+      "sha256": "9dfaab4b1d34d16021caf0ba2e02b0d3325c31990d33f75a1383562fd8a2ef0e",
       "executable": false
     },
     "src/agent-door/tools.ts": {
