@@ -60,7 +60,6 @@ test('DRAFT-003 guards insertion, tracks clauses retained through execution and 
   const current = await agreement(h.owner, a.id)
   await h.owner.command('clause.insert', { ...payload, versionId: current.current_version_id }, { error: 'STALE' })
 
-
   const results = await readClauses(h.owner)
   assert.deepEqual(new Set(results.map(r => r.variantId)), new Set(Object.keys(wording)))
   const fallback = results.find(r => r.variantId === 'fallback1')
@@ -86,7 +85,6 @@ test('DRAFT-003 guards insertion, tracks clauses retained through execution and 
   const exported = await (await h.owner.request('/api/locket/export')).json()
   assert.deepEqual(JSON.parse(exported.records.lk_versions.find(v => v.id === inserted.versionId).fields).clauseLibrary, [use])
   assert.ok((await h.owner.state()).audit.some(e => e.action === 'clause.insert' && e.agreement_id === request.id))
-
 
   const untouched = await h.owner.command('request.create', { title: 'Template choice', type: 'nda', party: { name: 'Example customer', kind: 'customer' }, templateVersionId: lib.versionId, fields: {}, clauseChoices: { indemnity: 'fallback1' } })
   await execute(h, untouched.id)

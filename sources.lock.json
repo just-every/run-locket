@@ -104,7 +104,7 @@
       "executable": false
     },
     ".github/workflows/verify.yml": {
-      "sha256": "78b81fbab0cc48af36ae6fb8def8db53812fed0e6b9951719ed29725949fe87e",
+      "sha256": "5339fae3a567f38538740ca07aaefe70d5ea1ce40cdc3bb46d3469fd1b2794d2",
       "executable": false
     },
     ".gitignore": {
@@ -116,7 +116,7 @@
       "executable": false
     },
     "ACCEPTANCE.md": {
-      "sha256": "a4130c7bf06983e624278403b2c5bb4ef10d9de76d25e972c3c29d345936c765",
+      "sha256": "ac55eca3e578e70fc26be2674465b2707d7531119986e5a453c13b0d8f3ae9ed",
       "executable": false
     },
     "agent-surface.json": {
@@ -780,7 +780,7 @@
       "executable": false
     },
     "scripts/contract-docs.mjs": {
-      "sha256": "0987d38e26b7740ff256acdb7c4ffe02f52c5252d3442b6bc635e97a24325e80",
+      "sha256": "53773ee2cb937e3b9f4b73b262753c19b6e8406d711251b6b105a26462b065e5",
       "executable": false
     },
     "scripts/delivery/base/artifact.mjs": {
@@ -5760,7 +5760,7 @@
       "executable": false
     },
     "tests/api/clause-library.test.mjs": {
-      "sha256": "aecc7cca69682945c9d712b71ed59b27acbf0ac3b6d6eeaf7d39a1c87318268e",
+      "sha256": "01f8385b6adcc4a4c305c64c8cd07d038bccf13171415b8906b868b283c73245",
       "executable": false
     },
     "tests/api/clickwrap.test.mjs": {

@@ -23,9 +23,12 @@ for (const id of ids) {
   assert.ok(start >= 0, `Missing target clause ${id}`)
   const next = source.slice(start).search(/\n(?=#### |### |## )/)
   const section = source.slice(start, next < 0 ? undefined : start + next).trim()
-  const acceptancePoint = section.match(/\*Acceptance:\* ([\s\S]*?)(?:\n\n|$)/)?.[1] ?? section.match(/\*\*Acceptance\.\*\*\n([\s\S]*)/)?.[1]
-  assert.ok(acceptancePoint, `Missing acceptance for ${id}`)
-  const line = `| \`${id}\` | ${row.title.replaceAll('/', '&#47;')} | ${acceptancePoint.replaceAll('\n', ' ')} | ${row.status} | ${row.evidence}${row.gap ? ' Gap: ' + row.gap.replaceAll('/', '&#47;') : ''} |`
+  const acceptancePoint = section.match(/\*Acceptance:\* ([\s\S]*?)(?:\n\n(- [^\n]+(?:\n- [^\n]+)*)|\n\n|$)/)
+  const acceptanceText = acceptancePoint
+    ? acceptancePoint.slice(1).filter(Boolean).join('\n\n')
+    : section.match(/\*\*Acceptance\.\*\*\n([\s\S]*)/)?.[1]
+  assert.ok(acceptanceText, `Missing acceptance for ${id}`)
+  const line = `| \`${id}\` | ${row.title.replaceAll('/', '&#47;')} | ${acceptanceText.replaceAll('\n', ' ')} | ${row.status} | ${row.evidence}${row.gap ? ' Gap: ' + row.gap.replaceAll('/', '&#47;') : ''} |`
   const pattern = new RegExp('^\\| `' + id + '` \\|.*$', 'm')
   if (pattern.test(acceptance)) acceptance = acceptance.replace(pattern, () => line)
   else {
@@ -39,7 +42,7 @@ for (const id of ids) {
   const begin = `<!-- contract-source:${id} -->`, end = `<!-- /contract-source:${id} -->`
   const duties = section.split('\n\n').filter(paragraph => /^(CT policy ruling|Provider doors added|The future Inkwell|Live storage authorization|Live CRM interoperability)/.test(paragraph))
   const status = id === 'EXEC-002' ? section.split('\n\n').find(paragraph => paragraph.startsWith('*Status:*')) : null
-  const block = `${begin}\n#### ${id} — Contract source\n\n*Acceptance:* ${acceptancePoint}\n\n${[status, ...duties].filter(Boolean).join('\n\n')}\n${end}`
+  const block = `${begin}\n#### ${id} — Contract source\n\n*Acceptance:* ${acceptanceText}\n\n${[status, ...duties].filter(Boolean).join('\n\n')}\n${end}`
   const prior = acceptance.indexOf(begin)
   acceptance = prior < 0 ? acceptance.trimEnd() + '\n\n' + block + '\n' : acceptance.slice(0, prior) + block + acceptance.slice(acceptance.indexOf(end, prior) + end.length)
 }
