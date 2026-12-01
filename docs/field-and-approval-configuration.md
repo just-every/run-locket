@@ -8,6 +8,10 @@ The workspace search can find visible field values. For a typed filter or to sho
 
 For automation, use the ID returned by `field.save` as the key in `request.create.customValues`. Prefix it with `custom:` in repository definitions, including filters, sort and columns. Read current IDs and revisions from authenticated workspace state. [API reference](../API.md#custom-metadata--repo-005)
 
+## Decide whether to publish a request form
+
+Custom metadata appears on applicable requests without publishing a form. If you publish a form in **Library → Request form designer**, new requests of that type must launch through a published form available to the requester. Check the launch roles, groups and departments before publishing. The request keeps the form version and route it started with. The type's default attachments, the form's required documents, and documents added by its matching routing rule all apply before review. Preview both a matching and a nonmatching request and check the required documents in each preview. [Requests and versions](requests-and-versions.md)
+
 ## Publish a commercial approval rule
 
 In **Library → Conditional approval rules**, an owner can add a stage for an active installation owner or a person with Locket's Approver role. If using a named employee, invite them and assign that role first. Pick the approver and any conditions. A minimum is in USD and includes the threshold itself. Every filled condition must match. Rules at the same stage run in parallel.

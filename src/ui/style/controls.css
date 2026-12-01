@@ -2,8 +2,8 @@
 .lk-app button, .lk-app .lk-button { font: 600 14.5px/1 var(--lk-font); color: var(--lk-ink); background: var(--lk-surface); border: 1px solid #D3D5DB; border-radius: 12px; padding: 0 18px; min-height: 42px; cursor: pointer; text-decoration: none; display: inline-flex; align-items: center; justify-content: center; gap: 8px; white-space: nowrap; }
 .lk-app button:hover, .lk-app .lk-button:hover { border-color: var(--lk-ink-2); }
 .lk-app button:disabled { opacity: .55; cursor: progress; }
-.lk-app .lk-primary { background: var(--lk-ink); border-color: var(--lk-ink); color: #fff; }
-.lk-app .lk-primary:hover { background: #2A2B30; border-color: #2A2B30; }
+.lk-app .lk-primary { background: var(--rer-accent, var(--lk-ink)); border-color: var(--rer-accent, var(--lk-ink)); color: var(--rer-accent-text, #fff); }
+.lk-app .lk-primary:hover { filter: brightness(1.1); }
 .lk-app .lk-gradient { background: var(--lk-gradient); border: 0; color: #fff; padding: 0 22px; min-height: 42px; font-weight: 700; }
 .lk-app .lk-gradient:hover { filter: brightness(1.06); }
 .lk-app .lk-small { min-height: 34px; padding: 0 14px; font-size: 13.5px; border-radius: 10px; }

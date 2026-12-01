@@ -142,6 +142,16 @@ async function start(root, p) {
       .getSetCookie()
       .map((x) => x.split(";")[0])
       .join("; ");
+    const setup = await request('/setup');
+    if (setup.status === 200) {
+      const completed = await fetch(origin + '/setup', {
+        method: 'POST', redirect: 'manual', headers: { origin, cookie },
+        body: new URLSearchParams({ confirm: 'yes' }),
+      });
+      assert.equal(completed.headers.get('location'), '/app', 'The owner can complete first-run setup');
+    } else {
+      assert.equal(setup.headers.get('location'), '/app', 'Completed setup opens the workspace');
+    }
     return {
       request,
       sessionCookie: () => cookie,
@@ -176,6 +186,11 @@ async function addSaltmarshRequest(runtime, fieldId, templateVersionId, title, v
 async function checkSaltmarsh(runtime, { ownerId, fieldId, viewId, templateVersionId, oldId, belowId, matchingId }) {
   const lobby = await (await runtime.request('/', 'GET', undefined, '')).text()
   assert.ok(lobby.includes(branding.APP_NAME), 'The installation displays its own name')
+  const workspace = await runtime.request('/app')
+  assert.equal(workspace.status, 200)
+  const workspaceHtml = await workspace.text()
+  assert.ok(workspaceHtml.includes(`<span data-rer-name="true">${branding.APP_NAME}</span>`), 'The workspace header displays the installed name')
+  assert.ok(workspaceHtml.includes(`<title>${branding.APP_NAME} — agreements</title>`), 'The workspace title displays the installed name')
   const theme = await (await runtime.request('/rer-theme.css', 'GET', undefined, '')).text()
   assert.ok(theme.includes(`--rer-accent: ${branding.PRIMARY_COLOR}`), 'The installed theme uses the company accent')
   const state = await (await runtime.request('/api/locket/state')).json()
