@@ -2,11 +2,12 @@
 // every child and directory is owned by this script and closed in finally.
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
-import { mkdtemp, cp, rm, readFile } from "node:fs/promises";
+import { mkdtemp, cp, rm, readFile, appendFile } from "node:fs/promises";
 import { pdf, docx, file } from "./api/files.mjs";
 import { resolve, join } from "node:path";
 import { tmpdir } from "node:os";
 import { createServer } from "node:net";
+import { createServer as createHttpServer } from "node:http";
 import { randomUUID } from "node:crypto";
 const workspace = resolve("."),
   parent = await mkdtemp(join(tmpdir(), "locket-portable-")),
@@ -160,17 +161,33 @@ async function start(root, p) {
 // Locket's leave-and-return proof: a populated installation (library, an
 // executed agreement with files, confirmed terms, a renewal and a DocuSign
 // move-in) goes through `rer export` and `rer import` into an empty install.
-let running
+let running, orbit
 try {
   const source = await copy('source'), destination = await copy('destination'), p = await port()
   await command(source, ['setup', '--owner-email', 'owner@example.test', '--port', String(p), '--non-interactive', '--no-queue'])
+  const orbitCredential = randomUUID()
+  const deal = { id: 'opp_portable', title: 'Portable NDA', value_cents: 100000, expected_close_at: '2026-12-18', products: ['Support'] }
+  orbit = createHttpServer((request, response) => {
+    if (request.method !== 'GET' || request.headers.authorization !== `Bearer ${orbitCredential}` ||
+        !request.url.startsWith(`/api/rest/v1/deals/${deal.id}?`)) {
+      response.writeHead(404).end()
+      return
+    }
+    response.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify({ deal }))
+  })
+  await new Promise((resolve, reject) => orbit.once('error', reject).listen(0, '127.0.0.1', resolve))
+  const orbitOrigin = `http://127.0.0.1:${orbit.address().port}`
+  await appendFile(join(source, '.dev.vars'), `\nORBIT_ORIGIN=${JSON.stringify(orbitOrigin)}\nORBIT_TOKEN=${JSON.stringify(orbitCredential)}\n`, { mode: 0o600 })
   running = await start(source, p)
   // NOTIFY-001: personal channels, read state and honest delivery outcomes travel in the whole installation archive.
   await running.cmd('notification.preferences', { inApp: true, email: true, digest: false, timezone: 'America/Chicago' })
   const state = async () => (await running.request('/api/locket/state')).json()
   const tpl = await running.cmd('template.create', { name: 'NDA', type: 'nda', body: 'NDA with {{counterparty}}.\n[[clause:term]]', fields: [], clauses: [{ key: 'term', title: 'Term', variants: [{ id: 'two', label: '2 years', text: 'Obligations last 2 years.' }] }] })
   await running.cmd('template.decide', { versionId: tpl.versionId, decision: 'approve' })
-  const created = await running.cmd('request.create', { title: 'Portable NDA', type: 'nda', party: { name: 'Portable Co', kind: 'partner' }, value: '1000', templateVersionId: tpl.versionId })
+  const reviewed = await running.request(`/api/locket/orbit/deals?id=${deal.id}`)
+  assert.equal(reviewed.status, 200, await reviewed.clone().text())
+  const { proof } = await reviewed.json()
+  const created = await running.cmd('request.create', { type: 'nda', party: { name: 'Portable Co', kind: 'partner' }, templateVersionId: tpl.versionId, orbitDeal: { id: deal.id, proof } })
   const agreement = async () => (await state()).agreements.find(a => a.id === created.id)
   let a = await agreement()
   await running.cmd('version.upload', { agreementId: a.id, version: a.version, kind: 'counterparty', file: file('markup.docx', docx(['NDA with Portable Co.', 'Obligations last 3 years.'])) })
@@ -203,6 +220,7 @@ try {
   assert.ok(notification, 'NOTIFY-001 has a current event before export')
   await running.cmd('notification.read', { id: notification.id })
   const before = await (await running.request('/api/locket/export')).json()
+  assert.deepEqual(before.records.lk_orbit_deal_sources, [{ agreement_id: created.id, origin: orbitOrigin, deal_id: deal.id, products: JSON.stringify(deal.products) }])
   assert.ok(before.records.lk_workflow_history.some(e => e.agreement_id === a.id && e.to_status === 'executed'), 'REPORT-001 observed execution is archived')
   assert.ok(before.records.lk_notifications.some(n => n.id === notification.id && n.read_at), 'NOTIFY-001 read state is archived')
   assert.ok(before.records.lk_notification_deliveries.some(n => n.status === 'suppressed'), 'NOTIFY-001 retains honest local suppression')
@@ -219,6 +237,9 @@ try {
   running = await start(destination, p2)
   assert.equal((await running.request('/api/locket/state', 'GET', undefined, oldSession)).status, 401, 'restored operator evidence does not restore the source session')
   const after = await (await running.request('/api/locket/export')).json()
+  const restored = await (await running.request('/api/locket/state')).json()
+  assert.equal(restored.orbitIntakeAvailable, false, 'Orbit credentials are private installation settings')
+  assert.deepEqual(restored.orbitDealSources, before.records.lk_orbit_deal_sources, 'INTAKE-004 restores source provenance without the private connection')
   const ids = rows => [...rows].sort((x, y) => String(x.id ?? x.operator_id ?? x.agreement_id).localeCompare(String(y.id ?? y.operator_id ?? y.agreement_id)))
   for (const table of Object.keys(before.records)) assert.deepEqual(ids(after.records[table]), ids(before.records[table]), `${table.startsWith('lk_notification') || table === 'lk_person_preferences' ? 'NOTIFY-001 ' : ''}${table} restored exactly`)
   assert.deepEqual(after.files.map(f => [f.id, f.sha256, f.base64]).sort(), before.files.map(f => [f.id, f.sha256, f.base64]).sort(), 'every file restored byte for byte')
@@ -232,9 +253,10 @@ try {
   assert.equal(final.renewals.find(r => r.agreement_id === a.id).deadline_date, '2028-07-18')
   await running.close()
   running = null
-  console.log('NOTIFY-001: fresh rer export/import restored every Locket record and file byte for byte; a new owner session undid the restored move-in and corrected a term.')
+  console.log('NOTIFY-001 and INTAKE-004: fresh rer export/import restored every Locket record and file byte for byte; a new owner session undid the restored move-in and corrected a term.')
 } finally {
   if (running) await running.close().catch(() => {})
+  if (orbit?.listening) await new Promise(resolve => orbit.close(resolve))
   for (const proc of children) {
     proc.kill('SIGTERM')
     await new Promise(r => (proc.exitCode !== null ? r() : proc.once('close', r)))

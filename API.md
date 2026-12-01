@@ -276,12 +276,13 @@ For a configured pricing table, `template.word.preview`, `request.create` and `v
 
 ### Start a request from Orbit
 
-The owner configures `ORBIT_ORIGIN` and `ORBIT_TOKEN` in Locket's private
-installation settings. Use an HTTPS origin for one self-hosted Orbit workspace
+The owner configures `ORBIT_ORIGIN` and `ORBIT_TOKEN` as private Worker bindings
+or in the local installation's private `.dev.vars` file. Use an HTTPS origin for one self-hosted Orbit workspace
 whose currency is USD. Local Locket development also accepts a loopback HTTP
 origin. In that Orbit workspace, issue a [scoped API credential](https://run-orbit.com/docs/api-credentials)
 with `deal.read`, the deal IDs the Locket intake team may see, and the fields
 `title`, `value_cents`, `expected_close_at` and `products`.
+Choose deals suitable for all Locket intake roles with full field access.
 
 In New agreement request, choose **Load Orbit deals**, select a deal, and choose
 **Review deal**. The deal title and USD amount prefill the request, and the UTC
@@ -289,15 +290,17 @@ calendar date of its expected close becomes **Needed by**. Choose the
 counterparty in Locket. When using a priced Word template, the editor starts
 with Orbit's product names and a quantity of one. Enter the quantities and
 unit prices for the order form, then create the request. The agreement retains
-its Orbit origin, deal ID and product names.
+its Orbit origin, deal ID and product names. The source record travels with the
+installation archive. A restored installation requires its own connection
+configuration before it can read Orbit again.
 
 `GET /api/locket/orbit/deals` lists permitted deal IDs and titles for a signed-in
 intake role with full field access. `GET /api/locket/orbit/deals?id=DEAL_ID`
 returns `{deal,proof}` with the reviewed fields. Submit `orbitDeal: {id,proof}`
 with the ordinary `request.create` payload, including `lineItems` for priced
 Word templates. Locket re-reads the selected deal, verifies the review against
-the same session and installation, and uses the reviewed title, amount and
-needed-by date. A change to the reviewed data returns `ORBIT_STALE` (409)
+the same session, installation and scoped credential, and uses the reviewed title,
+amount and needed-by date. A change to the reviewed data returns `ORBIT_STALE` (409)
 before any request is saved. Choose **Review current deal** to continue.
 
 Renewal brief history includes observed native request service-level intervals with start, due and closure instants and outcome, plus completed obligation evidence. These appear as readable history in the screen/PDF, use the snapshot’s recorded zone, and never invent a service interval for imported history.

@@ -65,7 +65,7 @@ async function readDeal(connection: Connection, id: string) {
   const { body, etag } = await readOrbit(connection, `${endpoint}/${id}?fields=${fields}`, true)
   const summary = dealSummary(body.deal)
   if (summary.id !== id) return invalidDeal()
-  const { value_cents: cents, expected_close_at: close, products } = body.deal as Record<string, unknown>
+  const { title, value_cents: cents, expected_close_at: close, products } = body.deal as Record<string, unknown>
   if (cents !== null && (typeof cents !== 'number' || !Number.isSafeInteger(cents) || cents < 0 || cents > 99_999_999_999_999)) return invalidDeal()
   if (!Array.isArray(products) || products.length > 100 || products.some(name => typeof name !== 'string' || !name.trim() || name.length > 500)) return invalidDeal()
   let closeDate: string | null = null
@@ -78,11 +78,13 @@ async function readDeal(connection: Connection, id: string) {
   }
   const value = cents === null ? null : `${Math.floor(cents / 100)}.${String(cents % 100).padStart(2, '0')}`
   const deal: OrbitDeal = { ...summary, value, closeDate, products }
-  return { deal, etag, close }
+  return { deal, etag, close, title }
 }
 
-function reviewBytes(actor: Actor, origin: string, source: Awaited<ReturnType<typeof readDeal>>) {
-  return encoder.encode(canonical(['locket.orbit.review', actor.id, actor.sessionId, origin, source]))
+function reviewBytes(actor: Actor, connection: Connection, source: Awaited<ReturnType<typeof readDeal>>) {
+  // Replacing the scoped credential at the same origin can select a different
+  // workspace. The credential participates only in the private HMAC input.
+  return encoder.encode(canonical(['locket.orbit.review', actor.id, actor.sessionId, connection.origin, connection.token, source]))
 }
 
 function reviewKey(env: Bindings) {
@@ -101,7 +103,7 @@ export async function orbitIntakeView(env: Bindings, actor: Actor, id: string | 
   } else {
     if (!idPattern.test(id)) fail('INVALID', 'Choose a deal from Orbit.')
     const source = await readDeal(connection, id)
-    const signature = await crypto.subtle.sign('HMAC', await reviewKey(env), reviewBytes(actor, connection.origin, source))
+    const signature = await crypto.subtle.sign('HMAC', await reviewKey(env), reviewBytes(actor, connection, source))
     result = { deal: source.deal, proof: btoa(String.fromCharCode(...new Uint8Array(signature))) }
   }
   const check = authority(actor, may.intake)
@@ -120,7 +122,7 @@ export async function reviewedOrbitDeal(c: Ctx, input: unknown) {
   const connection = orbitConnection(c.env)
   const source = await readDeal(connection, id)
   const signature = Uint8Array.from(atob(proof), letter => letter.charCodeAt(0))
-  if (!await crypto.subtle.verify('HMAC', await reviewKey(c.env), signature, reviewBytes(c.actor, connection.origin, source))) {
+  if (!await crypto.subtle.verify('HMAC', await reviewKey(c.env), signature, reviewBytes(c.actor, connection, source))) {
     fail('ORBIT_STALE', 'Review the current Orbit deal again before creating a request.', 409)
   }
   return { ...source.deal, origin: connection.origin }

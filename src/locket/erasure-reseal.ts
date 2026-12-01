@@ -3,7 +3,7 @@
 import type { Handler } from './commands'
 import { requireRole } from './access'
 import { openErasedAddress, sealErasedAddress } from './erasure-addresses'
-import { erasureFields, privacyWords } from './erasure-plan'
+import { erasureFields, erasureRecordKey, privacyWords } from './erasure-plan'
 import { bool, fail, oneOf, text, sql, type Sql } from './model'
 const owner=['owner'] as const
 export const resealErasure:Handler=async(c)=>{
@@ -38,12 +38,13 @@ export const resealErasure:Handler=async(c)=>{
      :sql('NOT EXISTS(SELECT 1 FROM lk_legal_holds WHERE agreement_id=? AND active=1)',row.agreement_id??null)
    const unheld=await c.db.prepare('SELECT CASE WHEN '+held.sql+' THEN 1 ELSE 0 END AS ok').bind(...held.params).first<{ok:number}>()
    if(!unheld?.ok){retained++;continue}
-   checks.push(held,sql(`EXISTS(SELECT 1 FROM ${table} WHERE id=? AND ${Object.keys(fields).map(k=>`${k} IS ?`).join(' AND ')})`,row.id,...Object.keys(fields).map(k=>row[k])))
+   const key = erasureRecordKey(table), id = row[key]
+   checks.push(held,sql(`EXISTS(SELECT 1 FROM ${table} WHERE ${key}=? AND ${Object.keys(fields).map(k=>`${k} IS ?`).join(' AND ')})`,id,...Object.keys(fields).map(k=>row[k])))
    const sets=Object.keys(fields).map(k=>`${k}=?`)
    if(table==='lk_parties')sets.push('version=version+1')
    if(table==='lk_comments')sets.push('revision=revision+1')
    if(table==='lk_exchanges')sets.push('revision=revision+1','revoked_at='+c.now)
-   writes.push(sql(`UPDATE ${table} SET ${sets.join(',')} WHERE id=?`,...Object.values(fields),row.id))
+   writes.push(sql(`UPDATE ${table} SET ${sets.join(',')} WHERE ${key}=?`,...Object.values(fields),id))
    if(row.agreement_id)writes.push(sql('UPDATE lk_exchanges SET revoked_at=?,revision=revision+1 WHERE agreement_id=? AND revoked_at IS NULL',c.now,row.agreement_id))
    rewritten++
   }
