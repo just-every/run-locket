@@ -254,11 +254,11 @@ try {
   const fix = await running.cmd('term.propose', { agreementId: a.id, key: 'end_date', value: '2028-09-01', reason: 'Correction after restore', citation: { quote: 'Obligations last 3 years.' } })
   await running.cmd('term.decide', { agreementId: a.id, termId: fix.id, decision: 'confirm' })
   const final = await (await running.request('/api/locket/state')).json()
-  assert.equal(final.agreements.length, 1)
+  assert.deepEqual(final.agreements.map(agreement => agreement.id).sort(), [a.id, intake.id].sort())
   assert.equal(final.renewals.find(r => r.agreement_id === a.id).deadline_date, '2028-07-18')
   await running.close()
   running = null
-  console.log('NOTIFY-001: fresh rer export/import restored every Locket record and file byte for byte; a new owner session undid the restored move-in and corrected a term.')
+  console.log('NOTIFY-001 and INTAKE-007: fresh rer export/import restored every Locket record and file byte for byte. A new owner session read the intake confirmation and original, undid the restored move-in and corrected a term.')
 } finally {
   if (running) await running.close().catch(() => {})
   for (const proc of children) {
