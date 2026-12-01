@@ -2704,7 +2704,7 @@
       "executable": false
     },
     "src/locket/word-review-document.ts": {
-      "sha256": "fa58558a5303980ac62a13e6c25c38ce2f08dd167d4fde87bf12a7138f3eb3d9",
+      "sha256": "ec071ae2da64d2c4f5d5acd62d5130e66c3904dceb4cce5618365d61e8153c38",
       "executable": false
     },
     "src/locket/word-review-records.ts": {
@@ -6332,7 +6332,7 @@
       "executable": false
     },
     "tests/portable.mjs": {
-      "sha256": "bc93e06e37099ef98c0064d52c086e1e0d054656a87554c66b7ab42244413504",
+      "sha256": "f16e14c3a97aca20ae98c77d623afc2c34d509f16ef488fcdf7ded800e209d10",
       "executable": false
     },
     "tests/runtime.mjs": {

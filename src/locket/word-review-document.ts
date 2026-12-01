@@ -182,13 +182,18 @@ function restoreWordProperties(current:XmlNode,snapshot:XmlNode):void {
  replaceXml(current,[restored])
 }
 
+function hasTableRows(container:XmlNode):boolean {
+ return container.children.some(child=>isWord(child,'tr')||
+  (isWord(child,'customXml')||isWord(child,'sdt')||isWord(child,'sdtContent'))&&hasTableRows(child))
+}
+
 function removeWordRow(row:XmlNode,tree:XmlNode,removedBlocks:Set<XmlNode>):void {
  let block=row
  while(block.parent){
   const container=block.parent
   removedBlocks.add(block)
   replaceXml(block,[])
-  if(walk(container).some(node=>isWord(node,'tr')))return
+  if(hasTableRows(container))return
   if(isWord(container,'tbl')){
    // Dropping the final row also drops table-level range markers.
    removedBlocks.add(container)
