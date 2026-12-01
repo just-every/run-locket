@@ -4,8 +4,10 @@ import { agreementHandlers } from '../locket/agreements'
 import { proposalHandlers } from '../locket/proposals'
 import { peopleHandlers, roleSnapshot } from '../locket/people'
 import { may, requireRole, fullReaders, grantsFor, canSee } from '../locket/access'
+import { canonical } from '../locket/model'
+import { repositoryAgreementSearch } from '../locket/repository'
 import { agentActor, command, nativeCall } from './native'
-import { classification, disclosureClasses, nativeWitness, record, records } from './records'
+import { classification, disclosureClasses, nativeWitness, record } from './records'
 import { nativeActor } from './people'
 import { peopleProjection } from './people-projection'
 import catalogue from './catalogue.json'
@@ -53,12 +55,22 @@ export function tools(env: Bindings): ToolDefinition[] {
       return { result, resources: [{ uri: `locket://agreements/${id(args)}`, name: 'Updated request' }] }
     },
   })
+  const searchRecords = async (args: Record<string, unknown>, ctx: ToolContext) => {
+    const actor = await agentActor(env, ctx)
+    const records = await nativeCall(() => repositoryAgreementSearch(env, actor, args))
+    return { records, snapshot: canonical({ person: actor.id, role: actor.role, records }) }
+  }
+  const searchSnapshots = new WeakMap<Record<string, unknown>, string>()
   const search = defineTool({ ...metadata('locket.repo.search_and_structured_filters'),
-    classify: async (args, ctx) => { const query = String(args.query ?? '').trim().toLocaleLowerCase(); const rows = await records(env, await agentActor(env, ctx), 'agreements'); return classification(rows.filter(row => !query || `${row.reference} ${row.title}`.toLocaleLowerCase().includes(query)).map(row => ({ title: row.title }))) },
+    async classify(args, ctx) {
+      const { records, snapshot } = await searchRecords(args, ctx)
+      searchSnapshots.set(args, snapshot)
+      return classification(records)
+    },
     async run(args, ctx) {
-      const query = String(args.query ?? '').trim().toLocaleLowerCase()
-      const rows = await records(env, await agentActor(env, ctx), 'agreements')
-      return { result: { records: rows.filter(row => !query || `${row.reference} ${row.title}`.toLocaleLowerCase().includes(query)).map(row => ({ id: row.id, reference: row.reference, title: row.title, status: row.status, version: row.version })) } }
+      const { records, snapshot } = await searchRecords(args, ctx)
+      if (snapshot !== searchSnapshots.get(args)) throw new ToolRefusal('resource_changed')
+      return { result: { records } }
     },
   })
   const prepare = defineTool({ ...metadata('locket.proposals.prepare'),

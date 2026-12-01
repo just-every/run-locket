@@ -1,5 +1,5 @@
 import type { ScheduledReportRead } from './report-read-authority'
-// Both screen and export use this executor over the freshly scoped workspace.
+// Register, exports and agent search use the same freshly scoped workspace.
 import type { Bindings } from '../auth.server'
 import { lifecycle } from './lifecycle'
 import { fail, money, type Actor } from './model'
@@ -12,22 +12,39 @@ export interface RepositoryRow { id: string; matches?: SearchPassage[]; values: 
 export interface RepositoryResult { definition: ViewDefinition; columns: RepositoryField[]; rows: RepositoryRow[]; evaluatedAt: number; name?: string }
 const compare = (a: string | number, b: string | number): number => typeof a === 'number' && typeof b === 'number' ? a - b : String(a).toLocaleLowerCase().localeCompare(String(b).toLocaleLowerCase(), 'en-US')
 export async function repositoryResult(env: Bindings, actor: Actor, params: URLSearchParams, scheduledReport?: ScheduledReportRead): Promise<RepositoryResult> {
-  const s = await state(env, actor, scheduledReport), evaluatedAt = s.now
-  const repositoryFields = repositoryFieldsFor(s.customFields)
-  const customFields = s.customFields.map(field => ({ ...field, types: new Set<string>(JSON.parse(field.agreement_types)) }))
-  let definition: ViewDefinition = defaultViewDefinition, name: string | undefined
+  const workspace = await state(env, actor, scheduledReport)
+  let definition: unknown = defaultViewDefinition, name: string | undefined
   if (params.has('viewId') && params.has('definition')) fail('INVALID', 'Choose a saved view or an ad hoc definition.')
   if (params.has('viewId')) {
     const view = (await savedViews(env, actor)).find(v => v.id === params.get('viewId'))
     if (!view) fail('NOT_FOUND', 'No saved view you can access has that identity.', 404)
     definition = view.definition; name = view.name
   } else if (params.has('definition')) {
-    let parsed: unknown
-    try { parsed = JSON.parse(params.get('definition')!) } catch { fail('INVALID', 'definition must be valid JSON.') }
-    definition = parseViewDefinition(parsed, s.customFields)
+    try { definition = JSON.parse(params.get('definition')!) } catch { fail('INVALID', 'definition must be valid JSON.') }
   }
+  return executeRepository(workspace, definition, name)
+}
+
+/** Keep the agent summary and its revision on the same scoped workspace read. */
+export async function repositoryAgreementSearch(env: Bindings, actor: Actor, args: Record<string, unknown>) {
+  const workspace = await state(env, actor)
+  const { rows } = executeRepository(workspace, {
+    query: args.query ?? '', filters: args.filters ?? [], sort: args.sort ?? defaultViewDefinition.sort,
+    columns: ['title'],
+  })
+  const agreements = new Map(workspace.agreements.map(row => [row.id, row]))
+  return rows.map(({ id }) => {
+    const { reference, title, status, version } = agreements.get(id)!
+    return { id, reference, title, status, version }
+  })
+}
+
+function executeRepository(s: Awaited<ReturnType<typeof state>>, input: unknown, name?: string): RepositoryResult {
+  const evaluatedAt = s.now
+  const repositoryFields = repositoryFieldsFor(s.customFields)
+  const customFields = s.customFields.map(field => ({ ...field, types: new Set<string>(JSON.parse(field.agreement_types)) }))
   // Saved definitions also pass the current catalogue on every execution.
-  definition = parseViewDefinition(definition, s.customFields)
+  let definition = parseViewDefinition(input, s.customFields)
   const hidden=new Set(s.fieldAccess.hidden)
   if(hidden.has(definition.sort.field)||definition.filters.some(f=>hidden.has(f.field)))fail('FIELD_ACCESS','This view filters or sorts a field hidden from your role.',403)
   definition={...definition,columns:definition.columns.filter(id=>!hidden.has(id))}

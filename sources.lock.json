@@ -116,7 +116,7 @@
       "executable": false
     },
     "ACCEPTANCE.md": {
-      "sha256": "2e3577670b4544fd8c69316f7013ee31c86246eaddc9479dcd64637caab19b3c",
+      "sha256": "eeb44ac64c602f6502b8ee786712e48078eccee05ab93ae72a6758b95dae6c73",
       "executable": false
     },
     "agent-surface.json": {
@@ -132,7 +132,7 @@
       "executable": false
     },
     "API.md": {
-      "sha256": "c7e1f9854db543bc0a185524eec6828c3252c5e1f07bb60681b9cb80ebd529f5",
+      "sha256": "fdcb9e1bfca6b9be52d6c99956e8fdfb7f96d82fea992f5c34d551fd20d4a3fe",
       "executable": false
     },
     "base-copies.json": {
@@ -144,7 +144,7 @@
       "executable": false
     },
     "CONTRACT.md": {
-      "sha256": "3f8f574c053bfe2477f49858172570dd307c6e6f106077edbb67649144d40ce5",
+      "sha256": "723d543e6ea0ba99d41e94543fd983f303ff66cd77a381ea02dabc826ef5d19f",
       "executable": false
     },
     "DEMO.md": {
@@ -176,7 +176,7 @@
       "executable": false
     },
     "docs/CLAIMS.md": {
-      "sha256": "cc3d06ecb83f294f48d221344ca4c91a0a7819e384b11918e866ba3158cd72c5",
+      "sha256": "4fb0b1a50ef9e70ffcf50b1ddf029ae75a7453670ba1ba44116e4c9f70a225c8",
       "executable": false
     },
     "docs/getting-started.md": {
@@ -1604,7 +1604,7 @@
       "executable": false
     },
     "src/agent-door/catalogue.json": {
-      "sha256": "15cd27d2c6cab61104e51f42f6db247dd653d5b058a19c2720dfa3f5c09b9af6",
+      "sha256": "2aecc6dcc67a89bf2c013f28871db296fc62be953e1b4a7eb0865d49bce25f20",
       "executable": false
     },
     "src/agent-door/index.server.ts": {
@@ -1636,7 +1636,7 @@
       "executable": false
     },
     "src/agent-door/tools.ts": {
-      "sha256": "cf99faffe265173628f1d90abf13e1e5d0be558d09fb2c474a8de17e0764807c",
+      "sha256": "8ec0e1902f31c8d38162d5ef718a7d6f5f0b6ec4b954b8b798b83b32363db823",
       "executable": false
     },
     "src/auth.server.ts": {
@@ -2548,7 +2548,7 @@
       "executable": false
     },
     "src/locket/repository.ts": {
-      "sha256": "9cf81480668af65cc7ad8be5fa1639f95b01e9960cba8040c3f0c29fa08c2d20",
+      "sha256": "b3b358edfde953896d74d70e3ad0ad265240553208ee31db498a978721164e85",
       "executable": false
     },
     "src/locket/request-queue.ts": {
@@ -5709,6 +5709,10 @@
     },
     "tests/api/accounting-schedule-fixture.mjs": {
       "sha256": "2456726edd41afaeeacd65a3818def51e85e107ac82334ac68b337656bcfc2b0",
+      "executable": false
+    },
+    "tests/api/agent-search.test.mjs": {
+      "sha256": "4dc5e8928367ed610dbfac4c60951ea182dd6f8d6b1d4b8d6eee59935cc6eb86",
       "executable": false
     },
     "tests/api/agreement-summary-fixture.mjs": {

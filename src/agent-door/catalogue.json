@@ -211,8 +211,8 @@
   },
   {
     "name": "locket.repo.search_and_structured_filters",
-    "title": "Search visible agreement titles and references",
-    "description": "Search visible agreement titles and references through the current native sponsor and service.",
+    "title": "Search and filter visible agreements",
+    "description": "Search agreements visible to the current sponsor with the Register's text search, intersecting filters and sort. Use lifecycle, notice_deadline, value (USD decimal), or custom:FIELD_ID as filter fields. Dates use YYYY-MM-DD. The default sort is title ascending.",
     "scope": "locket:read",
     "readOnly": true,
     "classes": [
@@ -228,6 +228,28 @@
       "properties": {
         "query": {
           "type": "string"
+        },
+        "filters": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "field": { "type": "string" },
+              "operator": { "enum": ["eq", "contains", "gte", "lte"] },
+              "value": { "type": "string" }
+            },
+            "required": ["field", "operator", "value"]
+          }
+        },
+        "sort": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "field": { "type": "string" },
+            "direction": { "enum": ["asc", "desc"] }
+          },
+          "required": ["field", "direction"]
         }
       },
       "required": []
