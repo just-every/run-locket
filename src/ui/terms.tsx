@@ -1,3 +1,4 @@
+import { useEffect } from 'react'
 import { AccountingAllocation } from './accounting-allocation'
 import { AccountingSchedules } from './accounting-schedules'
 import { RenewalHistory } from './renewal-history'
@@ -22,7 +23,7 @@ const cite = (c: any) => (c.source === 'family-governing' ? `Counsel-confirmed f
   : c.source === 'signed-pdf-text' ? `Signed PDF page ${c.page}: “${c.quote}” (found in the signed text)`
   : c.source === 'signed-pdf-page' ? `Signed PDF page ${c.page}: “${c.quote}”${unread(c)}` : `Executed text: “${c.quote}”${c.page ? ` (page ${c.page})` : ''}${unread(c)}`)
 
-export function Terms({ state, a, locket }: { state: LocketState; a: Row; locket: Locket }) {
+export function Terms({ state, a, locket, reviewId }: { state: LocketState; a: Row; locket: Locket; reviewId: string }) {
   const { run, busy } = locket
   const effective = ['executed', 'imported'].includes(a.status)
   const terms = state.terms.filter(t => t.agreement_id === a.id)
@@ -30,6 +31,12 @@ export function Terms({ state, a, locket }: { state: LocketState; a: Row; locket
   const renewal = renewalOf(state, a.id)
   const confirmer = can(state, 'owner', 'counsel', 'approver')
   const people = state.operators.filter(o => o.status === 'active')
+  useEffect(() => {
+    if (!reviewId) return
+    const record = document.getElementById(`claim-${reviewId}`)
+    record?.focus({ preventScroll: true })
+    record?.scrollIntoView({ block: 'start' })
+  }, [reviewId])
   if (!effective) return <Empty>Terms and obligations are confirmed against the executed agreement. This one is not executed yet.</Empty>
   return (
     <div className="lk-tab-page">

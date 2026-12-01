@@ -103,7 +103,7 @@ export async function state(env: Bindings, actor: Actor, scheduledReport?: Sched
   if (scheduledReport) await recordReportReads(env, actor, agreements, scheduledReport)
   else await recordReads(env, actor, agreements.filter(a => a.restricted).map(a => ({ action: 'agreement.view', agreementId: a.id, summary: 'Read restricted agreement in workspace state.' })))
   const renewalBriefs=[]
-  for(const b of mine(await all(db,'SELECT * FROM lk_renewal_briefs ORDER BY prepared_at DESC'),ids)) if(await canReadBrief(db,actor,b))renewalBriefs.push(b)
+  for(const b of mine(await all(db,'SELECT * FROM lk_renewal_briefs ORDER BY prepared_at DESC,rowid DESC'),ids)) if(await canReadBrief(db,actor,b))renewalBriefs.push(b)
   const playbooks=await all(db,'SELECT * FROM lk_playbook_versions ORDER BY number')
   const applications=await all(db,'SELECT id,source_playbook_id,scope FROM lk_playbook_applications UNION ALL SELECT id,source_playbook_id,scope FROM lk_playbook_draft_applications')
   const activePlaybook=playbooks.find(p=>p.status==='active')

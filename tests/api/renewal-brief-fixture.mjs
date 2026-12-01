@@ -1,4 +1,5 @@
 import {file,pdf} from './files.mjs'
+import {serviceLevelBindings,serviceLevelFake,serviceLevelFixture} from './service-level-fixture.mjs'
 export const accountingBindings={QUICKBOOKS_ACCESS_TOKEN:'synthetic-locket-1',QUICKBOOKS_REALM_ID:'123',QUICKBOOKS_SANDBOX:'true'}
 export function accountingFake(calls,mode=()=> 'ok') {
  return async request=>{
@@ -49,4 +50,55 @@ export async function renewalBriefFixture(h,{restricted=false,native=false,value
  const published=await h.owner.command('form.publish',draft)
  const s=await h.owner.state(),r=s.renewals.find(r=>r.agreement_id===source.id)
  return {source,maker,counsel,ownerId,published,quote,current,due:r.deadline_at-14*86400000}
+}
+
+const capQuote='Annual price increases shall not exceed 3 percent.'
+const creditQuote='The September availability credit is 10 percent of the USD 8000 monthly service fee.'
+const bills=[
+ {Id:'synthetic-locket-baseline',TxnDate:'2025-09-01',TotalAmt:96000},
+ {Id:'synthetic-locket-increase',TxnDate:'2026-09-01',TotalAmt:101440},
+]
+export function renewalFindingsInstallation() {
+ const uptime=serviceLevelFake([])
+ return {
+  bindings:{...accountingBindings,...serviceLevelBindings},
+  outboundResponse:async request=>{
+   const url=new URL(request.url)
+   if(url.origin===serviceLevelBindings.UPTIME_ORIGIN)return uptime(request)
+   const query=url.searchParams.get('query'),from=query.match(/TxnDate >= '([^']+)'/)[1],through=query.match(/TxnDate <= '([^']+)'/)[1]
+   return Response.json({QueryResponse:{Bill:bills.filter(b=>b.TxnDate>=from&&b.TxnDate<=through).map(b=>({...b,Balance:0,VendorRef:{value:'42'},CurrencyRef:{value:'USD'}}))}})
+  },
+ }
+}
+
+export async function renewalFindingsFixture(h) {
+ const f=await serviceLevelFixture(h,{confirm:false,extraText:capQuote})
+ const maker=await h.invite('synthetic-locket-brief-maker@example.test','approver')
+ const agreementId=f.source.id,partyId=(await f.current()).party_id
+ const amendment=async(parentId,quote,restricted=false)=>{
+  const a=await h.owner.command('legacy.import',{title:quote,type:'amendment',partyId,sourceSystem:'Authorized archive',sourceId:crypto.randomUUID(),signed:true,text:quote,file:file('amendment.pdf',pdf(quote)),restricted})
+  const row=(await h.owner.state()).agreements.find(row=>row.id===a.id)
+  await h.owner.command('family.link',{agreementId:a.id,version:row.version,parentId,relation:'amends'})
+  return a
+ }
+ const first=await amendment(agreementId,'Executed service amendment.')
+ const privateSource=await amendment(first.id,creditQuote,true)
+ for(const operatorId of [maker.id,f.counsel.id])await h.owner.command('access.set',{agreementId:privateSource.id,operatorId,grant:'grant'})
+ for(const [key,value]of [['effective_date','2026-09-01'],['end_date','2026-12-31'],['notice_days','60'],['auto_renew','no']]){
+  const term=await h.owner.command('term.propose',{agreementId,key,value,citation:{quote:capQuote}})
+  await h.owner.command('term.decide',{agreementId,termId:term.id,decision:'confirm'})
+ }
+ await h.owner.command('accounting.link',{agreementId,version:(await f.current()).version,vendorId:'42',consent:true})
+ await h.owner.command('renewal.brief.configure',{agreementId,version:(await f.current()).version,leadDays:30,decisionMakerId:maker.id})
+ const prepare=()=>maker.command('renewal.brief.prepare',{agreementId})
+ const prepareFindings=async()=>{
+  await h.owner.command('reconciliation.configure',{agreementId,version:(await f.current()).version,counselId:f.counsel.id,financeId:f.ownerId,ownerId:f.ownerId,consent:true})
+  await f.counsel.command('reconciliation.interpret',{agreementId,version:(await f.current()).version,sourceAgreementId:agreementId,capBps:300,interpretation:'Comparable full annual fees under the signed 3 percent cap.',citation:{quote:capQuote},confirmAnnualComparableBasis:true})
+  const scan=await h.owner.command('reconciliation.scan',{agreementId,since:'2025-09-01',through:'2026-10-17'})
+  const finding=await h.owner.command('reconciliation.prepare',{agreementId,scanId:scan.id,baselineBillId:bills[0].Id,billId:bills[1].Id})
+  await f.counsel.command('service-level.confirm',{...await f.confirmPayload(),sourceAgreementId:privateSource.id,citation:{quote:creditQuote},monthlyBasis:'8000',interpretation:'The September amendment sets the service fee at USD 8000 and the applicable observed-time availability tier credits 10 percent.'})
+  const credit=await f.read()
+  return {finding,credit}
+ }
+ return {...f,maker,privateSource,capQuote,creditQuote,prepare,prepareFindings}
 }

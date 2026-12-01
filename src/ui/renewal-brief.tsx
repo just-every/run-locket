@@ -5,6 +5,7 @@ import { Field, Form, value } from './controls'
 import { can, deadline, parse, personName } from './format'
 import { IntakeFormFields, formVisibleFields, readIntakeFormAnswers, type IntakeAnswers } from './intake-form-fields'
 import { CustomFieldInputs, customFieldsFor, readCustomValues } from './custom-field-values'
+import { briefFindingAmount, briefFindingLabels, briefFindingPath, briefFindingStatus, type BriefFinding } from '../locket/renewal-brief-findings'
 
 export function RenewalBrief({state,a,locket}:{state:LocketState;a:Row;locket:Locket}) {
  const setting=state.renewalBriefSettings.find(s=>s.agreement_id===a.id),link=state.accountingLinks.find(l=>l.agreement_id===a.id)
@@ -36,6 +37,7 @@ export function RenewalBrief({state,a,locket}:{state:LocketState;a:Row;locket:Lo
 function Brief({state,a,record,locket}:{state:LocketState;a:Row;record:Row;locket:Locket}) {
  const b=parse<any>(record.content),sources=parse<any[]>(record.sources),stale=sources.some(s=>state.agreements.find(a=>a.id===s.id)?.version!==s.version)||state.renewalBriefSettings.find(s=>s.agreement_id===a.id)?.version!==b.settingsVersion
  const zone=b.timezone??a.timezone
+ const findings:BriefFinding[]=b.findings??[]
  const forms=state.intakeForms.filter(f=>f.canLaunch&&f.published?.definition.type===a.type)
  const [formId,setFormId]=useState(forms[0]?.id??''),[answers,setAnswers]=useState<IntakeAnswers>({})
  const form=forms.find(f=>f.id===formId)?.published,fields=form?formVisibleFields(form.definition,{...answers,value:a.value_cents===null?'':(a.value_cents/100).toFixed(2)}):[]
@@ -52,6 +54,14 @@ function Brief({state,a,record,locket}:{state:LocketState;a:Row;record:Row;locke
   {b.accountingComparison&&<p>Vendor bills equal {b.accountingComparison.percent}% of recorded contract value ${(b.accountingComparison.contractValueCents/100).toLocaleString('en-US',{minimumFractionDigits:2})} USD. Contract allocation unconfirmed; this is not proven contract consumption.</p>}
   <h4>Obligation and service-level history</h4><ul>{b.obligations.map((o:any)=><li key={o.id}>{o.description}: {o.status} · {o.due_date??'No due date'}{o.evidence_note?` · ${o.evidence_note}`:''}</li>)}</ul><p>{b.serviceLevels.length} recorded service-level intervals.</p><ul>{b.serviceLevels.map((s:any)=><li key={`${s.agreement_id}:${s.generation}`}>Service level {s.generation}: {s.outcome??'open'} · started {deadline(s.started_at,zone)} · due {deadline(s.due_at,zone)}{s.closed_at?` · closed ${deadline(s.closed_at,zone)}`:''}</li>)}</ul>
   <h4>Open issues</h4><ul>{b.issues.map((i:any)=><li key={i.id}>{i.body}</li>)}{b.deviations.map((d:any)=><li key={d.id}>{d.clause_key}: {d.result}</li>)}</ul>
+  <h4>Invoice findings and service credit claims</h4>
+  {findings.length ? findings.map(f=><article key={f.id} className="lk-card">
+   <h5>{briefFindingLabels[f.kind]} · {briefFindingAmount(f.amountCents)}</h5>
+   <p>{briefFindingStatus(f)}{f.deadlineAt&&<> Claim deadline {deadline(f.deadlineAt,zone)}.</>}</p>
+   <blockquote>{f.citation.quote} <a href={`#agreement/${f.sourceAgreementId}/terms`}>Signed clause{f.citation.page ? `, page ${f.citation.page}` : ''}</a></blockquote>
+   <p style={{overflowWrap:'anywhere'}}>{f.evidence}</p>
+   <a href={briefFindingPath(f).slice('/app'.length)}>Review {f.kind==='invoice'?'invoice finding':'service credit claim'}</a>
+  </article>) : <p>{b.findings ? 'No accessible findings or claims were recorded when this brief was prepared.' : 'Prepare a current brief to review retained findings and claims.'}</p>}
   <h4>Options and deadlines</h4><ul>{b.options.map((o:any)=><li key={o.decision}>{o.decision}: {deadline(o.deadline,zone)}</li>)}</ul>
   {record.request_id?<p><a href={`#agreement/${record.request_id}`}>Open linked renewal request</a></p>:can(state,'owner','approver')&&!stale&&(state.actor.role==='owner'||state.actor.id===b.decisionMakerId)&&<Form busy={locket.busy} submit="Open renewal request" onSubmit={async data=>{
    const result=await locket.run('renewal.workflow.open',{briefId:record.id,title:value(data,'title'),decision:value(data,'decision'),...(form?{formVersionId:form.id,formAnswers:await readIntakeFormAnswers(answers,fields)}:{}),customValues:readCustomValues(data,customFieldsFor(state,a.type))})

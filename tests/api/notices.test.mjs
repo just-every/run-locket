@@ -526,6 +526,66 @@ test('RENEW-005 prepares one cited accounting brief at lead time and opens the c
  assert.ok(!JSON.stringify(archive).includes('synthetic-locket-1'))
 })
 
+test('RENEW-005 includes retained invoice findings and service credits in the brief and PDF under current source access',async t=>{
+ const {renewalFindingsInstallation,renewalFindingsFixture}=await import('./renewal-brief-fixture.mjs')
+ const {PDFDocument,PDFName,PDFArray,PDFDict,PDFString}=await import('pdf-lib')
+ const h=await installation(renewalFindingsInstallation());t.after(()=>h.close())
+ const f=await renewalFindingsFixture(h)
+ const initial=await f.prepare()
+ const {finding,credit}=await f.prepareFindings()
+ assert.equal(finding.atStakeCents,256000)
+ assert.equal(credit.amountCents,80000)
+ const open={title:'Review supplier renewal',decision:'renegotiate'}
+ await f.maker.command('renewal.workflow.open',{...open,briefId:initial.id},{error:'STALE'})
+ const result=await f.prepare()
+ assert.notEqual(result.id,initial.id)
+ assert.equal((await f.prepare()).id,result.id)
+ const record=(await f.maker.state()).renewalBriefs[0]
+ assert.equal(record.id,result.id)
+ const snapshot=JSON.parse(record.content)
+ const invoice=snapshot.findings.find(row=>row.id===finding.id),service=snapshot.findings.find(row=>row.id===credit.claimId)
+ assert.equal(snapshot.findings.length,2)
+ assert.equal(invoice.amountCents,256000);assert.equal(invoice.status,'proposed');assert.equal(invoice.citation.quote,f.capQuote)
+ assert.match(invoice.evidence,/synthetic-locket-increase.*synthetic-locket-baseline/)
+ assert.equal(service.amountCents,80000);assert.equal(service.status,'proposed');assert.equal(service.citation.quote,f.creditQuote)
+ assert.equal(service.sourceAgreementId,f.privateSource.id)
+ assert.match(service.evidence,/Uptime monitor .*2026-09.*SHA-256/)
+ assert.ok(JSON.parse(record.sources).some(s=>s.id===f.privateSource.id))
+ assert.ok(!snapshot.amendments.some(a=>a.id===f.privateSource.id),'The nested source is included only through the findings')
+ const originalPath=`/api/locket/files/${record.artifact_id}`
+ const response=await f.maker.request(originalPath)
+ assert.equal(response.status,200)
+ const bytes=Buffer.from(await response.arrayBuffer()),pdf=bytes.toString('latin1')
+ for(const amount of ['$2,560.00 USD','$800.00 USD'])assert.ok(pdf.includes(amount))
+ for(const quote of [f.capQuote,f.creditQuote])assert.ok(pdf.replace(/\) Tj T\*\n\(/g,' ').includes(quote))
+ assert.match(pdf,/Review status: proposed/)
+ const doc=await PDFDocument.load(bytes),targets=[]
+ for(const page of doc.getPages()){
+  const links=page.node.lookupMaybe(PDFName.of('Annots'),PDFArray)
+  for(const link of links?.asArray()??[]){
+   const action=doc.context.lookup(link,PDFDict).lookup(PDFName.of('A'),PDFDict)
+   targets.push(new URL(action.lookup(PDFName.of('URI'),PDFString).decodeText()).hash)
+  }
+ }
+ assert.deepEqual(targets,[finding.id,credit.claimId].map(id=>`#agreement/${f.source.id}/terms/${id}`))
+ const current=(await h.owner.state()).reconciliationFindings.find(row=>row.id===finding.id)
+ await h.owner.command('reconciliation.finance.confirm',{findingId:finding.id,findingVersion:current.version,confirmComparable:true,confirmAdjustments:true,note:'Both amounts cover the same annual services and all adjustments were reviewed.'})
+ await f.maker.command('renewal.workflow.open',{...open,briefId:record.id},{error:'STALE'})
+ const refreshed=await f.prepare()
+ assert.notEqual(refreshed.id,record.id)
+ assert.equal(JSON.parse((await f.maker.state()).renewalBriefs[0].content).findings[0].status,'finance_confirmed')
+ const opened=await f.maker.command('renewal.workflow.open',{...open,briefId:refreshed.id})
+ const attached=(await f.maker.state()).artifacts.find(a=>a.agreement_id===opened.id&&JSON.parse(a.provenance).kind==='renewal_brief')
+ assert.equal((await f.maker.request(`/api/locket/files/${attached.id}`)).status,200)
+ await h.owner.command('access.set',{agreementId:f.privateSource.id,operatorId:f.maker.id,grant:'revoke'})
+ const state=await f.maker.state()
+ assert.ok(state.agreements.some(a=>a.id===f.source.id))
+ assert.ok(!state.renewalBriefs.some(b=>[record.id,refreshed.id].includes(b.id)))
+ assert.ok(!state.artifacts.some(a=>[record.artifact_id,attached.id].includes(a.id)))
+ for(const path of [originalPath,`/api/locket/files/${refreshed.artifactId}`,`/api/locket/files/${attached.id}`])assert.equal((await f.maker.request(path)).status,404)
+ assert.equal((await h.owner.request(originalPath)).status,200)
+})
+
 test('RENEW-005 refuses stale, inaccessible and unauthorized workflows; failed accounting never saves a zero-spend brief',async t=>{
  const {accountingBindings,accountingFake,renewalBriefFixture}=await import('./renewal-brief-fixture.mjs')
  let mode='refused';const calls=[],h=await installation({bindings:{...accountingBindings,TEST_NOW:String(Date.parse('2026-10-17T14:00:00Z'))},outboundResponse:accountingFake(calls,()=>mode)})

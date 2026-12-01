@@ -25,7 +25,7 @@ export function ServicePerformanceClaim({state,agreement:a,locket,claim:c}:Servi
  const base={claimId:c.id,claimVersion:c.version,amountCents:c.amount_cents,messageDigest:c.message_digest}
  const deadline=new Intl.DateTimeFormat('en-US',{timeZone:b.period.timeZone,dateStyle:'long',timeStyle:'long'}).format(c.deadline_at)
  const outcomes:Record<string,string>={queued:'Queued; no provider acceptance recorded.',sending:'Send claimed; provider outcome unconfirmed. No automatic resend.',accepted:'Mail provider accepted; mailbox delivery and credit recovery unconfirmed.',rejected:'Mail provider rejected the request; no delivery confirmed.',uncertain:'Provider outcome uncertain; no automatic resend.',rate_limited:'Provider rate limited the request; no delivery confirmed.',suppressed:'Suppressed locally; no email sent.',cancelled:'Send cancelled because authority or evidence changed.'}
- return <article className="lk-card" aria-label={`Performance credit claim ${metric} ${c.month}`} style={{minWidth:0,overflowWrap:'anywhere'}}>
+ return <article id={`claim-${c.id}`} tabIndex={-1} className="lk-card" aria-label={`Performance credit claim ${metric} ${c.month}`} style={{minWidth:0,overflowWrap:'anywhere'}}>
   <h4>{performanceMetric[metric]} credit claim: {serviceUsd(c.amount_cents)}</h4><Badge value={c.status}/>
   <p>Service month: {c.month} · Agreement owner: {personName(state,c.owner_id)} · Credit recovery unconfirmed.</p>
   <ServicePerformanceComparison comparison={b.comparison}/>

@@ -2,7 +2,7 @@ import { deadline, termLabel } from './display'
 import { refuseErasedAddress } from './erasure-addresses'
 import { citation } from './obligations'
 import type { Bindings } from '../auth.server'
-import { agreementAccessSql, fullReaders, may, requireRole, roleSql } from './access'
+import { agreementAccessSql, may, requireRole, roleSql } from './access'
 import { PDF, encodeBase64, readArtifactBytes, storeArtifact } from './artifacts'
 import { accountingSpend, accountingValueComparison } from './accounting'
 import { agreementHandlers } from './agreements'
@@ -14,9 +14,16 @@ import { notificationBatch, notificationWrites } from './notifications'
 import { textPdf } from './pdf'
 import { agreementGuards, visibleAgreement, type AgreementRow } from './records'
 import { hiddenFields, policyVersionCheck, repositoryPolicy } from './repository-access'
+import { briefFindingAmount, briefFindingLabels, briefFindingPath, briefFindingStatus, renewalBriefFindings, type BriefFinding } from './renewal-brief-findings'
 
 type Row={id:string;[key:string]:any}
 const rows=async(db:D1Database,query:string,...args:unknown[])=>(await db.prepare(query).bind(...args).all<Row>()).results
+const briefFamily = (db:D1Database,id:string,readerId:string) => {
+ const access=agreementAccessSql(readerId)
+ return rows(db,`SELECT a.* FROM lk_agreements a WHERE (a.id=? OR (a.parent_id=? AND a.relation='amends')) AND (${access.sql}) ORDER BY a.created_at,a.id`,id,id,...access.params)
+}
+const reviewReference = (finding:BriefFinding) => `Review retained record ${finding.id}`
+
 export async function canReadBrief(db:D1Database,actor:Actor,b:{sources:string}) {
  const access=agreementAccessSql(actor.id)
  const ids=JSON.parse(b.sources).map((s:any)=>s.id)
@@ -45,14 +52,20 @@ export async function prepareBrief(c:Ctx,agreementId:unknown):Promise<Outcome> {
  const current=lifecycle(a,terms,renewals,notices,c.now,(await installationSettings(c.db)).rollNoticeDeadlines),r=renewals.find(r=>r.agreement_id===a.id)
  if(!r||!current.deadline)fail('NO_DEADLINE','Confirm an active agreement’s current end, renewal and notice terms first.',409)
  if(c.now<current.deadline.at-setting.lead_days*86400000)fail('NOT_DUE','The configured renewal-brief lead time has not arrived.',409)
- const family=await rows(c.db,`SELECT a.* FROM lk_agreements a WHERE (a.id=? OR (a.parent_id=? AND a.relation='amends')) AND (${access.sql}) ORDER BY a.created_at,a.id`,a.id,a.id,...access.params)
- const ids=family.map(a=>a.id),sources=family.map(a=>({id:a.id,version:a.version})),marks=ids.map(()=>'?').join(',')
+ const family=await briefFamily(c.db,a.id,maker.id)
+ const ids=family.map(a=>a.id),marks=ids.map(()=>'?').join(',')
+ const retained=await renewalBriefFindings(c,ids,maker.id)
+ const findings=retained.findings
+ const sources=[...new Map([...retained.sources,...family.map(a=>({id:a.id,version:a.version}))].map(s=>[s.id,s])).values()]
  const confirmed=terms.filter(t=>ids.includes(t.agreement_id)&&t.status==='confirmed')
  const link=await c.db.prepare('SELECT * FROM lk_accounting_links WHERE agreement_id=?').bind(a.id).first<any>()
  if(link&&(link.provider!=='quickbooks'||link.record_kind!=='vendor'))fail('ACCOUNTING_UNAVAILABLE','This workflow currently supports only an explicitly linked QuickBooks vendor. Use Contract accounting for other providers.',409)
- const sourceDigest=await sha256(canonical({sources,setting:setting.version,deadline:current.deadline.at,link:link?.version??0}))
- const prior=await c.db.prepare('SELECT id FROM lk_renewal_briefs WHERE renewal_id=? AND deadline_at=? AND source_digest=?').bind(r.id,current.deadline.at,sourceDigest).first<any>()
- if(prior)return {allowed:may.renewalDecision,result:{id:prior.id},writes:[],audit:[]}
+ const sourceDigest=await sha256(canonical({sources,setting:setting.version,deadline:current.deadline.at,link:link?.version??0,...(findings.length?{findings}:{})}))
+ const prior=await c.db.prepare('SELECT id,sources FROM lk_renewal_briefs WHERE renewal_id=? AND deadline_at=? AND source_digest=?').bind(r.id,current.deadline.at,sourceDigest).first<{id:string;sources:string}>()
+ if(prior){
+  if(!await canReadBrief(c.db,c.actor,prior))fail('NOT_FOUND','No accessible renewal brief has that identity.',404)
+  return {allowed:may.renewalDecision,result:{id:prior.id},checks:[retained.check],writes:[],audit:[]}
+ }
  const since=confirmed.find(t=>t.agreement_id===a.id&&t.key==='effective_date')?.value??a.start_date??localDate(a.created_at,a.timezone)
  const spend=link?await accountingSpend(c.env,link.vendor_id,since,localDate(c.now,a.timezone)):null
  const caps=await rows(c.db,`SELECT * FROM lk_price_caps WHERE agreement_id IN (${marks})`,...ids)
@@ -61,15 +74,25 @@ export async function prepareBrief(c:Ctx,agreementId:unknown):Promise<Outcome> {
  const issues=await rows(c.db,`SELECT id,agreement_id,version_id,body,quote,at FROM lk_comments WHERE agreement_id IN (${marks}) AND parent_id IS NULL AND resolved_at IS NULL ORDER BY at`,...ids)
  const deviations=await rows(c.db,`SELECT * FROM lk_deviations WHERE agreement_id IN (${marks}) AND result IN ('breached','undetermined')`,...ids)
  const accountingComparison=spend?accountingValueComparison(spend.totalCents,a.value_cents):null
- const content={accountingComparison,agreementId:a.id,timezone:a.timezone,title:a.title,reference:a.reference,current,deadline:current.deadline.at,decisionMakerId:maker.id,settingsVersion:setting.version,terms:confirmed,caps,amendments:family.filter(f=>f.id!==a.id).map(f=>({id:f.id,reference:f.reference,title:f.title})),spend,obligations,serviceLevels,issues,deviations,options:['renew','renegotiate','terminate'].map(decision=>({decision,deadline:current.deadline!.at})),preparedAt:c.now}
+ const content={accountingComparison,agreementId:a.id,timezone:a.timezone,title:a.title,reference:a.reference,current,deadline:current.deadline.at,decisionMakerId:maker.id,settingsVersion:setting.version,terms:confirmed,caps,amendments:family.filter(f=>f.id!==a.id).map(f=>({id:f.id,reference:f.reference,title:f.title})),spend,obligations,serviceLevels,issues,deviations,findings,options:['renew','renegotiate','terminate'].map(decision=>({decision,deadline:current.deadline!.at})),preparedAt:c.now}
  const id=crypto.randomUUID(),body=briefText(content)
- const artifact=await storeArtifact({filename:`renewal-brief-${a.reference}.pdf`,mediaType:PDF,bytes:textPdf('Renewal brief',body,'Snapshot for a person’s decision; no notice has been sent.')},{agreementId:a.id,role:'attachment',actorId:c.actor.id,at:c.now,provenance:{kind:'renewal_brief',briefId:id,sources,sourceDigest}})
+ const links=new Map(findings.map(f=>[reviewReference(f),new URL(briefFindingPath(f),c.env.AUTH_ORIGIN).href]))
+ const artifact=await storeArtifact({filename:`renewal-brief-${a.reference}.pdf`,mediaType:PDF,bytes:textPdf('Renewal brief',body,'Snapshot for a person’s decision; no notice has been sent.',links)},{agreementId:a.id,role:'attachment',actorId:c.actor.id,at:c.now,provenance:{kind:'renewal_brief',briefId:id,sources,sourceDigest}})
  const makerAccess=agreementAccessSql(maker.id)
- return {allowed:may.renewalDecision,result:{id,artifactId:artifact.id},checks:[policyVersionCheck(policy.version),...family.flatMap(a=>agreementGuards(c,a as AgreementRow)),sql('(SELECT version FROM lk_renewal_brief_settings WHERE agreement_id=?)=?',a.id,setting.version),sql("EXISTS(SELECT 1 FROM oa_operators WHERE id=? AND version=? AND status='active') AND "+roleSql+" IN ('owner','approver')",maker.id,maker.version,maker.id),sql(`NOT EXISTS(SELECT 1 FROM lk_agreements a WHERE a.id IN (SELECT value FROM json_each(?)) AND NOT(${makerAccess.sql}))`,json(ids),...makerAccess.params),...(link?[sql('(SELECT version FROM lk_accounting_links WHERE agreement_id=?)=?',a.id,link.version)]:[])],writes:[...artifact.writes,sql('INSERT INTO lk_renewal_briefs VALUES(?,?,?,?,?,?,?,?,?,NULL)',id,a.id,r.id,current.deadline.at,sourceDigest,json(sources),json(content),artifact.id,c.now),sql('UPDATE lk_renewal_brief_settings SET last_error=NULL WHERE agreement_id=?',a.id),...notificationWrites(c,{key:id,agreementId:a.id,recipientId:maker.id,kind:'deadline'})],audit:[{action:'renewal.brief.prepare',agreementId:a.id,summary:'Prepared a cited current-term renewal brief and its immutable PDF; spend is a dated accounting snapshot when linked.'}]}
+ return {allowed:may.renewalDecision,result:{id,artifactId:artifact.id},checks:[policyVersionCheck(policy.version),retained.check,...family.flatMap(a=>agreementGuards(c,a as AgreementRow)),sql('(SELECT version FROM lk_renewal_brief_settings WHERE agreement_id=?)=?',a.id,setting.version),sql("EXISTS(SELECT 1 FROM oa_operators WHERE id=? AND version=? AND status='active') AND "+roleSql+" IN ('owner','approver')",maker.id,maker.version,maker.id),sql(`NOT EXISTS(SELECT 1 FROM lk_agreements a WHERE a.id IN (SELECT value FROM json_each(?)) AND NOT(${makerAccess.sql}))`,json(ids),...makerAccess.params),...(link?[sql('(SELECT version FROM lk_accounting_links WHERE agreement_id=?)=?',a.id,link.version)]:[])],writes:[...artifact.writes,sql('INSERT INTO lk_renewal_briefs VALUES(?,?,?,?,?,?,?,?,?,NULL)',id,a.id,r.id,current.deadline.at,sourceDigest,json(sources),json(content),artifact.id,c.now),sql('UPDATE lk_renewal_brief_settings SET last_error=NULL WHERE agreement_id=?',a.id),...notificationWrites(c,{key:id,agreementId:a.id,recipientId:maker.id,kind:'deadline'})],audit:[{action:'renewal.brief.prepare',agreementId:a.id,summary:'Prepared a cited current-term renewal brief and its immutable PDF; spend is a dated accounting snapshot when linked.'}]}
 }
 export function briefText(b:any):string {
  const term=(t:any)=>`${termLabel[t.key]??t.key.replaceAll('_',' ')}: ${t.value}; ${t.agreement_id}; ${JSON.parse(t.citation).quote}`
- return [`${b.reference}: ${b.title}`,`Snapshot ${new Date(b.preparedAt).toISOString()}`,`Current term ${b.current.start??'not recorded'} to ${b.current.end}; notice deadline ${new Date(b.deadline).toISOString()}`,'Confirmed terms and citations:',...b.terms.map(term),'Price-increase caps:',...b.caps.map((cap:any)=>`${cap.value}; ${cap.agreement_id}; ${JSON.parse(cap.citation).quote}`),'Amendments:',...b.amendments.map((a:any)=>`${a.reference}: ${a.title}`),b.spend?`Spend to date: $${(b.spend.totalCents/100).toFixed(2)} USD; ${b.spend.provider}; ${b.spend.since} through ${b.spend.through}. ${b.spend.basis}`:'Spend unavailable: no accounting vendor linked.',...(b.accountingComparison?[`Vendor bills equal ${b.accountingComparison.percent}% of recorded contract value $${(b.accountingComparison.contractValueCents/100).toFixed(2)} USD. Contract allocation unconfirmed; this is not proven contract consumption.`]:[]),...(b.spend?.bills??[]).map((i:any)=>`Bill ${i.id} ${i.date}: $${(i.totalCents/100).toFixed(2)} USD; outstanding $${(i.balanceCents/100).toFixed(2)}`),'Obligation history:',...b.obligations.map((o:any)=>`${o.description}: ${o.resolution??o.status}; due ${o.due_date}; ${o.evidence_note??''}`),'Service-level history:',...b.serviceLevels.map((s:any)=>`Service level ${s.generation}: ${s.outcome??'open'}; started ${deadline(s.started_at,b.timezone)}; due ${deadline(s.due_at,b.timezone)}${s.closed_at?'; closed '+deadline(s.closed_at,b.timezone):''}.`),'Open issues:',...b.issues.map((i:any)=>`${i.body}; ${i.quote??''}`),...b.deviations.map((d:any)=>`${d.clause_key}: ${d.result}; ${d.explanation}; source: ${d.quote}`),'Options:',...b.options.map((o:any)=>`${o.decision}: decide before ${new Date(o.deadline).toISOString()}`),'No automatic decision, notice, or supplier contact.'].join('\n')
+ const findings = (b.findings ?? []).flatMap((f:BriefFinding)=>[
+  `${briefFindingLabels[f.kind]}: ${briefFindingAmount(f.amountCents)}`,
+  briefFindingStatus(f),
+  ...(f.deadlineAt ? [`Claim deadline: ${deadline(f.deadlineAt,b.timezone)}`] : []),
+  `Signed clause${f.citation.page ? `, page ${f.citation.page}` : ''}: ${f.citation.quote}`,
+  `Source agreement ${f.sourceAgreementId}; version ${f.citation.versionId}.`,
+  f.evidence,
+  reviewReference(f),
+ ])
+ return [`${b.reference}: ${b.title}`,`Snapshot ${new Date(b.preparedAt).toISOString()}`,`Current term ${b.current.start??'not recorded'} to ${b.current.end}; notice deadline ${new Date(b.deadline).toISOString()}`,'Confirmed terms and citations:',...b.terms.map(term),'Price-increase caps:',...b.caps.map((cap:any)=>`${cap.value}; ${cap.agreement_id}; ${JSON.parse(cap.citation).quote}`),'Amendments:',...b.amendments.map((a:any)=>`${a.reference}: ${a.title}`),b.spend?`Spend to date: $${(b.spend.totalCents/100).toFixed(2)} USD; ${b.spend.provider}; ${b.spend.since} through ${b.spend.through}. ${b.spend.basis}`:'Spend unavailable: no accounting vendor linked.',...(b.accountingComparison?[`Vendor bills equal ${b.accountingComparison.percent}% of recorded contract value $${(b.accountingComparison.contractValueCents/100).toFixed(2)} USD. Contract allocation unconfirmed; this is not proven contract consumption.`]:[]),...(b.spend?.bills??[]).map((i:any)=>`Bill ${i.id} ${i.date}: $${(i.totalCents/100).toFixed(2)} USD; outstanding $${(i.balanceCents/100).toFixed(2)}`),'Obligation history:',...b.obligations.map((o:any)=>`${o.description}: ${o.resolution??o.status}; due ${o.due_date}; ${o.evidence_note??''}`),'Service-level history:',...b.serviceLevels.map((s:any)=>`Service level ${s.generation}: ${s.outcome??'open'}; started ${deadline(s.started_at,b.timezone)}; due ${deadline(s.due_at,b.timezone)}${s.closed_at?'; closed '+deadline(s.closed_at,b.timezone):''}.`),'Open issues:',...b.issues.map((i:any)=>`${i.body}; ${i.quote??''}`),...b.deviations.map((d:any)=>`${d.clause_key}: ${d.result}; ${d.explanation}; source: ${d.quote}`),...(findings.length?['Invoice findings and service credit claims:',...findings]:[]),'Options:',...b.options.map((o:any)=>`${o.decision}: decide before ${new Date(o.deadline).toISOString()}`),'No automatic decision, notice, or supplier contact.'].join('\n')
 }
 const prepare:Handler=async(c,p)=>{requireRole(c.actor,may.renewalDecision,'prepare renewal briefs');return prepareBrief(c,p.agreementId)}
 const open:Handler=async(c,p)=>{
@@ -83,6 +106,10 @@ const open:Handler=async(c,p)=>{
  if(setting?.version!==snapshot.settingsVersion)fail('STALE','The renewal configuration changed. Prepare a new brief.',409)
  const sources=JSON.parse(b.sources),checks=[]
  for(const source of sources){const current=await visibleAgreement(c,source.id);if(current.version!==source.version)fail('STALE','A source changed. Prepare and review a new brief.',409);checks.push(...agreementGuards(c,current))}
+ const family=await briefFamily(c.db,a.id,snapshot.decisionMakerId)
+ const retained=await renewalBriefFindings(c,family.map(a=>a.id),snapshot.decisionMakerId)
+ if(canonical(retained.findings)!==canonical(snapshot.findings??[]))fail('STALE','Invoice findings or service credit claims changed. Prepare and review a new brief.',409)
+ checks.push(retained.check)
  const decision=text(p,'decision',20)
  if(!['renew','renegotiate'].includes(decision))fail('INVALID','Only renew or renegotiate opens a renewal request. Record terminate separately.')
  const payload={...p,agreementId:undefined,title:text(p,'title',200),type:a.type,partyId:a.party_id,entityId:a.entity_id??undefined,currency:'USD',value:a.value_cents===null?undefined:(a.value_cents/100).toFixed(2),restricted:Boolean(a.restricted),parentId:a.id,relation:'renews',timezone:a.timezone}
