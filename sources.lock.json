@@ -2136,7 +2136,7 @@
       "executable": false
     },
     "src/locket/families.ts": {
-      "sha256": "d1d15637669d5910a0850a1ac576afe8dca3f437f26d2fca36b0e7dd5c3001d1",
+      "sha256": "bb7037ee56af8deace1aa0b7170ce5e6c27f30a651ceb9bd94241b1bf2a9b1f4",
       "executable": false
     },
     "src/locket/family-analysis-facts.ts": {
@@ -2160,7 +2160,7 @@
       "executable": false
     },
     "src/locket/family-analysis.ts": {
-      "sha256": "47c33550961f6b5035e0f1c4d9f4d3782d1f3a9b3fe93be58748e55ac7bfb510",
+      "sha256": "7e0ba833932f6550273ab83c7286333f8fc387cd476c5f8779cb5688c1d3052e",
       "executable": false
     },
     "src/locket/family-conflicts.ts": {
@@ -2176,7 +2176,7 @@
       "executable": false
     },
     "src/locket/family-projection.ts": {
-      "sha256": "41eac6904b09b17e67deb160ce53a9a487afa2c1f990c40c64fca44fa1933885",
+      "sha256": "78c2cb88e8426af2ba7984e31260b3176e33e227cd87b803068be41e35bc89ec",
       "executable": false
     },
     "src/locket/family-relations.ts": {
@@ -5368,7 +5368,7 @@
       "executable": false
     },
     "src/ui/family-analysis.tsx": {
-      "sha256": "813e2ca7f33ca3ae982780879fdf40f67ebf84d253cacd03be578d3db52a5309",
+      "sha256": "a1c74bcbbdbd928878293d9a0cf8ba026b4c91f9e547dd94b3e90d1595ca503f",
       "executable": false
     },
     "src/ui/family.tsx": {
@@ -5808,7 +5808,7 @@
       "executable": false
     },
     "tests/api/families.test.mjs": {
-      "sha256": "8942fb46ad19158f9b79d13d384273126f6d54ee34fe88001e496afe83f3ef28",
+      "sha256": "78d47ea3465518842839cdebdcec0c97074b900e830b1ef024cd361614d3ef13",
       "executable": false
     },
     "tests/api/family-analysis-fixture.mjs": {
@@ -6112,7 +6112,7 @@
       "executable": false
     },
     "tests/browser/family-conflicts.spec.ts": {
-      "sha256": "9d380c9775261171a21836acbca9d9d5b9c57548ce88ba94984e8246ab2d47de",
+      "sha256": "8a47e966d3f5ddd4c38b180567725f7206d2e35650a35b865d4aed3340e2f35f",
       "executable": false
     },
     "tests/browser/intake-form-journey.mjs": {
@@ -6336,7 +6336,7 @@
       "executable": false
     },
     "tests/portable.mjs": {
-      "sha256": "bc93e06e37099ef98c0064d52c086e1e0d054656a87554c66b7ab42244413504",
+      "sha256": "8b7f7bbf9ba3f6dec923152fde23f7053d82095478d0e0e67fd07040030ffe2e",
       "executable": false
     },
     "tests/runtime.mjs": {

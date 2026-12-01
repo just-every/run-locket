@@ -11,6 +11,7 @@ export function FamilyAnalysis({state,root,hasNoticeConflict,locket}:{state:Lock
  const analyses=state.familyAnalyses.filter(a=>a.root_id===root.id)
  const latest=analyses[0],blocked=state.familyBlocks.includes(root.id)
  const local=latest?.mode==='recorded_notice'
+ const hadLocalReview=analyses.some(a=>a.mode==='recorded_notice')
  const conflicts=latest?parse<(AnalysisConflict|RecordedNoticeConflict)[]>(latest.conflicts):[]
  const broaderReview=analyses.some(a=>a.mode==='model'&&parse<AnalysisConflict[]>(a.conflicts).some(c=>c.key!=='notice_days'))
  const current=lifecycle(root,state.terms,state.renewals,state.notices,state.now,state.settings.rollNoticeDeadlines)
@@ -24,7 +25,7 @@ export function FamilyAnalysis({state,root,hasNoticeConflict,locket}:{state:Lock
   {preparer&&!state.familyModel?.enabled&&<p>Executed-text model analysis requires an enabled model connection, a contract prohibiting training on these texts and a passing REVIEW-006 live evaluation.</p>}
   {preparer&&state.familyModel?.enabled&&<p>Configured model: {state.familyModel.model} at {state.familyModel.endpoint}.</p>}
   {latest?.stale&&<p role="alert">Source family changed. Start a fresh review before acting on the parent’s deadline.</p>}
-  {preparer&&!broaderReview&&(hasNoticeConflict||(local&&latest.stale))&&(!latest||latest.stale||(!local&&latest.status==='prepared'))&&
+  {preparer&&!broaderReview&&(hasNoticeConflict||hadLocalReview)&&(!latest||latest.stale||(!local&&latest.status==='prepared'))&&
    <button type="button" disabled={locket.busy} onClick={()=>void locket.run('family.analysis.prepare',{agreementId:root.id,mode:'recorded_notice'})}>Review recorded notice periods</button>}
   {preparer&&(!latest||latest.stale||latest.status==='resolved')&&<button type="button" disabled={locket.busy} onClick={()=>void locket.run('family.analysis.prepare',{agreementId:root.id})}>Prepare executed-family analysis</button>}
   {latest&&<>

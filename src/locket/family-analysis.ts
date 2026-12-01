@@ -23,20 +23,24 @@ const prepare:Handler=async(c,p)=>{
  requireRole(c.actor,['owner','counsel'],'prepare a family analysis')
  const mode=p.mode===undefined?'model':oneOf(p,'mode',['model','recorded_notice'] as const)
  const current=await familyFacts(c,p.agreementId,mode)
- const last=await c.db.prepare('SELECT revision,mode FROM lk_family_analyses WHERE root_id=? ORDER BY revision DESC LIMIT 1').bind(current.root.id).first<{revision:number;mode:string}>()
+ const last=await c.db.prepare('SELECT COALESCE(MAX(revision),0) AS revision FROM lk_family_analyses WHERE root_id=?').bind(current.root.id).first<{revision:number}>()
  const id=crypto.randomUUID(),revision=(last?.revision??0)+1
  const status=mode==='recorded_notice'?'pending':'prepared'
  const conflicts:RecordedNoticeConflict[]=[]
+ const checks=[...current.checks,latestRevision(current.root.id,revision-1)]
  if(mode==='recorded_notice'){
-  const otherConflicts=await c.db.prepare("SELECT 1 FROM lk_family_analyses a,json_each(a.conflicts) conflict WHERE a.root_id=? AND a.mode='model' AND json_extract(conflict.value,'$.key')!='notice_days' LIMIT 1").bind(current.root.id).first()
-  if(otherConflicts)fail('ANALYSIS_SCOPE','Review the full executed-family analysis to resolve its other governing terms.',409)
+  const noticeOnly=sql("NOT EXISTS(SELECT 1 FROM lk_family_analyses a,json_each(a.conflicts) conflict WHERE a.root_id=? AND a.mode='model' AND json_extract(conflict.value,'$.key')!='notice_days')",current.root.id)
+  const {ok}=await c.db.prepare(`SELECT ${noticeOnly.sql} AS ok`).bind(...noticeOnly.params).first<{ok:number}>() ?? {ok:0}
+  if(!ok)fail('ANALYSIS_SCOPE','Review the full executed-family analysis to resolve its other governing terms.',409)
+  checks.push(noticeOnly)
   const distinct=new Set(current.recorded.map(t=>t.value)).size
-  if(!['executed','imported'].includes(current.root.status)||!distinct||(distinct<2&&last?.mode!=='recorded_notice'))fail('ANALYSIS_SCOPE','Choose an executed family with different confirmed notice periods to review.',409)
+  const priorReview=distinct===1&&await c.db.prepare("SELECT 1 FROM lk_family_analyses WHERE root_id=? AND mode='recorded_notice' LIMIT 1").bind(current.root.id).first()
+  if(!['executed','imported'].includes(current.root.status)||!distinct||(distinct<2&&!priorReview))fail('ANALYSIS_SCOPE','Choose an executed family with different confirmed notice periods to review.',409)
   if(current.recorded.some(t=>!t.quote||t.versionId!==current.members.find(a=>a.id===t.agreementId)?.current_version_id))fail('STALE','Confirm the recorded notice periods against their current source documents before starting a review.',409)
   conflicts.push({key:'notice_days',summary:'Review the cited notice periods and choose which governs the parent agreement.',recommended:null,candidates:current.recorded})
  }
  return {
-  allowed:['owner','counsel'],result:{id,sourceDigest:current.digest,status},checks:[...current.checks,latestRevision(current.root.id,revision-1)],
+  allowed:['owner','counsel'],result:{id,sourceDigest:current.digest,status},checks,
   writes:[sql('INSERT INTO lk_family_analyses(id,root_id,revision,facts,sources,source_digest,status,conflicts,prepared_by,prepared_at,mode) VALUES(?,?,?,?,?,?,?,?,?,?,?)',id,current.root.id,revision,json(current.facts),json(current.sources),current.digest,status,json(conflicts),c.actor.id,c.now,mode)],
   audit:[{action:'family.analysis.prepare',agreementId:current.root.id,summary:mode==='recorded_notice'?'Prepared a local review of cited notice periods; derived actions wait for counsel confirmation.':'Prepared an exact executed-family snapshot; derived actions are blocked until counsel resolves it. No provider request made.'}],
  }

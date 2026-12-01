@@ -4,6 +4,7 @@ import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { mkdtemp, cp, rm, readFile } from "node:fs/promises";
 import { pdf, docx, file } from "./api/files.mjs";
+import { familyConflictFixture } from "./api/family-conflict-fixture.mjs";
 import { resolve, join } from "node:path";
 import { tmpdir } from "node:os";
 import { createServer } from "node:net";
@@ -202,12 +203,17 @@ try {
   const notification = (await state()).notifications.items.find(n => !n.read_at)
   assert.ok(notification, 'NOTIFY-001 has a current event before export')
   await running.cmd('notification.read', { id: notification.id })
+  const family = await familyConflictFixture({ command: running.cmd, state })
+  const review = await running.cmd('family.analysis.prepare', { agreementId: family.master.id, mode: 'recorded_notice' })
   const before = await (await running.request('/api/locket/export')).json()
   assert.ok(before.records.lk_workflow_history.some(e => e.agreement_id === a.id && e.to_status === 'executed'), 'REPORT-001 observed execution is archived')
   assert.ok(before.records.lk_notifications.some(n => n.id === notification.id && n.read_at), 'NOTIFY-001 read state is archived')
   assert.ok(before.records.lk_notification_deliveries.some(n => n.status === 'suppressed'), 'NOTIFY-001 retains honest local suppression')
-  assert.equal(before.records.lk_agreements.length, 2)
-  assert.equal(before.records.lk_renewals.length, 1)
+  assert.equal(before.records.lk_agreements.length, 5)
+  assert.equal(before.records.lk_renewals.length, 2)
+  const archivedReview = before.records.lk_family_analyses.find(row => row.id === review.id)
+  assert.equal(archivedReview.mode, 'recorded_notice')
+  assert.deepEqual(JSON.parse(archivedReview.conflicts)[0].candidates.map(c => c.value).sort(), ['30', '60', '90'])
   const oldSession = running.sessionCookie()
   await running.close()
   running = null
@@ -222,13 +228,16 @@ try {
   const ids = rows => [...rows].sort((x, y) => String(x.id ?? x.operator_id ?? x.agreement_id).localeCompare(String(y.id ?? y.operator_id ?? y.agreement_id)))
   for (const table of Object.keys(before.records)) assert.deepEqual(ids(after.records[table]), ids(before.records[table]), `${table.startsWith('lk_notification') || table === 'lk_person_preferences' ? 'NOTIFY-001 ' : ''}${table} restored exactly`)
   assert.deepEqual(after.files.map(f => [f.id, f.sha256, f.base64]).sort(), before.files.map(f => [f.id, f.sha256, f.base64]).sort(), 'every file restored byte for byte')
+  const restored = await state()
+  assert.ok(restored.familyBlocks.includes(family.master.id))
+  assert.equal(restored.familyAnalyses.find(row => row.id === review.id).stale, false)
   // The restored owner continues work: the move-in journal still undoes, and new terms still compute.
   batch = (await (await running.request('/api/locket/state')).json()).imports.find(b => b.id === dry.batchId)
   await running.cmd('import.undo', { batchId: batch.id, version: batch.version, reason: 'Undo the restored move-in through its retained journal' })
   const fix = await running.cmd('term.propose', { agreementId: a.id, key: 'end_date', value: '2028-09-01', reason: 'Correction after restore', citation: { quote: 'Obligations last 3 years.' } })
   await running.cmd('term.decide', { agreementId: a.id, termId: fix.id, decision: 'confirm' })
   const final = await (await running.request('/api/locket/state')).json()
-  assert.equal(final.agreements.length, 1)
+  assert.equal(final.agreements.length, 4)
   assert.equal(final.renewals.find(r => r.agreement_id === a.id).deadline_date, '2028-07-18')
   await running.close()
   running = null

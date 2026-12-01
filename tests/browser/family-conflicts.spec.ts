@@ -140,6 +140,8 @@ test('AGENT-005 counsel confirms recorded notice periods locally and reviews cha
       await expect(deadline).toContainText('Nov 30, 2026')
       await expect(panel.getByText('Derived actions blocked.', { exact: true })).toHaveCount(0)
       expect((await confirmed()).deadline_date).toBe('2026-11-30')
+      await expect(page.getByLabel('Confirmed source term').getByRole('option', { name: /90 days.*Northwind MSA/ })).toHaveCount(0)
+      await expect(page.getByLabel('Confirmed source term').getByRole('option', { name: /90 days.*Northwind notice amendment/ })).toHaveCount(1)
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true)
 
       await panel.getByRole('link', { name: 'Executed source', exact: true }).click()

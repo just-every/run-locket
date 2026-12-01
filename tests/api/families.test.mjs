@@ -115,12 +115,12 @@ test('AGENT-005 local notice review enforces counsel authority, source revisions
   const viewer = await h.invite('local-family-viewer@example.test', 'viewer')
   const scopeAgreementId = f.master.id
   const prepare = () => counsel.command('family.analysis.prepare', { agreementId: scopeAgreementId, mode: 'recorded_notice' })
-  const choice = async analysis => {
+  const choice = async (analysis, termId = f.amendment.noticeTermId) => {
     const row = (await counsel.state()).familyAnalyses.find(a => a.id === analysis.id)
     const { candidates } = JSON.parse(row.conflicts)[0]
     return {
       analysisId: analysis.id, scopeAgreementId, obligations: [],
-      choices: [{ key: 'notice_days', candidate: candidates.findIndex(c => c.termId === f.amendment.noticeTermId) }],
+      choices: [{ key: 'notice_days', candidate: candidates.findIndex(c => c.termId === termId) }],
       reason: 'The restricted amendment expressly changes the notice period.',
     }
   }
@@ -146,6 +146,30 @@ test('AGENT-005 local notice review enforces counsel authority, source revisions
   assert.ok(!visible.familyAnalyses.some(a => a.root_id === scopeAgreementId))
   assert.ok(!JSON.stringify(visible).includes(f.amendment.quote))
   assert.ok(!JSON.stringify(visible).includes(proposed.reason))
+  const viewerFamily = await viewer.request(`/api/locket/families/${scopeAgreementId}`)
+  assert.equal(viewerFamily.status, 200)
+  assert.ok(!(await viewerFamily.text()).includes(f.amendment.quote))
+
+  // Moving conflicting sources can eliminate the dispute. An intervening model
+  // snapshot still leaves counsel a way to confirm the remaining cited value.
+  const addendum = await f.create('Northwind addendum without recorded terms', 120)
+  const moveSource = async (source, parentId) => {
+    const { version } = await find(h.owner, source.id)
+    await h.owner.command('family.link', { agreementId: source.id, version, parentId, relation: 'amends' })
+  }
+  await moveSource(f.order, f.amendment.id)
+  const separate = await h.owner.command('request.create', { title: 'Another framework', type: 'other', party: { name: 'Another Inc.', kind: 'other' } })
+  await moveSource(f.amendment, separate.id)
+  await moveSource(addendum, scopeAgreementId)
+  const corrected = await counsel.state()
+  assert.ok(corrected.familyAnalyses.find(a => a.id === fresh.id).stale)
+  assert.ok(corrected.familyBlocks.includes(scopeAgreementId))
+  await h.owner.command('family.analysis.prepare', { agreementId: scopeAgreementId })
+  const agreed = await prepare()
+  await counsel.command('family.analysis.resolve', await choice(agreed, f.master.noticeTermId))
+  const completed = await counsel.state()
+  assert.equal(completed.renewals.find(r => r.id === renewal.id).deadline_date, '2026-12-30')
+  assert.ok(!completed.familyBlocks.includes(scopeAgreementId))
 })
 
 test('AGENT-005 keeps prepared family sources and derived actions blocked until a passing live provider evaluation', async t => {
