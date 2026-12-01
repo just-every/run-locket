@@ -26,7 +26,11 @@ type Template = ReturnType<typeof templateOptions>[number]
 export function RenewalNegotiation({state,a,brief,locket,active}:Props) {
  const templates=templateOptions(state,a),approved=templates.filter(t=>t.status==='approved')
  const mandates=state.renewalMandates.filter(m=>m.brief_id===brief.id),current=mandates[0]
- const accepted=state.renewalRounds.some(r=>r.renewal_id===brief.renewal_id&&r.deadline_at===brief.deadline_at&&r.status==='accepted')
+ const termEnd=parse(brief.content).current.end
+ const termBriefs=new Set(state.renewalBriefs.filter(b=>b.renewal_id===brief.renewal_id&&
+  (b.deadline_at===brief.deadline_at||parse(b.content).current.end===termEnd)).map(b=>b.id))
+ const termMandates=new Set(state.renewalMandates.filter(m=>termBriefs.has(m.brief_id)).map(m=>m.id))
+ const accepted=state.renewalRounds.some(r=>r.status==='accepted'&&termMandates.has(r.mandate_id))
  const latest=current&&state.renewalRounds.find(r=>r.mandate_id===current.id)
  if (!active && !mandates.length) return null
  return <section aria-label="Renewal negotiation">

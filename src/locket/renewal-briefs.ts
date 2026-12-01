@@ -18,9 +18,10 @@ import { hiddenFields, policyVersionCheck, repositoryPolicy } from './repository
 type Row={id:string;[key:string]:any}
 interface BriefRecord {
  id:string; agreement_id:string; renewal_id:string; deadline_at:number; sources:string; content:string;
- artifact_id:string; prepared_at:number; request_id:string|null
+ source_digest:string; artifact_id:string; prepared_at:number; request_id:string|null
 }
 const rows=async(db:D1Database,query:string,...args:unknown[])=>(await db.prepare(query).bind(...args).all<Row>()).results
+const briefSourceDigest=(sources:unknown,setting:number,deadline:number,link:number)=>sha256(canonical({sources,setting,deadline,link}))
 export async function canReadBrief(db:D1Database,actor:Actor,b:{sources:string}) {
  const access=agreementAccessSql(actor.id)
  const ids=JSON.parse(b.sources).map((s:any)=>s.id)
@@ -54,7 +55,7 @@ export async function prepareBrief(c:Ctx,agreementId:unknown):Promise<Outcome> {
  const confirmed=terms.filter(t=>ids.includes(t.agreement_id)&&t.status==='confirmed')
  const link=await c.db.prepare('SELECT * FROM lk_accounting_links WHERE agreement_id=?').bind(a.id).first<any>()
  if(link&&(link.provider!=='quickbooks'||link.record_kind!=='vendor'))fail('ACCOUNTING_UNAVAILABLE','This workflow currently supports only an explicitly linked QuickBooks vendor. Use Contract accounting for other providers.',409)
- const sourceDigest=await sha256(canonical({sources,setting:setting.version,deadline:current.deadline.at,link:link?.version??0}))
+ const sourceDigest=await briefSourceDigest(sources,setting.version,current.deadline.at,link?.version??0)
  const prior=await c.db.prepare('SELECT id FROM lk_renewal_briefs WHERE renewal_id=? AND deadline_at=? AND source_digest=?').bind(r.id,current.deadline.at,sourceDigest).first<any>()
  if(prior)return {allowed:may.renewalDecision,result:{id:prior.id},writes:[],audit:[]}
  const since=confirmed.find(t=>t.agreement_id===a.id&&t.key==='effective_date')?.value??a.start_date??localDate(a.created_at,a.timezone)
@@ -95,6 +96,10 @@ export async function reviewBriefSources(c:Ctx,b:BriefRecord,settingsVersion:num
   if(current.version!==source.version)fail('STALE','A source changed. Prepare and review a new brief.',409)
   checks.push(...agreementGuards(c,current))
  }
+ const link=await c.db.prepare('SELECT version FROM lk_accounting_links WHERE agreement_id=?').bind(b.agreement_id).first<{version:number}>()
+ if(b.source_digest!==await briefSourceDigest(sources,setting.version,b.deadline_at,link?.version??0))
+  fail('STALE','The accounting source changed. Prepare and review a new brief.',409)
+ checks.push(sql('COALESCE((SELECT version FROM lk_accounting_links WHERE agreement_id=?),0)=?',b.agreement_id,link?.version??0))
  checks.push(sql('(SELECT version FROM lk_renewal_brief_settings WHERE agreement_id=?)=?',b.agreement_id,setting.version))
  return {sources,checks}
 }

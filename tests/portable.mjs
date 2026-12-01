@@ -195,6 +195,24 @@ try {
     const term = await running.cmd('term.propose', { agreementId: a.id, key, value, citation: { quote } })
     await running.cmd('term.decide', { agreementId: a.id, termId: term.id, decision: 'confirm' })
   }
+  a = await agreement()
+  await running.cmd('renewal.brief.configure', { agreementId: a.id, version: a.version, leadDays: 3650, decisionMakerId: (await state()).actor.id })
+  const brief = await running.cmd('renewal.brief.prepare', { agreementId: a.id })
+  const amendmentTemplate = await running.cmd('template.create', {
+    name: 'Portable renewal amendment', type: 'amendment', body: 'Annual price USD {{annual_price}} for {{term_months}} months.',
+    fields: [{ name: 'annual_price', label: 'Annual price' }, { name: 'term_months', label: 'Term in months' }],
+  })
+  await running.cmd('template.decide', { versionId: amendmentTemplate.versionId, decision: 'approve' })
+  const mandate = await running.cmd('renewal.mandate.set', {
+    briefId: brief.id, revision: 0, templateVersionId: amendmentTemplate.versionId,
+    targetPrice: '950', maximumPrice: '980', minimumMonths: 24, maximumMonths: 24, clauseLimits: {},
+  })
+  const scope = { briefId: brief.id, mandateId: mandate.id }
+  const offer = await running.cmd('renewal.offer.propose', { ...scope, termMonths: 24, clauseChoices: {} })
+  const round = { ...scope, roundId: offer.id }
+  await running.cmd('renewal.response.review', { ...round, decision: 'approve' })
+  await running.cmd('renewal.response.sent', { ...round, sentReference: 'Portable opening offer sent by email.' })
+  const amendment = await running.cmd('renewal.offer.accept', { ...round, offer: 'response', acceptanceReference: 'Portable email acceptance.' })
   const MSA = '3F2A9C10-5B7E-4D21-9A6B-1C2D3E4F5A60'
   const dry = await running.cmd('import.preview', { kit: 'docusign-archive', label: 'Portable move-in', dateFormat: 'dmy', manifest: file('envelopes.csv', await readFile('tests/fixtures/docusign-archive/envelopes.csv')), files: [{ path: `${MSA}/MSA.pdf`, base64: pdf('Signed MSA', 2).toString('base64') }, { path: `${MSA}/Summary.pdf`, base64: pdf('MSA certificate').toString('base64') }] })
   let batch = (await state()).imports.find(b => b.id === dry.batchId)
@@ -206,8 +224,11 @@ try {
   assert.ok(before.records.lk_workflow_history.some(e => e.agreement_id === a.id && e.to_status === 'executed'), 'REPORT-001 observed execution is archived')
   assert.ok(before.records.lk_notifications.some(n => n.id === notification.id && n.read_at), 'NOTIFY-001 read state is archived')
   assert.ok(before.records.lk_notification_deliveries.some(n => n.status === 'suppressed'), 'NOTIFY-001 retains honest local suppression')
-  assert.equal(before.records.lk_agreements.length, 2)
+  assert.equal(before.records.lk_agreements.length, 3)
   assert.equal(before.records.lk_renewals.length, 1)
+  assert.ok(before.records.lk_renewal_mandates.some(record => record.id === mandate.id))
+  assert.ok(before.records.lk_renewal_rounds.some(record => record.id === offer.id && record.amendment_id === amendment.id && record.sent_reference))
+  assert.deepEqual(before.records.lk_renewal_amendment_sources, [{ agreement_id: amendment.id, source_id: a.id }])
   const oldSession = running.sessionCookie()
   await running.close()
   running = null
@@ -228,7 +249,7 @@ try {
   const fix = await running.cmd('term.propose', { agreementId: a.id, key: 'end_date', value: '2028-09-01', reason: 'Correction after restore', citation: { quote: 'Obligations last 3 years.' } })
   await running.cmd('term.decide', { agreementId: a.id, termId: fix.id, decision: 'confirm' })
   const final = await (await running.request('/api/locket/state')).json()
-  assert.equal(final.agreements.length, 1)
+  assert.equal(final.agreements.length, 2)
   assert.equal(final.renewals.find(r => r.agreement_id === a.id).deadline_date, '2028-07-18')
   await running.close()
   running = null

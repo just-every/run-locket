@@ -4,8 +4,8 @@ import { accountingBindings, accountingFake, renewalBriefFixture } from '../api/
 
 test.use({ ignoreHTTPSErrors:true, locale:'en-US', timezoneId:'America/New_York' })
 
-test('AGENT-004 reviews the opening offer and counter, records manual sending and opens the amendment on a phone',async({page})=>{
- const product=await productPage(page,{width:390,bindings:{...accountingBindings,TEST_NOW:String(Date.parse('2026-10-17T14:00:00Z'))},outboundResponse:accountingFake([])})
+for(const width of [1440,390]) test(`AGENT-004 reviews the opening offer and counter, records manual sending and opens the amendment at ${width}px`,async({page})=>{
+ const product=await productPage(page,{width,bindings:{...accountingBindings,TEST_NOW:String(Date.parse('2026-10-17T14:00:00Z'))},outboundResponse:accountingFake([])})
  const {h,origin,command}=product
  const section=page.getByRole('region',{name:'Renewal negotiation',exact:true})
  const submit=async(label:string)=>{

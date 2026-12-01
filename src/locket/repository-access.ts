@@ -129,7 +129,7 @@ export function redactWorkspace<T extends Record<string,any>>(workspace:T,hidden
 }
 
 /** Re-evaluate group hiding inside the command transaction, after any membership change. */
-export function fullFieldsCheck(actor:Actor){
+export function fullFieldsCheck(actor:Pick<Actor,'id'>){
  return sql(`((${roleSql}) IN ('owner','counsel') OR NOT EXISTS(SELECT 1 FROM lk_repository_policy p,json_each(p.hidden_fields) h WHERE json_array_length(json_extract(h.value,'$.fields'))>0 AND (json_extract(h.value,'$.role')=(${roleSql}) OR EXISTS(SELECT 1 FROM lk_intake_members m WHERE m.operator_id=? AND m.audience_id=json_extract(h.value,'$.audienceId')))))`,actor.id,actor.id,actor.id)
 }
 

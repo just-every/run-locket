@@ -176,16 +176,26 @@ export async function runCommand(env: Bindings, actor: Actor, body: unknown, han
   }
   const digest = await sha256(canonical({ type, payload }))
   if(type!=='agreement.hidden-value'&&!/^(view\.|notification\.|preferences\.)/.test(type))await requireFullFields(c.db,actor)
-  const prior = await env.DB.prepare('SELECT digest, actor_id, result FROM lk_commands WHERE id=?').bind(commandId).first<{ digest: string; actor_id: string; result: string }>()
-  if (prior) {
+  const stored = () => env.DB.prepare('SELECT digest, actor_id, result FROM lk_commands WHERE id=?').bind(commandId).first<{ digest: string; actor_id: string; result: string }>()
+  const replay = (prior: NonNullable<Awaited<ReturnType<typeof stored>>>) => {
     if (prior.digest !== digest || prior.actor_id !== actor.id) fail('IDEMPOTENCY', 'This command identity was already used for different content.', 409)
     return completed(JSON.parse(prior.result))
   }
+  const prior = await stored()
+  if (prior) return replay(prior)
   if(type!=='agreement.hidden-value'&&typeof payload.agreementId==='string')await requireFullFields(c.db,actor)
   const policy=await repositoryPolicy(c.db)
   c.erasureChecks=await refuseErasedAddress(c,type,payload)
   const familyChecks = await familyCommandChecks(c, type, payload)
-  const out = await handlers[type](c, payload)
+  const out = await handlers[type](c, payload).catch(async error => {
+    // A concurrent request can commit after the lookup and before validation.
+    if (error instanceof Problem && error.status === 409) {
+      const won = await stored()
+      if (won) return { replay: won } as const
+    }
+    throw error
+  })
+  if ('replay' in out) return replay(out.replay)
   out.checks=[...(type!=='agreement.hidden-value'&&!/^(view\.|notification\.|preferences\.)/.test(type)?[fullFieldsCheck(actor)]:[]),...integrationChecks,...familyChecks,...(c.renditionChecks??[]),...(out.checks??[]),...(c.erasureChecks??[]),policyVersionCheck(policy.version)]
   const notifications = await commandNotifications(c, type, payload, out)
   const workflow = await workflowWrites(c, out.audit)
@@ -200,9 +210,9 @@ export async function runCommand(env: Bindings, actor: Actor, body: unknown, han
     ])
   } catch (error) {
     // A concurrent retry of the same command may have won the race.
-    if (!(error instanceof Problem) && String((error as Error)?.message).includes('UNIQUE constraint failed')) {
-      const won = await env.DB.prepare('SELECT digest, actor_id, result FROM lk_commands WHERE id=?').bind(commandId).first<{ digest: string; actor_id: string; result: string }>()
-      if (won?.digest === digest && won.actor_id === actor.id) return completed(JSON.parse(won.result))
+    if (error instanceof Problem ? error.code === 'STALE' : String((error as Error)?.message).includes('UNIQUE constraint failed')) {
+      const won = await stored()
+      if (won) return replay(won)
     }
     throw error
   }

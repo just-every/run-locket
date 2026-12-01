@@ -7,9 +7,10 @@ import { requireFamilyClear } from './family-analysis-guard'
 import { installationSettings } from './installation'
 import { lifecycle } from './lifecycle'
 import { bool, fail, integer, json, money, object, oneOf, optionalText, parse, sql, text } from './model'
+import { notificationWrites } from './notifications'
 import { visibleAgreement, type AgreementRow } from './records'
 import { decisionBrief, reviewBriefSources } from './renewal-briefs'
-import { renewalClauseText, renewalTemplateClauses, type RenewalOffer } from './renewal-template'
+import { renewalClauseText, renewalTemplateClauses, type RenewalClause, type RenewalOffer } from './renewal-template'
 import { fullFieldsCheck } from './repository-access'
 
 interface Mandate {
@@ -48,13 +49,12 @@ interface NegotiationTemplate {
 async function context(c:Ctx,p:Record<string,unknown>) {
  const {b,snapshot}=await decisionBrief(c,p.briefId)
  const a=await visibleAgreement(c,b.agreement_id)
+ const termEnd=snapshot.current.end as string
  const {sources,checks}=await reviewBriefSources(c,b,snapshot.settingsVersion)
- const latestBrief=sql('(SELECT id FROM lk_renewal_briefs WHERE agreement_id=? ORDER BY prepared_at DESC,id DESC LIMIT 1)=?',a.id,b.id)
- if (!(await c.db.prepare(`SELECT (${latestBrief.sql}) AS current`).bind(...latestBrief.params).first<{current:number}>())?.current)
-  fail('STALE','Review the latest renewal brief before continuing the negotiation.',409)
- checks.push(latestBrief)
  checks.push(await requireFamilyClear(c,a.id))
- const cycleOpen=sql("NOT EXISTS(SELECT 1 FROM lk_renewal_rounds WHERE renewal_id=? AND deadline_at=? AND status='accepted')",b.renewal_id,b.deadline_at)
+ const cycleOpen=sql(`NOT EXISTS(SELECT 1 FROM lk_renewal_rounds r JOIN lk_renewal_mandates m ON m.id=r.mandate_id
+  JOIN lk_renewal_briefs b ON b.id=m.brief_id WHERE r.renewal_id=? AND r.status='accepted'
+  AND (r.deadline_at=? OR json_extract(b.content,'$.current.end')=?))`,b.renewal_id,b.deadline_at,termEnd)
  if (!(await c.db.prepare(`SELECT (${cycleOpen.sql}) AS open`).bind(...cycleOpen.params).first<{open:number}>())?.open)
   fail('OFFER_ACCEPTED','A renewal amendment already exists for this term.',409)
  checks.push(cycleOpen)
@@ -79,7 +79,7 @@ async function context(c:Ctx,p:Record<string,unknown>) {
   installationSettings(c.db),
  ])
  const current=lifecycle(a,terms.results,renewal?[renewal]:[],notices.results,c.now,settings.rollNoticeDeadlines)
- if (!renewal || current.deadline?.at!==b.deadline_at || current.chain.at(-1)?.decision==='terminate')
+ if (!renewal || current.deadline?.at!==b.deadline_at || current.end!==termEnd || current.chain.at(-1)?.decision==='terminate')
   fail('STALE','This brief is no longer for a current renewal under negotiation.',409)
  const renewalFields=['deadline_at','term_number','generation_id','decisions','decision','decided_at','termination_date']
  checks.push(sql(`EXISTS(SELECT 1 FROM lk_renewals WHERE id=? AND ${renewalFields.map(field=>field+' IS ?').join(' AND ')})`,renewal.id,...renewalFields.map(field=>renewal[field])))
@@ -199,7 +199,7 @@ const proposeOpening:Handler=async(c,p)=>{
 }
 
 const recordCounter:Handler=async(c,p)=>{
- const {a,b,mandate,round,checks}=await negotiation(c,p)
+ const {a,b,makerId,mandate,round,checks}=await negotiation(c,p)
  if ((round?.id??null)!==(p.previousRoundId??null)) fail('STALE','Reload and review the latest negotiation round.',409)
  if (round?.status==='pending') fail('REVIEW_REQUIRED','Decide on the pending response before recording another counteroffer.',409)
  if (round?.kind==='opening' && round.status==='approved' && round.sent_at===null)
@@ -227,10 +227,12 @@ const recordCounter:Handler=async(c,p)=>{
  const number=(round?.number??0)+1,id=c.commandId,status=response?'pending':'escalated'
  const draft=response?await responseDraft(c,a,response,template,checks):null
  if (draft) checks.push(...await refuseErasedAddress(c,'request.create',{draft}))
+ const escalationAlert=!response&&makerId!==c.actor.id
+  ?notificationWrites(c,{key:id,agreementId:a.id,recipientId:makerId,kind:'renewal_escalation'}):[]
  return {allowed:may.renewalDecision,result:{id,status},checks:[...checks,template.check],
   writes:[sql(`INSERT INTO lk_renewal_rounds
    (id,mandate_id,agreement_id,renewal_id,deadline_at,number,counteroffer,counter_reference,response,escalation,status,recorded_by,recorded_at,message_draft)
-   VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,id,mandate.id,a.id,b.renewal_id,b.deadline_at,number,json(counter),reference,response?json(response):null,json(escalation),status,c.actor.id,c.now,draft)],
+   VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,id,mandate.id,a.id,b.renewal_id,b.deadline_at,number,json(counter),reference,response?json(response):null,json(escalation),status,c.actor.id,c.now,draft),...escalationAlert],
   audit:[{action:'renewal.counter.record',agreementId:a.id,summary:response?'Recorded a counteroffer and drafted a response for human review.':'Escalated a counteroffer outside the mandate to the decision-maker.'}]}
 }
 function requireRound(p:Record<string,unknown>,round:Round|null,status:Round['status']) {

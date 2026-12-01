@@ -81,6 +81,7 @@ function message(env: Bindings, delivery: Delivery, items: Candidate[]) {
     approval_reminder: 'An approval reminder is waiting in Locket.', signature: 'A signature event is recorded in Locket.',
     signature_event: 'A signature event is recorded in Locket.', deadline: 'A deadline notification is waiting in Locket.',
     overdue_obligation: 'An obligation notification is waiting in Locket.',
+    renewal_escalation: 'A renewal counteroffer needs your review in Locket.',
   }
   const lines = [delivery.kind === 'digest' ? 'Your daily Locket notifications. Sign in to review them.' : 'A notification is waiting in Locket. Sign in to review it.',
     ...items.flatMap(({ row }) => [row.event_key.startsWith('obligation-assignment:') ? 'An obligation assignment is waiting in Locket.' : labels[row.kind] ?? 'An agreement update is waiting in Locket.', notificationLink(env, row)])]

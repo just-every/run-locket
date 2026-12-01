@@ -3,10 +3,11 @@ import { requestLink } from './approval-channel-requests'
 // Person-scoped notifications. The business command inserts its events in the
 // same guarded batch as the change; readers and senders repeat current access.
 import type { Bindings } from '../auth.server'
-import { agreementAccessSql, authority, requireRole, visibleSql } from './access'
+import { agreementAccessSql, authority, requireRole, roleSql, visibleSetSql, visibleSql } from './access'
 import { defaultZone, usZones } from './business-days'
 import type { Ctx, Handler } from './commands'
 import { bool, fail, oneOf, sql, text, type Actor, type Role, type Sql } from './model'
+import { fullFieldsCheck } from './repository-access'
 
 export const notificationPeople: Role[] = ['owner', 'counsel', 'approver', 'requester', 'viewer']
 export type NotificationSource = 'approval_mail' | 'approval_reminder' | 'deadline'
@@ -66,8 +67,20 @@ export function notificationWrites(c: Ctx, input: NotificationInput): Sql[] {
 
 export function notificationLink(env: Bindings, row: Pick<NotificationRow, 'agreement_id' | 'kind' | 'event_key'>): string {
   if(row.kind==='channel_approval')return requestLink(env,row.event_key.slice('channel-digest:'.length))
+  if(row.kind==='renewal_escalation')return `${new URL(env.AUTH_ORIGIN).origin}/app#renewals/${encodeURIComponent(row.agreement_id)}`
   const section = row.event_key.startsWith('obligation-assignment:') ? 'terms' : /approval/.test(row.kind) ? 'review' : /^queue_/.test(row.kind) ? 'versions' : /signature/.test(row.kind) ? 'signature' : /obligation|deadline/.test(row.kind) ? 'terms' : 'versions'
   return `${new URL(env.AUTH_ORIGIN).origin}/app#agreement/${encodeURIComponent(row.agreement_id)}/${section}`
+}
+
+export async function renewalEscalationChecks(db:D1Database,recipientId:string,roundId:string):Promise<Sql[]> {
+  const eligibility=`FROM lk_renewal_rounds r JOIN lk_renewal_mandates m ON m.id=r.mandate_id
+    JOIN lk_renewal_briefs b ON b.id=m.brief_id JOIN lk_renewal_brief_settings s ON s.agreement_id=b.agreement_id
+    WHERE r.id=? AND r.status='escalated' AND s.decision_maker_id=? AND s.version=json_extract(b.content,'$.settingsVersion')`
+  const brief=await db.prepare(`SELECT b.sources ${eligibility}`).bind(roundId,recipientId).first<{sources:string}>()
+  if(!brief)return [sql('0')]
+  const actor={id:recipientId},ids=(JSON.parse(brief.sources) as {id:string}[]).map(s=>s.id)
+  return [sql(`(${roleSql}) IN ('owner','approver')`,recipientId),fullFieldsCheck(actor),visibleSetSql(actor,ids),
+    sql(`EXISTS(SELECT 1 ${eligibility} AND b.sources=?)`,roundId,recipientId,brief.sources)]
 }
 
 const setPreferences: Handler = async (c, p) => {
@@ -113,5 +126,7 @@ export async function notificationState(env: Bindings, actor: Actor) {
     AND (${auth.sql}) AND (${access.sql})
     ORDER BY n.created_at DESC,n.id`, actor.id, actor.id, ...auth.params, ...access.params))
     .all<Pick<NotificationRow, 'id' | 'event_key' | 'agreement_id' | 'kind' | 'created_at' | 'read_at' | 'email_status'>>()).results
-  return { preferences, items: items.map(row => ({ ...row, link: notificationLink(env, row) })) }
+  const visible=await Promise.all(items.map(async row=>row.kind!=='renewal_escalation'||
+    await notificationCheck(env.DB,await renewalEscalationChecks(env.DB,actor.id,row.event_key))))
+  return { preferences, items: items.filter((_,index)=>visible[index]).map(row => ({ ...row, link: notificationLink(env, row) })) }
 }

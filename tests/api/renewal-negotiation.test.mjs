@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { file, pdf } from './files.mjs'
+import { docx, file, pdf } from './files.mjs'
 import { installation } from './harness.mjs'
 import { accountingBindings, accountingFake, renewalBriefFixture } from './renewal-brief-fixture.mjs'
 
@@ -76,13 +76,17 @@ test('AGENT-004 approves and tracks sending for an opening offer and counter, es
  await other.command('renewal.response.review',review,{error:'FORBIDDEN'})
  await maker.command('renewal.response.review',{...review,decision:'reject',reason:'Get the next written counter first.'})
 
- const escalated=await maker.command('renewal.counter.record',{
+ const escalated=await h.owner.command('renewal.counter.record',{
   ...counter,previousRoundId:pending.id,annualPrice:'98500',termMonths:12,clauseChoices:{sla:'reduced'},counterReference:'Supplier email 2 changes price, term and SLA.',
  })
  assert.equal(escalated.status,'escalated')
  round=(await maker.state()).renewalRounds.find(r=>r.id===escalated.id)
  assert.equal(round.response,null)
  assert.equal(round.message_draft,null)
+ const alert=(await maker.state()).notifications.items.find(item=>item.event_key===escalated.id)
+ assert.equal(alert.kind,'renewal_escalation')
+ assert.ok(alert.link.endsWith(`/app#renewals/${source.id}`))
+ assert.ok(!(await other.state()).notifications.items.some(item=>item.event_key===escalated.id))
  assert.deepEqual(JSON.parse(round.escalation),[
   'Annual price exceeds the walk-away limit.','Term length is outside the mandate.','Wording for Availability is outside the mandate.',
  ])
@@ -96,7 +100,8 @@ test('AGENT-004 approves and tracks sending for an opening offer and counter, es
  await maker.command('renewal.offer.accept',accepted,{error:'SENDING_REQUIRED'})
  await maker.command('renewal.response.sent',{...scope,roundId:final.id,sentReference:'Supplier email thread, approved counter-response sent.'})
  const commandId=crypto.randomUUID()
- const opened=await maker.command('renewal.offer.accept',accepted,{commandId})
+ const [opened,retried]=await Promise.all(Array.from({length:2},()=>maker.command('renewal.offer.accept',accepted,{commandId})))
+ assert.deepEqual(retried,opened)
  assert.deepEqual(await maker.command('renewal.offer.accept',accepted,{commandId}),opened)
  await maker.command('renewal.offer.accept',accepted,{error:'OFFER_ACCEPTED'})
  state=await maker.state()
@@ -152,4 +157,55 @@ test('AGENT-004 approves and tracks sending for an opening offer and counter, es
  assert.equal(archive.records.lk_renewal_rounds.find(r=>r.id===opening.id).sent_reference,openingSent.sentReference)
  assert.ok(archive.records.lk_renewal_amendment_sources.some(row=>row.agreement_id===draft.id&&row.source_id===familyAmendment.id))
  assert.equal(archive.records.lk_renewal_rounds.find(r=>r.id===final.id).amendment_id,agreementId)
+
+ // Correcting the notice period changes the deadline without starting another term.
+ const noticeDays=await h.owner.command('term.propose',{agreementId:source.id,key:'notice_days',value:'30',citation:{quote:'Give 60 days notice.'}})
+ await h.owner.command('term.decide',{agreementId:source.id,termId:noticeDays.id,decision:'confirm'})
+ await h.owner.command('renewal.brief.configure',{agreementId:source.id,version:(await current()).version,leadDays:45,decisionMakerId:maker.id})
+ const updatedBrief=await maker.command('renewal.brief.prepare',{agreementId:source.id})
+ const updated=(await maker.state()).renewalBriefs.find(b=>b.id===updatedBrief.id)
+ assert.notEqual(updated.deadline_at,archive.records.lk_renewal_rounds.find(r=>r.id===final.id).deadline_at)
+ await maker.command('renewal.mandate.set',{...limits,briefId:updatedBrief.id},{error:'OFFER_ACCEPTED'})
+})
+
+test('AGENT-004 reviews populated Word clause wording and requires a draft for legacy rows', async t => {
+ const h=await installation({bindings:{...accountingBindings,TEST_NOW:String(Date.parse('2026-10-17T14:00:00Z'))},outboundResponse:accountingFake([])})
+ t.after(()=>h.close())
+ const {source,due}=await renewalBriefFixture(h)
+ const paragraphs=['Annual fee PRICE for LENGTH months.','SERVICE receives monthly availability reporting.']
+ const body=paragraphs.join('\n')
+ const mark=(name,quote,kind='field')=>({name,kind,label:name,start:body.indexOf(quote),end:body.indexOf(quote)+quote.length,quote})
+ const template=await h.owner.command('template.word.upload',{type:'amendment',name:'Word renewal amendment',file:file('amendment.docx',docx(paragraphs))})
+ const marked=await h.owner.command('template.word.mark',{versionId:template.versionId,revision:1,marks:[
+  mark('annual_price','PRICE'),mark('term_months','LENGTH'),mark('counterparty','SERVICE'),mark('reporting',paragraphs[1],'optional'),
+ ]})
+ await h.owner.command('template.word.preview',{...marked,fields:{annual_price:'100.00',term_months:'24',counterparty:'Example Inc.'}})
+ await h.owner.command('template.decide',{versionId:template.versionId,decision:'approve'})
+ await h.setTime(due)
+ const brief=await h.owner.command('renewal.brief.prepare',{agreementId:source.id})
+ const mandate=await h.owner.command('renewal.mandate.set',{
+  briefId:brief.id,revision:0,templateVersionId:template.versionId,targetPrice:'95000',maximumPrice:'98000',minimumMonths:24,maximumMonths:24,
+  clauseLimits:{reporting:['include','omit']},
+ })
+ const scope={briefId:brief.id,mandateId:mandate.id}
+ const opening=await h.owner.command('renewal.offer.propose',{...scope,termMonths:24,clauseChoices:{reporting:'omit'}})
+ const findRound=async id=>(await h.owner.state()).renewalRounds.find(r=>r.id===id)
+ assert.match((await findRound(opening.id)).message_draft,/reporting — Omit this clause\./)
+ await h.owner.command('renewal.response.review',{...scope,roundId:opening.id,decision:'reject',reason:'Supplier asked us to keep reporting.'})
+ const counter={...scope,annualPrice:'97000',termMonths:24,clauseChoices:{reporting:'include'},counterReference:'Recorded supplier email requesting the reporting clause.'}
+ const old=await h.owner.command('renewal.counter.record',{...counter,previousRoundId:opening.id})
+ // The first migration retained the structured proposal without message text.
+ await h.db.prepare('UPDATE lk_renewal_rounds SET message_draft=NULL WHERE id=?').bind(old.id).run()
+ await h.owner.command('renewal.response.review',{...scope,roundId:old.id,decision:'approve'},{error:'DRAFT_REQUIRED'})
+ await h.owner.command('renewal.response.review',{...scope,roundId:old.id,decision:'reject',reason:'Prepare a message for review.'})
+ const prepared=await h.owner.command('renewal.counter.record',{...counter,previousRoundId:old.id})
+ const wording='synthetic-locket supplier receives monthly availability reporting.'
+ assert.ok((await findRound(prepared.id)).message_draft.includes(wording))
+ const review={...scope,roundId:prepared.id}
+ await h.owner.command('renewal.response.review',{...review,decision:'approve'})
+ await h.owner.command('renewal.response.sent',{...review,sentReference:'Recorded outgoing email.'})
+ const amendment=await h.owner.command('renewal.offer.accept',{...review,offer:'response',acceptanceReference:'Accepted by email.'})
+ const version=(await h.owner.state()).versions.find(v=>v.id===amendment.versionId)
+ assert.ok(version.text.includes(wording))
+ assert.ok(version.text.includes('Annual fee 96000.00 for 24 months.'))
 })

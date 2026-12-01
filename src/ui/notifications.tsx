@@ -6,7 +6,7 @@ import { Badge, Empty, Field, Form, value } from './controls'
 import { stamp, words } from './format'
 import { zones } from './preferences'
 
-const kindLabel: Record<string,string> = {draft_retention:'Expired draft needs owner review',rule_approval:'Rule approval request',rule_approval_reminder:'Rule approval reminder',rule_approval_escalation:'Rule approval escalation', queue_assignment:'Request assignment',queue_due_soon:'Queue due soon',queue_overdue:'Queue overdue',queue_canceled:'Request canceled',queue_reopened:'Request reopened', assignment: 'Assignment', mention: 'Comment mention', approval: 'Approval request', signature: 'Signature event', deadline: 'Deadline reminder' }
+const kindLabel: Record<string,string> = {draft_retention:'Expired draft needs owner review',rule_approval:'Rule approval request',rule_approval_reminder:'Rule approval reminder',rule_approval_escalation:'Rule approval escalation', queue_assignment:'Request assignment',queue_due_soon:'Queue due soon',queue_overdue:'Queue overdue',queue_canceled:'Request canceled',queue_reopened:'Request reopened', assignment: 'Assignment', mention: 'Comment mention', approval: 'Approval request', signature: 'Signature event', deadline: 'Deadline reminder', renewal_escalation: 'Renewal counteroffer needs review' }
 const emailLabel: Record<string, string> = {
   pending: 'Email queued',
   queued: 'Email queued',
@@ -39,7 +39,7 @@ export function Notifications({ state, locket }: { state: LocketState; locket: L
         <div className="lk-finding-head"><h3>{kindLabel[item.kind]}</h3><Badge value={item.read_at === null ? 'pending' : 'done'} label={item.read_at === null ? 'Unread' : 'Read'} /></div>
         <small>{stamp(item.created_at, { zone: preferences.timezone, year: true })}</small>
         <p>{emailLabel[item.email_status] ?? `Email status: ${words(item.email_status)}`}</p>
-        <a href={item.link} className="lk-text-link">Open agreement</a>
+        <a href={item.link} className="lk-text-link">{item.kind==='renewal_escalation'?'Open renewal':'Open agreement'}</a>
         {item.read_at === null && <button type="button" className="lk-small" disabled={locket.busy} onClick={() => void locket.run('notification.read', { id: item.id })}>Mark as read</button>}
       </article>)}
     </section>

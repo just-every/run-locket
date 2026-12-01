@@ -12,13 +12,14 @@ import { stillOpenSql } from './deadline-reminders'
 import { decisionContext } from './review'
 import type { AgreementRow, VersionRow } from './records'
 import { sql, type Sql } from './model'
-import type { NotificationRow, NotificationSource } from './notifications'
+import { renewalEscalationChecks, type NotificationRow, type NotificationSource } from './notifications'
 
 export const notificationSourceTables: Record<NotificationSource, string> = {
   approval_mail: 'lk_approval_mail', approval_reminder: 'lk_approval_reminders', deadline: 'lk_deadline_reminders',
 }
 
 export async function notificationSourceChecks(c: Ctx, event: NotificationRow): Promise<{ ready: boolean; checks: Sql[] }> {
+  if (event.kind === 'renewal_escalation') return { ready: true, checks: await renewalEscalationChecks(c.db,event.recipient_id,event.event_key) }
   if (event.kind === 'assignment' && event.event_key.startsWith('obligation-assignment:')) return { ready: true, checks: [sql("EXISTS(SELECT 1 FROM lk_obligations WHERE id=? AND agreement_id=? AND owner_id=? AND status='confirmed')", event.event_key.slice('obligation-assignment:'.length), event.agreement_id, event.recipient_id)] }
   if(event.kind==='channel_approval')return channelDigestChecks(c,event)
   if(event.kind==='draft_retention'){
