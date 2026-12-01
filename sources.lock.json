@@ -116,7 +116,7 @@
       "executable": false
     },
     "ACCEPTANCE.md": {
-      "sha256": "1d33099f16caedc77464e67fdb64f7d6cfb643cf95a9776dc74a0816b0979f3f",
+      "sha256": "95d57022ac52cafe0f04e9ae8cd8892c6dcf41a67c03dd356ef11cecb7de8947",
       "executable": false
     },
     "agent-surface.json": {
@@ -132,7 +132,7 @@
       "executable": false
     },
     "API.md": {
-      "sha256": "7e3b8d2f71e91efc47b4418cfd4b8a09386af666c6affa22c766f74f4f48d409",
+      "sha256": "a964b94f21d2ebc2632dcfe3d8d5fc21d86d2b41ff3d3a59740a0e6fbaf964e1",
       "executable": false
     },
     "base-copies.json": {
@@ -144,7 +144,7 @@
       "executable": false
     },
     "CONTRACT.md": {
-      "sha256": "35a9512b60096821567dff7893999a193798dfb718f9f56b71dd91b0eafb5ea0",
+      "sha256": "4d0cbd673e6d2f4138126d816f26d93acc49d3a4391cde25abb914e96b2d6a99",
       "executable": false
     },
     "DEMO.md": {
@@ -2120,7 +2120,7 @@
       "executable": false
     },
     "src/locket/execution-followups.ts": {
-      "sha256": "8e3b9404026d223260c3c6426da92663c655a3bfb412c53a075d5894223dda81",
+      "sha256": "dac1ad685fb107307c2c0be378117dd2ca837b4f4fe9efe7f966e91ca5d0252a",
       "executable": false
     },
     "src/locket/execution-provider.ts": {
@@ -2128,11 +2128,11 @@
       "executable": false
     },
     "src/locket/execution-retrieval.ts": {
-      "sha256": "eb7a9080d2d23c015260e9b5bed1f0f77f381fcd90bff6f070704079de1bba05",
+      "sha256": "b36d5238e8045119dfcf5b63cac96d9d2aed2249f6fce9e2455c8af7cc3ae3bb",
       "executable": false
     },
     "src/locket/execution.ts": {
-      "sha256": "bd0bda51f8342650095d2b920abce3dda5689cc4bc0b2920f757092122dde7a8",
+      "sha256": "9c3eac4fb9f2123e5b6860a25597ce68ba9c98bcb328da61304d237332b62c86",
       "executable": false
     },
     "src/locket/families.ts": {
@@ -5592,7 +5592,7 @@
       "executable": false
     },
     "src/ui/signature.tsx": {
-      "sha256": "d299341d979fa6630df6e715aa443af9e9a53ac11979ea1063b842e2f509ebfa",
+      "sha256": "01252a86c8d40f8277a6e71516ed327dc6d4b4677e1329b92097d484e5967d7e",
       "executable": false
     },
     "src/ui/style/bulk-reminders.css": {
@@ -5800,7 +5800,7 @@
       "executable": false
     },
     "tests/api/execution-comparison.test.mjs": {
-      "sha256": "da94decdaeef397db1b9ece3c634f10f5f5bd1db1f19a232df5f96ab8cdba868",
+      "sha256": "25598aecd158ea18d01a601c0557987894f50e378dcba433c7b2073e43cbfc91",
       "executable": false
     },
     "tests/api/execution-fields-fixture.mjs": {
@@ -6340,7 +6340,7 @@
       "executable": false
     },
     "tests/portable.mjs": {
-      "sha256": "bc93e06e37099ef98c0064d52c086e1e0d054656a87554c66b7ab42244413504",
+      "sha256": "e4b61f38a9de813c5c9b63851f9019baa5c87e650e51b59228a8dbabf956ae75",
       "executable": false
     },
     "tests/runtime.mjs": {

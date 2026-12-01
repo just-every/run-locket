@@ -28,7 +28,7 @@ export function Signature({ state, a, locket }: { state: LocketState; a: Row; lo
       const mayCorrect = allowed && p.status === 'sent' && a.status === 'out_for_signature' &&
         p.version_id === a.current_version_id && !state.executions.some(e => e.package_id === p.id) && signers.length > 0
       return <article className="lk-card" key={p.id}><div className="lk-finding-head"><strong>v{manifest.version.number} via {p.provider==='inkwell'?'Inkwell':providerName(p.provider)}</strong><Badge value={p.status} /></div>
-        <p className="lk-file-links"><a href={`/api/locket/files/${p.pdf_artifact_id}`} download>Signature-ready PDF</a><a href={`/api/locket/files/${p.manifest_artifact_id}`} download>Routing manifest</a></p>
+        <p className="lk-file-links"><a href={`/api/locket/files/${p.pdf_artifact_id}`} download>Signature-ready PDF</a><a href={`/api/locket/files/${p.manifest_artifact_id}`} download>{corrections.length ? 'Original routing manifest' : 'Routing manifest'}</a></p>
         {(manifest.documents??[]).map((d:any)=><p key={d.id} style={{overflowWrap:'anywhere'}}><a href={`/api/locket/files/${d.artifactId}`} download>{d.filename}</a> · {d.purpose==='reference'?'reference':'signable'}<br/><small>SHA-256 {d.sha256}</small></p>)}
         <ol>{recipients.map(r=><li key={r.order}>{r.name} &lt;{r.email}&gt; · {r.action==='copy'?'CC':'signer'}{r.signingFor?` for ${r.signingFor}`:''}</li>)}</ol>
         {manifest.signerRule&&<p>Internal signer selected by {manifest.signerRule.fallback?'required fallback':'published rule'}.</p>}
@@ -77,6 +77,7 @@ function SignerCorrectionForm({ agreement, pkg, signers, locket }: { agreement: 
       <Field label="Reason for signer change"><textarea name="reason" maxLength={2000} rows={3} required /></Field>
       <Field label="Signer change evidence (PDF)"><input name="evidence" type="file" accept=".pdf" required /></Field>
       <label className="lk-check"><input name="confirmed" type="checkbox" required /> I confirmed the signing service made this change on the same envelope before this signer signed.</label>
+      <p className="lk-muted">After saving a signer change, the owner needs to reauthorize any pending automatic retrieval or follow-up actions.</p>
     </Form>
   </details>
 }
@@ -104,6 +105,7 @@ export function Execution({ state, a, locket }: { state: LocketState; a: Row; lo
             <Field label="Certificate of completion (as issued by the provider)"><input type="file" name="certificate" accept=".pdf" /></Field>
             <Field label="Envelope ID"><input name="envelopeId" defaultValue={sent.envelope_id} required /></Field>
             <Field label="Signed by (Name <email>, one per line)"><textarea name="signers" rows={3} defaultValue={signers.map(s => `${s.name} <${s.email}>`).join('\n')} /></Field>
+            {corrections.length > 0 && <p className="lk-muted">Check the prefilled names and emails against the signer details returned by the signing service. Enter the actual signers if they differ.</p>}
             <Field label="Executed on"><input type="date" name="executedOn" required /></Field>
             <label className="lk-check"><input type="checkbox" name="documentConfirmed" /> I checked that this signed file is the packaged document.</label>
           </Form>
@@ -113,7 +115,7 @@ export function Execution({ state, a, locket }: { state: LocketState; a: Row; lo
         <div className="lk-panel-head"><h2>Automatic retrieval</h2></div>
         <p className="lk-muted">Docusign, Acrobat Sign and Dropbox Sign returns are checked against the sent package. Changed documents stay unsigned for review. Retrieval stops when the authorizing owner session or provider connection changes.</p>
         {retrievals.map(r => <article className="lk-card" key={r.id}>
-          <Badge value={r.status} /><p>{r.attempts} retrieval attempts{r.last_error ? ` · ${r.last_error.startsWith('provider_http_') ? 'Provider returned HTTP '+r.last_error.slice(14) : 'Retrieval could not finish. Review the connection and retry schedule.'}` : ''}</p>
+          <Badge value={r.status} /><p>{r.attempts} retrieval attempts{r.last_error ? ` · ${r.last_error === 'signer_changed' ? 'The signer list changed. Authorize retrieval again to use the updated list.' : r.last_error.startsWith('provider_http_') ? 'Provider returned HTTP '+r.last_error.slice(14) : 'Retrieval could not finish. Review the connection and retry schedule.'}` : ''}</p>
           {['waiting','retrying','retrieving'].includes(r.status) && <p>Next check {when(r.next_attempt_at)}. Signed evidence appears below after reconciliation.</p>}
           {can(state,'owner') && ['waiting','retrying','retrieving'].includes(r.status) && <button type="button" disabled={busy} onClick={() => void run('execution.retrieval.cancel',{agreementId:a.id,version:a.version})}>Cancel retrieval</button>}
         </article>)}

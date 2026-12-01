@@ -53,6 +53,7 @@ test('SIGN-002 records signer changes on the same envelope and reconciles the cu
       await h.owner.command('package.signer.correct', { ...payload, email: copy.email }, { error: 'INVALID' })
       await h.owner.command('package.signer.correct', { ...payload, confirmed: false }, { error: 'CONFIRMATION' })
       await h.owner.command('package.signer.correct', { ...payload, evidence: undefined }, { error: 'INVALID' })
+      await h.owner.command('package.signer.correct', { ...payload, evidence: file('not-a.pdf', Buffer.from('Not a PDF')) }, { error: 'FILE_TYPE' })
       await h.owner.command('package.signer.correct', { ...payload, envelopeId: 'DIFFERENT' }, { error: 'STATUS' })
     }
     const commandId = crypto.randomUUID()
@@ -86,7 +87,68 @@ test('SIGN-002 records signer changes on the same envelope and reconciles the cu
     assert.equal(execution.status, returnKind === 'replacement' ? 'reconciled' : 'needs_review')
     assert.deepEqual(execution.checks.filter(c => !c.ok).map(c => c.check), returnKind === 'replacement' ? [] : ['signers'])
     assert.equal((await agreement(h.owner, f.a.id)).status, returnKind === 'replacement' ? 'executed' : 'out_for_signature')
+    if (returnKind === 'original') {
+      const version = (await agreement(h.owner, f.a.id)).version
+      await h.owner.command('package.signer.correct', { ...payload, version, name: 'Another signer' }, { error: 'STATUS' })
+    }
   }
+})
+
+test('SIGN-002 signer changes end pending execution consent and renewed retrieval uses the current signer', async t => {
+  let returned, completed = false, reads = 0
+  const replacement = { name: 'Robin Delegate', email: 'robin@example.test' }
+  const h = await installation({
+    bindings: { SIGNATURE_DOCUSIGN_TOKEN: 'synthetic-locket' },
+    outboundResponse: request => {
+      const path = new URL(request.url).pathname
+      reads++
+      if (path.endsWith('/recipients')) return Response.json({ signers: [{ ...replacement, status: 'completed', signedDateTime: '2026-10-26T12:00:00Z' }] })
+      if (path.endsWith('/documents/combined')) return new Response(returned)
+      if (path.endsWith('/documents/certificate')) return new Response(pdf('Synthetic completion certificate'))
+      return Response.json({ envelopeId: decodeURIComponent(path.split('/').at(-1)), status: completed ? 'completed' : 'sent', completedDateTime: '2026-10-26T12:00:00Z' })
+    },
+  }); t.after(() => h.close())
+  const { a, approved, pkg, payload } = await sent(h, 'Corrected automatic retrieval')
+  returned = approved
+  const envelopeId = payload(approved).envelopeId
+  await h.owner.command('signature.connection.configure', { provider: 'docusign', baseUrl: 'https://demo.docusign.net/restapi/v2.1', accountId: 'synthetic-locket', version: 0 })
+  const consent = { agreementId: a.id, version: a.version, packageId: pkg.packageId, consent: true }
+  const previous = await h.owner.command('execution.retrieval.authorize', consent)
+  const followup = await h.owner.command('execution.followup.authorize', { ...consent, kind: 'extraction' })
+  let state = await h.owner.state()
+  const waiting = state.executionRetrievals.find(r => r.id === previous.id)
+  assert.equal(waiting.status, 'waiting')
+  assert.equal(state.executionFollowups.find(r => r.id === followup.id).status, 'waiting')
+
+  const correction = { agreementId: a.id, version: a.version, packageId: pkg.packageId, envelopeId, order: 1,
+    reason: 'Provider confirmed the change before signing.', confirmed: true, evidence: file('provider-record.pdf', pdf('Synthetic signer change')) }
+  const correctedEmail = 'alex.corrected@example.test'
+  await h.owner.command('package.signer.correct', { ...correction, name: originalSigner.name, email: correctedEmail })
+  const updated = await agreement(h.owner, a.id)
+  await h.owner.command('package.signer.correct', { ...correction, ...replacement, version: updated.version })
+  state = await h.owner.state()
+  const history = JSON.parse(state.packages.find(p => p.id === pkg.packageId).signer_corrections)
+  assert.equal(history.length, 2)
+  assert.equal(history[1].before.email, correctedEmail)
+  assert.deepEqual(history[1].after, replacement)
+  const cancelled = state.executionRetrievals.find(r => r.id === previous.id)
+  assert.equal(cancelled.status, 'cancelled')
+  assert.equal(JSON.parse(cancelled.outcomes).at(-1).code, 'signer_changed')
+  const cancelledFollowup = state.executionFollowups.find(r => r.id === followup.id)
+  assert.equal(cancelledFollowup.status, 'cancelled')
+  assert.equal(JSON.parse(cancelledFollowup.outcome).code, 'signer_changed')
+  completed = true
+  const beforePoll = reads
+  await h.scheduled(waiting.next_attempt_at)
+  assert.equal(reads, beforePoll)
+  const current = await agreement(h.owner, a.id)
+  assert.equal(current.status, 'out_for_signature')
+  const renewed = await h.owner.command('execution.retrieval.authorize', { ...consent, version: current.version })
+  assert.notEqual(renewed.id, previous.id)
+  state = await h.owner.state()
+  assert.equal(state.executionRetrievals.find(r => r.id === renewed.id).status, 'reconciled')
+  assert.equal(state.agreements.find(r => r.id === a.id).status, 'executed')
+  assert.equal(state.executionFollowups.find(r => r.id === followup.id).status, 'cancelled')
 })
 
 // A valid PDF page containing only graphics: preserve the object lengths and

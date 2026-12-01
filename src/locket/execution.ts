@@ -164,7 +164,16 @@ const recordSignerCorrection: Handler = async (c, p) => {
   return {
     allowed: may.signature,
     result: { packageId: pkg.id, envelopeId, evidenceArtifactId: stored.id },
-    writes: [...stored.writes, sql('UPDATE lk_packages SET signer_corrections=? WHERE id=?', json([...corrections, change]), pkg.id), bump(c, a)],
+    writes: [
+      ...stored.writes,
+      sql('UPDATE lk_packages SET signer_corrections=? WHERE id=?', json([...corrections, change]), pkg.id),
+      sql(`UPDATE lk_execution_retrievals SET status='cancelled',lease_until=NULL,last_error='signer_changed',
+        outcomes=json_insert(outcomes,'$[#]',json(?)),updated_at=? WHERE package_id=? AND status IN ('waiting','retrying','retrieving')`,
+        json({ status: 'cancelled', code: 'signer_changed', actorId: c.actor.id, at: c.now }), c.now, pkg.id),
+      sql(`UPDATE lk_execution_followups SET status='cancelled',outcome=?,updated_at=? WHERE package_id=? AND status='waiting'`,
+        json({ code: 'signer_changed', actorId: c.actor.id, at: c.now }), c.now, pkg.id),
+      bump(c, a),
+    ],
     checks: [...guards, coordinator,
       sql("EXISTS(SELECT 1 FROM lk_packages WHERE id=? AND status='sent' AND envelope_id=? AND signer_corrections=?)", pkg.id, envelopeId, pkg.signer_corrections),
       sql('NOT EXISTS(SELECT 1 FROM lk_executions WHERE package_id=?)', pkg.id)],

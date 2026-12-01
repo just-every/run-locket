@@ -187,8 +187,14 @@ try {
   a = await agreement()
   await running.cmd('package.sent', { agreementId: a.id, version: a.version, packageId: pkg.packageId, envelopeId: 'ENV-PORTABLE' })
   a = await agreement()
+  const replacement = { name: 'Jordan', email: 'jordan@portable.example' }
+  const changePdf = pdf('Synthetic provider confirmation of signer change')
+  const change = await running.cmd('package.signer.correct', { agreementId: a.id, version: a.version, packageId: pkg.packageId,
+    envelopeId: 'ENV-PORTABLE', order: 1, ...replacement, reason: 'The signer delegated in the signing service.',
+    confirmed: true, evidence: file('signer-change.pdf', changePdf) })
+  a = await agreement()
   const returned = Buffer.from(await (await running.request('/api/locket/files/' + pkg.pdfArtifactId)).arrayBuffer())
-  const execution = await running.cmd('execution.record', { agreementId: a.id, version: a.version, envelopeId: 'ENV-PORTABLE', executedOn: '2026-08-01', documentConfirmed: true, signers: [{ name: 'Pat', email: 'pat@portable.example' }], signed: file('signed.pdf', returned), certificate: file('Summary.pdf', pdf('Certificate')) })
+  const execution = await running.cmd('execution.record', { agreementId: a.id, version: a.version, envelopeId: 'ENV-PORTABLE', executedOn: '2026-08-01', documentConfirmed: true, signers: [replacement], signed: file('signed.pdf', returned), certificate: file('Summary.pdf', pdf('Certificate')) })
   assert.equal(execution.status, 'reconciled', 'AGENT-006 clean text-PDF execution precedes archive export')
   assert.equal(execution.checks.find(check => check.check === 'text').ok, true)
   for (const [key, value, quote] of [['end_date', '2028-08-01', 'Obligations last 3 years.'], ['notice_days', '45', 'NDA with Portable Co.']]) {
@@ -203,6 +209,11 @@ try {
   assert.ok(notification, 'NOTIFY-001 has a current event before export')
   await running.cmd('notification.read', { id: notification.id })
   const before = await (await running.request('/api/locket/export')).json()
+  const [signerChange] = JSON.parse(before.records.lk_packages.find(p => p.id === pkg.packageId).signer_corrections)
+  assert.deepEqual(signerChange.after, replacement, 'SIGN-002 exports the corrected signer')
+  assert.equal(signerChange.evidenceArtifactId, change.evidenceArtifactId)
+  assert.equal(before.files.find(f => f.id === change.evidenceArtifactId).base64, changePdf.toString('base64'))
+  assert.ok(before.records.lk_audit.some(e => e.agreement_id === a.id && e.action === 'package.signer.correct' && e.actor_id === signerChange.recordedBy))
   assert.ok(before.records.lk_workflow_history.some(e => e.agreement_id === a.id && e.to_status === 'executed'), 'REPORT-001 observed execution is archived')
   assert.ok(before.records.lk_notifications.some(n => n.id === notification.id && n.read_at), 'NOTIFY-001 read state is archived')
   assert.ok(before.records.lk_notification_deliveries.some(n => n.status === 'suppressed'), 'NOTIFY-001 retains honest local suppression')

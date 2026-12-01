@@ -17,11 +17,12 @@ function secret(env: Bindings, kind: string) {
 async function packageIdentity(c: Ctx, id: string, agreementId: string) {
  const p = await c.db.prepare('SELECT * FROM lk_packages WHERE id=? AND agreement_id=?').bind(id,agreementId).first<any>()
  if (!p || !['sent','completed'].includes(p.status)) fail('STATUS','Choose the exact sent package.',409)
- return canonical({id:p.id,versionId:p.version_id,digest:p.version_digest,manifest:p.manifest,envelope:p.envelope_id})
+ return canonical({id:p.id,versionId:p.version_id,digest:p.version_digest,manifest:p.manifest,envelope:p.envelope_id,
+  ...(p.signer_corrections!=='[]'?{signerCorrections:p.signer_corrections}:{})})
 }
 function packageCheck(binding: string) {
  const b=JSON.parse(binding)
- return sql("EXISTS(SELECT 1 FROM lk_packages p JOIN lk_agreements a ON a.id=p.agreement_id WHERE p.id=? AND p.version_id=? AND p.version_digest=? AND p.manifest=? AND p.envelope_id=? AND p.status IN ('sent','completed') AND a.current_version_id=p.version_id)",b.id,b.versionId,b.digest,b.manifest,b.envelope)
+ return sql("EXISTS(SELECT 1 FROM lk_packages p JOIN lk_agreements a ON a.id=p.agreement_id WHERE p.id=? AND p.version_id=? AND p.version_digest=? AND p.manifest=? AND p.envelope_id=? AND p.signer_corrections=? AND p.status IN ('sent','completed') AND a.current_version_id=p.version_id)",b.id,b.versionId,b.digest,b.manifest,b.envelope,b.signerCorrections??'[]')
 }
 const configure: Handler = async(c,p) => {
  requireRole(c.actor,['owner'],'configure an execution destination')
