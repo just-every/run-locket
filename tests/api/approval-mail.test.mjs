@@ -325,6 +325,207 @@ async function chatStatusUpdatesVerify(t) {
  assert.equal((await requester.state()).chatNotifications.identities.length,0)
 }
 
+async function watchLifecycle(t) {
+  const posts = []
+  const h = await installation({
+    bindings: { APPROVAL_SLACK_TOKEN: 'synthetic-locket-slack', APPROVAL_TEAMS_TOKEN: 'synthetic-locket-teams' },
+    outboundResponse: async request => {
+      if (request.url.includes('auth.test')) return Response.json({ ok: true, user_id: 'service', bot_id: 'bot' })
+      const teams = new URL(request.url).hostname === 'graph.microsoft.com'
+      if (request.method === 'GET') return Response.json(teams ? { value: [{ userId: 'reader' }] } : { ok: true, members: ['reader', 'service'] })
+      posts.push({ channel: teams ? 'teams' : 'slack', body: await request.json() })
+      return Response.json(teams ? { id: String(posts.length) } : { ok: true, ts: String(posts.length) })
+    },
+  })
+  t.after(() => h.close())
+  const { owner } = h
+  const ownerId = (await owner.state()).actor.id
+  const reader = await h.invite('watcher@example.test', 'viewer')
+  const digest = await h.invite('digest-watcher@example.test', 'viewer')
+  const outsider = await h.invite('outside-watch@example.test', 'viewer')
+  const agent = await h.invite('watch-agent@example.test', 'agent')
+  const prefs = { inApp: true, email: false, digest: false, timezone: 'America/New_York' }
+  await reader.command('notification.preferences', prefs)
+  await digest.command('notification.preferences', { ...prefs, email: true, digest: true })
+  for (const channel of ['slack', 'teams']) {
+    await owner.command('notification.chat.identity', { channel, providerId: 'reader', operatorId: reader.id, version: 0 })
+    await owner.command('approval.channel.bind', { channel, operatorId: reader.id, destination: `watch-dm-${channel}`, version: 0 })
+  }
+  await reader.command('notification.chat.preferences', { version: 0, channels: ['slack', 'teams'] })
+  const title = 'Restricted contract 940271'
+  const a = await owner.command('request.create', { title, type: 'nda', restricted: true,
+    party: { name: 'Private watch counterparty', kind: 'customer' }, file: file('draft.pdf', pdf('Confidentiality')), text: 'Confidentiality' })
+  const watch = { agreementId: a.id }
+  const access = (operatorId, grant) => owner.command('access.set', { ...watch, operatorId, grant })
+  const current = () => find(owner, a.id)
+  const watched = async client => (await client.state()).notifications.items.filter(item => item.agreement_id === a.id && item.kind.startsWith('watch_'))
+  await outsider.command('notification.watch', watch, { error: 'NOT_FOUND' })
+  await access(agent.id, 'grant')
+  await agent.command('notification.watch', watch, { error: 'FORBIDDEN' })
+  await access(reader.id, 'grant')
+  await access(digest.id, 'grant')
+  await reader.command('notification.watch', { ...watch, operatorId: digest.id }, { error: 'FORBIDDEN' })
+  const watchId = randomUUID()
+  await reader.command('notification.watch', watch, { commandId: watchId })
+  await reader.command('notification.watch', watch, { commandId: watchId })
+  await reader.command('notification.watch', watch)
+  await digest.command('notification.watch', watch)
+  await owner.command('notification.watch', watch)
+  assert.deepEqual((await reader.state()).watchedAgreementIds, [a.id])
+  assert.deepEqual((await outsider.state()).watchedAgreementIds, [])
+  assert.equal((await reader.state()).audit.filter(row => row.action === 'notification.watch' && row.actor_id !== reader.id).length, 0)
+  assert.equal((await watched(reader)).length, 0, 'Watching does not backfill activity')
+
+  const submitId = randomUUID(), submit = { ...watch, version: (await current()).version }
+  await owner.command('agreement.submit', submit, { commandId: submitId })
+  await owner.command('agreement.submit', submit, { commandId: submitId })
+  const review = (await watched(reader))[0]
+  assert.equal(review.kind, 'watch_review')
+  assert.equal(review.link, `${h.origin}/app#agreement/${a.id}/review`)
+  assert.equal((await watched(reader)).length, 1)
+  assert.equal((await watched(digest)).length, 1)
+  assert.equal((await watched(digest))[0].email_status, 'digest')
+  assert.equal((await owner.state()).notifications.items.filter(item => item.event_key === submitId).length, 1, 'The existing approver notification also counts as the watcher update')
+
+  const reviewing = await current()
+  const approve = { ...watch, version: reviewing.version, versionId: reviewing.current_version_id, kind: 'commercial', decision: 'approved' }
+  const approvalId = randomUUID()
+  await owner.command('approval.decide', approve, { commandId: approvalId })
+  await owner.command('approval.decide', approve, { commandId: approvalId })
+  assert.equal((await watched(reader)).filter(item => item.kind === 'watch_approval_approved').length, 1)
+  assert.equal((await watched(digest)).filter(item => item.kind === 'watch_approval_approved').length, 1)
+
+  await digest.command('notification.unwatch', watch)
+  assert.deepEqual((await digest.state()).watchedAgreementIds, [])
+  assert.ok((await watched(digest)).every(item => item.email_status === 'cancelled'))
+  const signers = [{ name: 'Signer', email: 'signer@example.test' }]
+  const pkg = await owner.command('package.prepare', { ...watch, version: (await current()).version, provider: 'docusign',
+    recipients: signers.map(signer => ({ ...signer, action: 'sign' })) })
+  const send = { ...watch, version: (await current()).version, packageId: pkg.packageId, envelopeId: 'watch-envelope' }
+  const sendId = randomUUID()
+  await owner.command('package.sent', send, { commandId: sendId })
+  await owner.command('package.sent', send, { commandId: sendId })
+  assert.equal((await watched(reader)).filter(item => item.kind === 'watch_signature_sent').length, 1)
+  assert.equal((await watched(digest)).length, 2, 'Unwatch keeps inbox history and stops subsequent updates')
+  assert.equal((await owner.state()).notifications.items.filter(item => item.event_key === sendId).length, 1, 'A signing recipient who watches receives one item')
+
+  await access(reader.id, 'revoke')
+  await reader.command('notification.watch', watch, { commandId: watchId, error: 'NOT_FOUND' })
+  assert.deepEqual((await reader.state()).watchedAgreementIds, [])
+  assert.deepEqual(await watched(reader), [])
+  await digest.command('notification.watch', watch)
+  assert.equal((await watched(digest)).length, 2, 'Watching again does not backfill the signing handoff')
+  const bytes = await (await owner.request('/api/locket/files/' + pkg.pdfArtifactId)).arrayBuffer()
+  const complete = { ...watch, version: (await current()).version, envelopeId: send.envelopeId, documentConfirmed: true,
+    signers, signed: file('signed.pdf', Buffer.from(bytes)), certificate: file('certificate.pdf', pdf('Provider evidence')),
+    executedOn: '2026-10-23', terms: {}, signaturesConfirmed: true }
+  const finishId = randomUUID()
+  assert.equal((await owner.command('execution.record', complete, { commandId: finishId })).status, 'reconciled')
+  await owner.command('execution.record', complete, { commandId: finishId })
+  assert.equal((await current()).status, 'executed')
+  assert.deepEqual(await watched(reader), [])
+  const completed = (await watched(digest)).filter(item => item.kind === 'watch_signature_completed')
+  assert.equal(completed.length, 1)
+  assert.equal(completed[0].link, `${h.origin}/app#agreement/${a.id}/signature`)
+  const archive = await (await owner.request('/api/locket/export')).json()
+  assert.ok(archive.records.lk_request_watches.some(row => row.operator_id === reader.id && row.agreement_id === a.id))
+  assert.deepEqual(archive.records.lk_notifications.filter(row => row.event_key === finishId).map(row => row.recipient_id).sort(), [ownerId, digest.id].sort())
+  for (const channel of ['slack', 'teams']) {
+    const messages = posts.filter(p => p.channel === channel).map(p => JSON.stringify(p.body))
+    assert.equal(messages.length, 3)
+    for (const [index, phase] of ['submitted for review', 'approval was recorded', 'sent for signature'].entries()) {
+      assert.ok(messages[index].includes(phase) && messages[index].includes(a.id))
+      assert.ok(!messages[index].includes(title) && !messages[index].includes('Private watch counterparty'))
+    }
+  }
+  assert.ok(!h.mails.some(mail => mail.to.includes('digest-watcher@example.test') && mail.text.includes(a.id)))
+  const digestTime = new Date(Date.now() + 86_400_000)
+  digestTime.setUTCHours(16, 0, 0, 0)
+  await h.scheduled(digestTime)
+  await h.scheduled(new Date(+digestTime + 3_600_000))
+  const digests = h.mails.filter(mail => mail.to.includes('digest-watcher@example.test') && mail.text.includes(a.id))
+  assert.equal(digests.length, 1)
+  assert.match(digests[0].text, /Signing was completed/)
+  assert.doesNotMatch(digests[0].text, /submitted for review|approval was recorded/)
+
+  const otherCompany = await installation()
+  t.after(() => otherCompany.close())
+  await otherCompany.owner.command('notification.watch', watch, { error: 'NOT_FOUND' })
+  const otherState = await otherCompany.owner.state()
+  assert.deepEqual(otherState.watchedAgreementIds, [])
+  assert.deepEqual(otherState.notifications.items, [])
+}
+
+async function watchDeliveryGuards(t) {
+  const audience = ['reader', 'owner', ...Array.from({ length: 10 }, (_, index) => `colleague-${index}`)]
+  const posts = []
+  let pauseNext = false
+  const membershipRequested = Promise.withResolvers()
+  const resumeMembership = Promise.withResolvers()
+  const h = await installation({
+    bindings: { APPROVAL_SLACK_TOKEN: 'synthetic-locket-slack' },
+    outboundResponse: async request => {
+      if (request.url.includes('auth.test')) return Response.json({ ok: true, user_id: 'service', bot_id: 'bot' })
+      if (request.method === 'GET') {
+        if (pauseNext) {
+          pauseNext = false
+          membershipRequested.resolve()
+          await resumeMembership.promise
+        }
+        return Response.json({ ok: true, members: [...audience, 'service'] })
+      }
+      posts.push(await request.json())
+      return Response.json({ ok: true, ts: String(posts.length) })
+    },
+  })
+  t.after(() => h.close())
+  const { owner } = h
+  const reader = await h.invite('audience-reader@example.test', 'viewer')
+  const people = new Map([['owner', (await owner.state()).actor.id], ['reader', reader.id]])
+  for (const name of audience.slice(2)) people.set(name, (await h.invite(`${name}@example.test`, 'viewer')).id)
+  for (const [providerId, operatorId] of people) {
+    await owner.command('notification.chat.identity', { channel: 'slack', providerId, operatorId, version: 0 })
+  }
+  await owner.command('approval.channel.bind', { channel: 'slack', operatorId: reader.id, destination: 'legal-room', version: 0 })
+  await reader.command('notification.chat.preferences', { version: 0, channels: ['slack'] })
+  const group = await owner.command('audience.save', { name: 'Limited fields', kind: 'group', memberIds: [] })
+  await owner.command('repository.access', { enabled: false, version: 0, grants: [], hiddenFields: [{ audienceId: group.id, fields: ['value'] }] })
+
+  const a = await owner.command('request.create', { title: 'Watched in a shared conversation', type: 'nda',
+    party: { name: 'Contract party', kind: 'customer' }, file: file('draft.pdf', pdf('Confidentiality')), text: 'Confidentiality' })
+  const watch = { agreementId: a.id }
+  const current = () => find(owner, a.id)
+  await reader.command('notification.watch', watch)
+  await owner.command('agreement.submit', { ...watch, version: (await current()).version })
+  assert.equal(posts.length, 1, 'Every mapped authorized member can receive the conversation update')
+
+  const reviewing = await current()
+  pauseNext = true
+  const approval = owner.command('approval.decide', { ...watch, version: reviewing.version, versionId: reviewing.current_version_id,
+    kind: 'commercial', decision: 'approved' })
+  try {
+    await Promise.race([membershipRequested.promise, approval.then(() => assert.fail('Expected a queued chat delivery'))])
+    await reader.command('notification.unwatch', watch)
+    await reader.command('notification.watch', watch)
+  } finally {
+    resumeMembership.resolve()
+    await approval
+  }
+  assert.equal(posts.length, 1, 'Rewatch does not revive a queued update from the old watch')
+  const afterRewatch = await reader.state()
+  assert.ok(afterRewatch.notifications.items.some(item => item.kind === 'watch_approval_approved' && item.agreement_id === a.id))
+  assert.ok(afterRewatch.chatNotifications.deliveries.some(d => d.kind === 'watch_approval_approved' && d.code === 'watch_ended'))
+
+  await owner.command('audience.save', { id: group.id, version: group.version, name: 'Limited fields', kind: 'group', memberIds: [people.get('colleague-9')] })
+  const pkg = await owner.command('package.prepare', { ...watch, version: (await current()).version, provider: 'docusign',
+    recipients: [{ name: 'Signer', email: 'signer@example.test', action: 'sign' }] })
+  await owner.command('package.sent', { ...watch, version: (await current()).version, packageId: pkg.packageId, envelopeId: 'watch-shared-envelope' })
+  assert.equal(posts.length, 1, 'One member losing full-field access withholds the chat update')
+  const afterSend = await reader.state()
+  assert.ok(afterSend.notifications.items.some(item => item.kind === 'watch_signature_sent' && item.agreement_id === a.id))
+  assert.ok(afterSend.chatNotifications.deliveries.some(d => d.kind === 'watch_signature_sent' && d.status === 'cancelled'))
+}
+
 async function chatDeliveryClaimsPreserve(t) {
  let mode='ok',posts=0,ownerId
  const h=await installation({bindings:{APPROVAL_SLACK_TOKEN:'synthetic-locket-1'},outboundResponse:async request=>{
@@ -358,6 +559,8 @@ async function chatDeliveryClaimsPreserve(t) {
 }
 
 test("Chat status updates verify current access and preserve delivery consent", t => exerciseScenarios(t, [
+  ['INTAKE-005 watchers receive one review, approval and signing update per event, with live access and consent', watchLifecycle],
+  ['INTAKE-005 chat sends check the entire audience and cancel an old queued event after rewatch', watchDeliveryGuards],
   ['Chat status updates verify current conversation members before disclosing generic approval and execution links', chatStatusUpdatesVerify],
   ['Chat delivery claims preserve consent, uncertain outcomes, complete membership and current access across retries', chatDeliveryClaimsPreserve],
 ]))

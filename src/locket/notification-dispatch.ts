@@ -7,7 +7,7 @@ import { auditSql, guardSql, type Ctx } from './commands'
 import { sql, type Actor, type Sql } from './model'
 import { notificationSourceChecks, notificationSourceOutcome } from './notification-sources'
 import { activeHumanSql, notificationBatch, notificationCheck, notificationLink, notificationPreferences,
-  notificationReaderSql, notificationWrites, notificationZoneSql, preferenceSql, type NotificationInput, type NotificationRow, type NotificationSource } from './notifications'
+  notificationReaderSql, notificationWrites, notificationZoneSql, preferenceSql, watchNotificationMessage, type NotificationInput, type NotificationRow, type NotificationSource } from './notifications'
 
 const scheduler: Actor = { id: 'locket-scheduler', name: 'Locket scheduler', email: '', role: 'viewer', sessionId: '', operatorVersion: 0 }
 const localMail = (env: Bindings) => env.AUTH_LOCAL === 'true' || (env as { RER_DEMO?: string }).RER_DEMO === '1'
@@ -84,7 +84,7 @@ function message(env: Bindings, delivery: Delivery, items: Candidate[]) {
     renewal_escalation: 'A renewal counteroffer needs your review in Locket.',
   }
   const lines = [delivery.kind === 'digest' ? 'Your daily Locket notifications. Sign in to review them.' : 'A notification is waiting in Locket. Sign in to review it.',
-    ...items.flatMap(({ row }) => [row.event_key.startsWith('obligation-assignment:') ? 'An obligation assignment is waiting in Locket.' : labels[row.kind] ?? 'An agreement update is waiting in Locket.', notificationLink(env, row)])]
+    ...items.flatMap(({ row }) => [row.event_key.startsWith('obligation-assignment:') ? 'An obligation assignment is waiting in Locket.' : watchNotificationMessage(row.kind) ?? labels[row.kind] ?? 'An agreement update is waiting in Locket.', notificationLink(env, row)])]
   return { subject: delivery.kind === 'digest' ? 'Your daily Locket notifications' : 'New notification in Locket', text: lines.join('\n\n'),
     html: lines.map(line => `<p>${line.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;')}</p>`).join('') }
 }

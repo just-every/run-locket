@@ -62,6 +62,7 @@ export interface LocketState extends importReconciliationWorkspace,ServiceLevelW
   orbitIntakeAvailable?: boolean
   orbitDealSources?: { agreement_id: string; origin: string; deal_id: string; products: string }[]
   agreements: Row[]
+  watchedAgreementIds: string[]
   workflowStages: Row[]
   workflowServiceLevels: Row[]
   workflowHistory: Row[]

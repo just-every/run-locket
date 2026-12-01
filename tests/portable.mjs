@@ -115,7 +115,7 @@ async function command(root, args, executable) {
   assert.equal(code, 0, clean(p.output()).slice(-5000));
 }
 async function setup(root, options, port) {
-  const args = ['setup', ...options, '--port', String(port), '--non-interactive', '--no-queue'];
+  const args = ['setup', ...options, '--port', String(port), '--non-interactive', '--no-queue', '--json'];
   try {
     await command(root, args);
   } catch (error) {
@@ -302,6 +302,7 @@ try {
   assert.equal(reviewedDeal.status, 200, await reviewedDeal.clone().text())
   const { proof } = await reviewedDeal.json()
   const created = await running.cmd('request.create', { type: 'nda', party: { name: 'Portable Co', kind: 'partner' }, templateVersionId: tpl.versionId, orbitDeal: { id: deal.id, proof } })
+  await running.cmd('notification.watch', { agreementId: created.id })
   const agreement = async () => (await state()).agreements.find(a => a.id === created.id)
   const report = 'Supplier shall submit a monthly availability report by August 31, 2027.'
   const insurance = 'Supplier must provide a certificate of insurance by 2027-08-31.'
@@ -544,7 +545,7 @@ try {
   })
   const adapted = { ownerId, fieldId, viewId, templateVersionId, oldId, belowId, matchingId }
   await checkSaltmarsh(running, adapted, false)
-  const notification = (await state()).notifications.items.find(n => !n.read_at)
+  const notification = (await state()).notifications.items.find(n => n.kind === 'watch_approval_approved' && !n.read_at)
   assert.ok(notification, 'NOTIFY-001 has a current event before export')
   await running.cmd('notification.read', { id: notification.id })
   const webhooks = (await state()).lifecycleWebhooks
@@ -745,6 +746,7 @@ try {
   const final = await (await running.request('/api/locket/state')).json()
   assert.deepEqual(final.agreements.map(agreement => agreement.id).sort(), [a.id, order.id, amendment.id, reviewDraft.id, intake.id, scan.id, emailDraft.agreement_id, word.a.id, renewalImport.id, family.master.id, family.amendment.id, family.order.id, bakery.id, oldId, belowId, matchingId, restoredRequest].sort())
   assert.equal(final.proposals.find(p => p.id === reviewFinding('term').id).status, 'rejected')
+  assert.deepEqual(final.watchedAgreementIds, [a.id], 'INTAKE-005 the restored owner still watches the agreement')
   assert.equal(final.renewals.find(r => r.agreement_id === a.id).deadline_date, '2028-07-18')
   assert.equal(final.renewals.find(r => r.agreement_id === renewalImport.id).deadline_date, '2031-11-01')
   await running.close()

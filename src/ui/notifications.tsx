@@ -6,7 +6,14 @@ import { Badge, Empty, Field, Form, value } from './controls'
 import { stamp, words } from './format'
 import { zones } from './preferences'
 
-const kindLabel: Record<string,string> = {draft_retention:'Expired draft needs owner review',rule_approval:'Rule approval request',rule_approval_reminder:'Rule approval reminder',rule_approval_escalation:'Rule approval escalation', queue_assignment:'Request assignment',queue_due_soon:'Queue due soon',queue_overdue:'Queue overdue',queue_canceled:'Request canceled',queue_reopened:'Request reopened', assignment: 'Assignment', mention: 'Comment mention', approval: 'Approval request', signature: 'Signature event', deadline: 'Deadline reminder', renewal_escalation: 'Renewal counteroffer needs review' }
+const kindLabel: Record<string,string> = {draft_retention:'Expired draft needs owner review',rule_approval:'Rule approval request',rule_approval_reminder:'Rule approval reminder',rule_approval_escalation:'Rule approval escalation', queue_assignment:'Request assignment',queue_due_soon:'Queue due soon',queue_overdue:'Queue overdue',queue_canceled:'Request canceled',queue_reopened:'Request reopened', assignment: 'Assignment', mention: 'Comment mention', approval: 'Approval request', signature: 'Signature event', deadline: 'Deadline reminder', renewal_escalation: 'Renewal counteroffer needs review' ,
+  watch_review: 'Submitted for review',
+  watch_approval_approved: 'Approval recorded',
+  watch_approval_rejected: 'Approval declined',
+  watch_signature_sent: 'Sent for signature',
+  watch_signature_voided: 'Signing package voided',
+  watch_signature_completed: 'Signing completed',
+}
 const emailLabel: Record<string, string> = {
   pending: 'Email queued',
   queued: 'Email queued',
@@ -27,7 +34,7 @@ export function Notifications({ state, locket }: { state: LocketState; locket: L
   const unread = items.filter(item => item.read_at === null).length
   const shown = items.filter(item => !unreadOnly || item.read_at === null).sort((a, b) => b.created_at - a.created_at)
   return <div className="lk-stack">
-    <div className="lk-titlebar"><div><h1>Notifications</h1><p className="lk-muted">Assignments, mentions, approvals, signature events and deadlines for agreements you can access.</p></div></div>
+    <div className="lk-titlebar"><div><h1>Notifications</h1><p className="lk-muted">Assignments, mentions, approvals, signature events, deadlines and updates to agreements you watch.</p></div></div>
     <ApprovalChannelSettings state={state} locket={locket} personalOnly/>
     <section className="lk-panel" aria-label="Notification inbox">
       <div className="lk-panel-head"><h2>Inbox</h2><span className="lk-muted">{unread} unread</span></div>

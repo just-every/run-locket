@@ -8,6 +8,7 @@ import { defaultZone, usZones } from './business-days'
 import type { Ctx, Handler } from './commands'
 import { bool, fail, oneOf, sql, text, type Actor, type Role, type Sql } from './model'
 import { fullFieldsCheck } from './repository-access'
+import { visibleAgreement } from './records'
 
 export const notificationPeople: Role[] = ['owner', 'counsel', 'approver', 'requester', 'viewer']
 export type NotificationSource = 'approval_mail' | 'approval_reminder' | 'deadline'
@@ -22,13 +23,17 @@ export interface NotificationInput {
 export interface NotificationRow {
   id: string; event_key: string; agreement_id: string; recipient_id: string; kind: string; version_id: string | null; version_digest: string | null
   source_kind: NotificationSource | null; source_id: string | null; created_at: number; read_at: number | null
+  watch_id: string | null
   in_app: number; email_status: string; provider: string | null; provider_message_id: string | null
   code: string | null; delivery_id: string | null
 }
 export interface NotificationPreferences { inApp: boolean; email: boolean; digest: boolean; timezone: string }
 
-export const activeHumanSql = (id: string): Sql => sql(`EXISTS(SELECT 1 FROM oa_operators o WHERE o.id=? AND o.status='active'
-  AND (o.role='owner' OR COALESCE((SELECT r.role FROM lk_roles r WHERE r.operator_id=o.id),'viewer') IN ('owner','counsel','approver','requester','viewer')))`, id)
+export function activeHumanSql(operator: string | Sql): Sql {
+  const id = typeof operator === 'string' ? sql('?', operator) : operator
+  return sql(`EXISTS(SELECT 1 FROM oa_operators o WHERE o.id=${id.sql} AND o.status='active'
+    AND (o.role='owner' OR COALESCE((SELECT r.role FROM lk_roles r WHERE r.operator_id=o.id),'viewer') IN ('owner','counsel','approver','requester','viewer')))`, ...id.params)
+}
 export const notificationReaderSql = (actor: Actor, agreementId: string, id: string): Sql[] => [activeHumanSql(id), visibleSql({ ...actor, id }, agreementId)]
 export const notificationBind = (db: D1Database, statement: Sql) => db.prepare(statement.sql).bind(...statement.params)
 export const notificationBatch = (db: D1Database, statements: Sql[]) => db.batch(statements.map(s => notificationBind(db, s)))
@@ -50,25 +55,50 @@ export async function notificationPreferences(db: D1Database, id: string): Promi
 
 /** Safe inside the business batch: inactive people, agents and inaccessible
  * agreements produce no row; replaying an event never creates another item. */
+function notificationRecipientWrites(c: Ctx, input: Omit<NotificationInput, 'recipientId'>, recipients: Sql, inserted: Sql): Sql[] {
+  const recipient = sql('r.operator_id')
+  const checks = [activeHumanSql(recipient), agreementAccessSql(recipient)]
+  return [sql(`WITH recipients(notification_id,operator_id,watch_id) AS (${recipients.sql})
+    INSERT INTO lk_notifications(id,event_key,agreement_id,recipient_id,kind,source_kind,source_id,created_at,version_id,version_digest,in_app,email_status,code,watch_id)
+    SELECT r.notification_id,?,a.id,r.operator_id,?,?,?,?,
+      CASE WHEN ?='approval' THEN a.current_version_id END,
+      CASE WHEN ?='approval' THEN (SELECT digest FROM lk_versions WHERE id=a.current_version_id) END,
+      COALESCE(p.in_app,1),
+      CASE WHEN p.email=0 THEN 'suppressed' ELSE 'pending' END,
+      CASE WHEN p.email=0 THEN 'email_disabled' END,r.watch_id
+    FROM lk_agreements a CROSS JOIN recipients r LEFT JOIN lk_person_preferences p ON p.operator_id=r.operator_id
+    WHERE a.id=? AND ${checks.map(s => `(${s.sql})`).join(' AND ')} ON CONFLICT DO NOTHING`,
+    ...recipients.params, input.key, input.kind, input.sourceKind ?? null, input.sourceId ?? null, c.now,
+    input.kind, input.kind, input.agreementId, ...checks.flatMap(s => s.params)), ...chatNotificationWrites(inserted)]
+}
+
 export function notificationWrites(c: Ctx, input: NotificationInput): Sql[] {
-  const checks = notificationReaderSql(c.actor, input.agreementId, input.recipientId)
-  const notificationId=crypto.randomUUID()
-  return [sql(`INSERT INTO lk_notifications(id,event_key,agreement_id,recipient_id,kind,source_kind,source_id,created_at,version_id,version_digest,in_app,email_status,code)
-    SELECT ?,?,?,?,?,?,?,?,
-      CASE WHEN ?='approval' THEN (SELECT current_version_id FROM lk_agreements WHERE id=?) ELSE NULL END,
-      CASE WHEN ?='approval' THEN (SELECT v.digest FROM lk_agreements a JOIN lk_versions v ON v.id=a.current_version_id WHERE a.id=?) ELSE NULL END,
-      COALESCE((SELECT in_app FROM lk_person_preferences WHERE operator_id=?),1),
-      CASE WHEN COALESCE((SELECT email FROM lk_person_preferences WHERE operator_id=?),1)=0 THEN 'suppressed' ELSE 'pending' END,
-      CASE WHEN COALESCE((SELECT email FROM lk_person_preferences WHERE operator_id=?),1)=0 THEN 'email_disabled' ELSE NULL END
-    WHERE ${checks.map(s => `(${s.sql})`).join(' AND ')} ON CONFLICT DO NOTHING`,
-    notificationId, input.key, input.agreementId, input.recipientId, input.kind, input.sourceKind ?? null, input.sourceId ?? null, c.now,
-    input.kind, input.agreementId, input.kind, input.agreementId, input.recipientId, input.recipientId, input.recipientId, ...checks.flatMap(s => s.params)), ...chatNotificationWrites(notificationId)]
+  const id = crypto.randomUUID()
+  return notificationRecipientWrites(c, input, sql('SELECT ?,?,NULL', id, input.recipientId), sql('n.id=?', id))
+}
+
+export function watcherNotificationWrites(c: Ctx, agreementId: string, kind: string): Sql[] {
+  const prefix = `${crypto.randomUUID()}:`
+  return notificationRecipientWrites(c, { key: c.commandId, agreementId, kind },
+    sql('SELECT ? || id,operator_id,id FROM lk_request_watches WHERE agreement_id=?', prefix, agreementId),
+    sql('n.event_key=? AND n.id GLOB ?', c.commandId, `${prefix}*`))
+}
+
+export function watchNotificationMessage(kind: string): string | undefined {
+  return ({
+    watch_review: 'An agreement you watch was submitted for review in Locket.',
+    watch_approval_approved: 'An approval was recorded for an agreement you watch in Locket.',
+    watch_approval_rejected: 'An approval was declined for an agreement you watch in Locket.',
+    watch_signature_sent: 'An agreement you watch was sent for signature in Locket.',
+    watch_signature_voided: 'A signing package was voided for an agreement you watch in Locket.',
+    watch_signature_completed: 'Signing was completed for an agreement you watch in Locket.',
+  } as Record<string, string>)[kind]
 }
 
 export function notificationLink(env: Bindings, row: Pick<NotificationRow, 'agreement_id' | 'kind' | 'event_key'>): string {
   if(row.kind==='channel_approval')return requestLink(env,row.event_key.slice('channel-digest:'.length))
   if(row.kind==='renewal_escalation')return `${new URL(env.AUTH_ORIGIN).origin}/app#renewals/${encodeURIComponent(row.agreement_id)}`
-  const section = row.event_key.startsWith('obligation-assignment:') ? 'terms' : /approval/.test(row.kind) ? 'review' : /^queue_/.test(row.kind) ? 'versions' : /signature/.test(row.kind) ? 'signature' : /obligation|deadline/.test(row.kind) ? 'terms' : 'versions'
+  const section = row.event_key.startsWith('obligation-assignment:') ? 'terms' : /approval|^watch_review$/.test(row.kind) ? 'review' : /^queue_/.test(row.kind) ? 'versions' : /signature/.test(row.kind) ? 'signature' : /obligation|deadline/.test(row.kind) ? 'terms' : 'versions'
   return `${new URL(env.AUTH_ORIGIN).origin}/app#agreement/${encodeURIComponent(row.agreement_id)}/${section}`
 }
 
@@ -111,7 +141,35 @@ const markRead: Handler = async (c, p) => {
   }
 }
 
-export const notificationHandlers: Record<string, Handler> = { 'notification.preferences': setPreferences, 'notification.read': markRead }
+export const isWatchCommand = (type: string) => type === 'notification.watch' || type === 'notification.unwatch'
+
+const setWatch = (watching: boolean): Handler => async (c, p) => {
+  requireRole(c.actor, notificationPeople, 'change your request watch')
+  if (p.operatorId !== undefined && p.operatorId !== c.actor.id) fail('FORBIDDEN', 'Change only your own request watch.', 403)
+  const a = await visibleAgreement(c, p.agreementId)
+  const watchEvents = sql(`SELECT n.id FROM lk_notifications n JOIN lk_request_watches w ON w.id=n.watch_id
+    WHERE n.recipient_id=? AND n.agreement_id=? AND w.operator_id=n.recipient_id AND w.agreement_id=n.agreement_id`, c.actor.id, a.id)
+  return {
+    allowed: notificationPeople, result: { agreementId: a.id, watching },
+    checks: notificationReaderSql(c.actor, a.id, c.actor.id),
+    writes: watching ? [
+      sql('INSERT INTO lk_request_watches(id,agreement_id,operator_id) VALUES(?,?,?) ON CONFLICT(agreement_id,operator_id) DO NOTHING', c.commandId, a.id, c.actor.id),
+    ] : [
+      sql(`UPDATE lk_notifications SET email_status='cancelled',code='watch_ended'
+        WHERE email_status IN ('pending','immediate','digest') AND id IN (${watchEvents.sql})`, ...watchEvents.params),
+      sql(`UPDATE lk_chat_deliveries SET status='cancelled',code='watch_ended',completed_at=?
+        WHERE status='queued' AND notification_id IN (${watchEvents.sql})`, c.now, ...watchEvents.params),
+      sql('DELETE FROM lk_request_watches WHERE agreement_id=? AND operator_id=?', a.id, c.actor.id),
+    ],
+    audit: [{ action: watching ? 'notification.watch' : 'notification.unwatch', agreementId: a.id,
+      summary: watching ? 'Watched this request for updates.' : 'Unwatched this request.' }],
+  }
+}
+
+export const notificationHandlers: Record<string, Handler> = {
+  'notification.preferences': setPreferences, 'notification.read': markRead,
+  'notification.watch': setWatch(true), 'notification.unwatch': setWatch(false),
+}
 
 /** No other person's preferences, delivery addresses or inaccessible records. */
 export async function notificationState(env: Bindings, actor: Actor) {

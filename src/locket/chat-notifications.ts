@@ -6,8 +6,8 @@ import { channelLocal, channelScheduler } from './approval-channel-dispatch'
 import { auditSql, guardSql, type Ctx, type Handler } from './commands'
 import { fail, integer, json, list, oneOf, sql, text, type Actor, type Sql } from './model'
 import { notificationSourceChecks } from './notification-sources'
-import { activeHumanSql, notificationBatch, notificationCheck, notificationLink, notificationPeople, notificationPreferences, notificationReaderSql, type NotificationRow } from './notifications'
-import { hiddenFields, policyVersionCheck, repositoryPolicy } from './repository-access'
+import { activeHumanSql, notificationBatch, notificationLink, notificationPeople, notificationPreferences, notificationReaderSql, watchNotificationMessage, type NotificationRow } from './notifications'
+import { fullFieldsCheck, policyVersionCheck, repositoryPolicy } from './repository-access'
 
 export const chatChannels=['slack','teams','nook'] as const
 export const chatTables=['lk_chat_preferences','lk_chat_identities','lk_chat_deliveries']
@@ -37,13 +37,13 @@ const identify:Handler=async(c,p)=>{
 export const chatHandlers:Record<string,Handler>={'notification.chat.preferences':preferences,'notification.chat.identity':identify}
 
 /** Run after the notification insert, inside the same business transaction. */
-export function chatNotificationWrites(notificationId:string):Sql[]{
+export function chatNotificationWrites(notification:Sql):Sql[]{
  return [sql(`INSERT INTO lk_chat_deliveries(id,notification_id,channel,destination,binding_version,preference_version,status)
  SELECT lower(hex(randomblob(16))),n.id,j.value,b.destination,b.version,p.version,'queued'
  FROM lk_notifications n JOIN lk_chat_preferences p ON p.operator_id=n.recipient_id
  JOIN json_each(p.channels) j JOIN lk_approval_channel_bindings b ON b.operator_id=n.recipient_id AND b.channel=j.value
- WHERE n.id=? AND n.kind<>'channel_approval'
- ON CONFLICT(notification_id,channel) DO NOTHING`,notificationId)]
+ WHERE (${notification.sql}) AND n.kind<>'channel_approval'
+ ON CONFLICT(notification_id,channel) DO NOTHING`,...notification.params)]
 }
 interface Delivery {id:string;notification_id:string;channel:string;destination:string;binding_version:number;preference_version:number}
 function provider(env:Bindings,channel:string){
@@ -75,20 +75,33 @@ async function members(c:Ctx,d:Pick<Delivery,'channel'|'destination'>):Promise<s
  return humans
 }
 export async function chatAudienceChecks(c:Ctx,d:Pick<Delivery,'channel'|'destination'>,n:Pick<NotificationRow,'agreement_id'|'recipient_id'>){
- const ids=await members(c,d),checks:Sql[]=[];let recipientPresent=false
- for(const id of ids){
-  const mapping=await c.db.prepare('SELECT operator_id,version FROM lk_chat_identities WHERE channel=? AND provider_id=?').bind(d.channel,id).first<{operator_id:string;version:number}>()
-  if(!mapping)throw new Error('audience_not_authorized')
-  if(mapping.operator_id===n.recipient_id)recipientPresent=true
-  if((await hiddenFields(c.db,{...channelScheduler,id:mapping.operator_id})).length)throw new Error('audience_not_authorized')
-  checks.push(...notificationReaderSql(c.actor,n.agreement_id,mapping.operator_id),sql('EXISTS(SELECT 1 FROM lk_chat_identities WHERE channel=? AND provider_id=? AND operator_id=? AND version=?)',d.channel,id,mapping.operator_id,mapping.version))
- }
- if(!recipientPresent)throw new Error('recipient_not_in_conversation')
- return checks
+ const ids = await members(c, d)
+ const { results: audience } = await c.db.prepare(`SELECT i.provider_id,i.operator_id,i.version FROM lk_chat_identities i
+   JOIN json_each(?) member ON member.value=i.provider_id WHERE i.channel=?`).bind(json(ids), d.channel)
+   .all<{ provider_id: string; operator_id: string; version: number }>()
+ if (audience.length !== ids.length) throw new Error('audience_not_authorized')
+ if (!audience.some(member => member.operator_id === n.recipient_id)) throw new Error('recipient_not_in_conversation')
+ return audience.map(member => [
+   ...notificationReaderSql(c.actor, n.agreement_id, member.operator_id),
+   fullFieldsCheck({ ...c.actor, id: member.operator_id }),
+   sql('EXISTS(SELECT 1 FROM lk_chat_identities WHERE channel=? AND provider_id=? AND operator_id=? AND version=?)',
+     d.channel, member.provider_id, member.operator_id, member.version),
+ ])
+}
+
+/** Check the whole conversation in the same batch as the claim, within D1's per-statement binding limit. */
+export function chatClaimWrites(checks: Sql[], audience: Sql[][], claim: Sql): Sql[] {
+ const groups = [checks, ...audience]
+ const ids = groups.map(() => crypto.randomUUID())
+ return [
+   ...groups.map((group, index) => guardSql(ids[index], group)),
+   claim,
+   sql('DELETE FROM lk_guard WHERE id IN (SELECT value FROM json_each(?))', json(ids)),
+ ]
 }
 async function post(c:Ctx,d:Delivery,n:NotificationRow){
  const p=provider(c.env,d.channel)!,url=notificationLink(c.env,n)
- const message=/approval/.test(n.kind)?'An agreement needs approval in Locket.':n.kind==='signature'?'An agreement has a signature update in Locket.':n.kind==='mention'?'You were mentioned in Locket.':'An agreement has an update in Locket.'
+ const message=watchNotificationMessage(n.kind)??(/approval/.test(n.kind)?'An agreement needs approval in Locket.':n.kind==='signature'?'An agreement has a signature update in Locket.':n.kind==='mention'?'You were mentioned in Locket.':'An agreement has an update in Locket.')
  const escape=(s:string)=>s.replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('"','&quot;')
  const body=d.channel==='teams'?{body:{contentType:'html',content:`${message} <a href="${escape(url)}">Open Locket</a>`}}:{channel:d.destination,text:`${message}\n${url}`,unfurl_links:false,unfurl_media:false}
  const path=d.channel==='teams'?`chats/${encodeURIComponent(d.destination)}/messages`:'chat.postMessage'
@@ -119,12 +132,11 @@ export async function runChatNotifications(env:Bindings,now:number){
   if(np.digest){await finish('suppressed','chat_digest_not_available');continue}
   const policy=await repositoryPolicy(c.db),source=await notificationSourceChecks(c,n)
   if(!source.ready)continue
-  let audience:Sql[]
+  let audience:Sql[][]
   try{audience=await chatAudienceChecks(c,d,n)}catch{await finish('suppressed','audience_unverified');continue}
-  const checks=[...audience,...source.checks,...notificationReaderSql(c.actor,n.agreement_id,n.recipient_id),policyVersionCheck(policy.version),preferenceCheck(n.recipient_id,pref.version),sql('COALESCE((SELECT digest FROM lk_person_preferences WHERE operator_id=?),0)=0',n.recipient_id),sql('EXISTS(SELECT 1 FROM lk_approval_channel_bindings WHERE operator_id=? AND channel=? AND destination=? AND version=?)',n.recipient_id,d.channel,d.destination,d.binding_version)]
-  if(!await notificationCheck(c.db,checks)){await finish('cancelled','authority_or_source_changed');continue}
-  const guard=crypto.randomUUID()
-  try{await notificationBatch(c.db,[guardSql(guard,checks),sql("UPDATE lk_chat_deliveries SET status='sending',attempt_id=?,attempted_at=? WHERE id=? AND status='queued'",attempt,now,d.id),sql('DELETE FROM lk_guard WHERE id=?',guard)])}catch(error){if(!/LOCKET_GUARD/.test(String(error)))throw error;await finish('cancelled','authority_or_source_changed');continue}
+  const checks=[...source.checks,...notificationReaderSql(c.actor,n.agreement_id,n.recipient_id),policyVersionCheck(policy.version),preferenceCheck(n.recipient_id,pref.version),sql('COALESCE((SELECT digest FROM lk_person_preferences WHERE operator_id=?),0)=0',n.recipient_id),sql('EXISTS(SELECT 1 FROM lk_approval_channel_bindings WHERE operator_id=? AND channel=? AND destination=? AND version=?)',n.recipient_id,d.channel,d.destination,d.binding_version)]
+  const claim=sql("UPDATE lk_chat_deliveries SET status='sending',attempt_id=?,attempted_at=? WHERE id=? AND status='queued'",attempt,now,d.id)
+  try{await notificationBatch(c.db,chatClaimWrites(checks,audience,claim))}catch(error){if(!/LOCKET_GUARD/.test(String(error)))throw error;await finish('cancelled','authority_or_source_changed');continue}
   if((await c.db.prepare('SELECT attempt_id FROM lk_chat_deliveries WHERE id=?').bind(d.id).first<{attempt_id:string}>())?.attempt_id!==attempt)continue
   const result=await post(c,d,n).catch(()=>({status:'uncertain',code:'provider_outcome_unknown',id:null}));await finish(result.status,result.code,result.id,true);await observeChat(env,d.channel,result.status==='accepted',result.code??'chat_send_succeeded')
  }

@@ -1,11 +1,11 @@
 import { observeChat } from './connection-observations'
-import { chatAudienceChecks } from './chat-notifications'
+import { chatAudienceChecks, chatClaimWrites } from './chat-notifications'
 // One claimed attempt per delivery, even when the provider outcome is unknown.
 import type { Bindings } from '../auth.server'
 import { mailUnavailableCode, operatorMail } from '../mail.server.mjs'
-import { auditSql, guardSql, type Ctx } from './commands'
+import { auditSql, type Ctx } from './commands'
 import { Problem, sql, type Actor, type Sql } from './model'
-import { notificationCheck, notificationPreferences, type NotificationRow } from './notifications'
+import { notificationBatch, notificationCheck, notificationPreferences, type NotificationRow } from './notifications'
 import { hiddenFields, policyVersionCheck, repositoryPolicy } from './repository-access'
 import { channelEnv, channelPreferences, channelPreferenceCheck } from './approval-channel-config'
 import { readChannelRequest, currentChannelChecks, requestLink, type ChannelRequest } from './approval-channel-requests'
@@ -79,16 +79,17 @@ export async function dispatchApprovalChannels(env:Bindings,now=Date.now(),reque
     continue
    }else checks.push(sql('COALESCE((SELECT digest FROM lk_person_preferences WHERE operator_id=?),0)=0',r.recipient_id))
   }
+  let audience: Sql[][] = []
   if(['slack','teams','nook'].includes(d.channel)&&!channelLocal(env)){
    const restricted=await env.DB.prepare('SELECT restricted FROM lk_agreements WHERE id=?').bind(r.agreement_id).first<{restricted:number}>()
    if(restricted?.restricted){
-    try{checks.push(...await chatAudienceChecks(c,{channel:d.channel,destination:d.destination??''},{agreement_id:r.agreement_id,recipient_id:r.recipient_id}))}
+    try{audience=await chatAudienceChecks(c,{channel:d.channel,destination:d.destination??''},{agreement_id:r.agreement_id,recipient_id:r.recipient_id})}
     catch{await finish('suppressed','audience_unverified');continue}
    }
   }
   if((await hiddenFields(env.DB,{...channelScheduler,id:r.recipient_id})).length||!await notificationCheck(env.DB,checks)){await finish('cancelled','authority_or_record_changed');continue}
-  const guard=crypto.randomUUID()
-  try{await env.DB.batch([guardSql(guard,checks),sql("UPDATE lk_approval_channel_deliveries SET status='sending',attempt_id=?,attempted_at=? WHERE id=? AND status='queued'",attempt,now,d.id),sql('DELETE FROM lk_guard WHERE id=?',guard)].map(s=>env.DB.prepare(s.sql).bind(...s.params)))}catch(error){if(error instanceof Problem||/LOCKET_GUARD/.test(String(error))){await finish('cancelled','authority_or_record_changed');continue}throw error}
+  const claim=sql("UPDATE lk_approval_channel_deliveries SET status='sending',attempt_id=?,attempted_at=? WHERE id=? AND status='queued'",attempt,now,d.id)
+  try{await notificationBatch(env.DB,chatClaimWrites(checks,audience,claim))}catch(error){if(error instanceof Problem||/LOCKET_GUARD/.test(String(error))){await finish('cancelled','authority_or_record_changed');continue}throw error}
   const claimed=await env.DB.prepare('SELECT attempt_id FROM lk_approval_channel_deliveries WHERE id=?').bind(d.id).first<{attempt_id:string}>()
   if(claimed?.attempt_id!==attempt)continue
   const result=await send(c,r,d).catch(()=>({status:'uncertain',code:'provider_outcome_unknown',messageId:null}));await finish(result.status,result.code,result.messageId,true);if(d.channel!=='email'&&result.status!=='suppressed')await observeChat(env,d.channel,result.status==='accepted',result.code??'chat_send_succeeded')

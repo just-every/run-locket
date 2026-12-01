@@ -77,7 +77,7 @@ export function canSee(actor: Actor, agreement: Visible, grants: Set<string>): b
 }
 /** One SQL predicate is shared by reads, commands, notification claims and exports.
  * Group access intersects ACCESS-001. Explicit restricted grants never bypass it. */
-export function agreementAccessSql(id:string, alias='a'):Sql{
+export function agreementAccessSql(operator: string | Sql, alias='a'):Sql{
  // Bind actor and clock once so multi-source guarded commands stay within D1 parameter limits.
  const role=roleSql.replace('?', 'access_actor.operator_id')
  const predicate=`CASE
@@ -98,12 +98,13 @@ export function agreementAccessSql(id:string, alias='a'):Sql{
        AND (json_array_length(json_extract(g.value,'$.departmentIds'))=0 OR department.value IS NOT NULL))
    END`
  // For a negotiated amendment, all reviewed sources remain part of its access boundary.
- return sql(`EXISTS(SELECT 1 FROM (SELECT ? AS operator_id, ? AS checked_at) access_actor
+ const id = typeof operator === 'string' ? sql('?', operator) : operator
+ return sql(`EXISTS(SELECT 1 FROM (SELECT ${id.sql} AS operator_id, ? AS checked_at) access_actor
    WHERE NOT EXISTS(SELECT 1 FROM lk_agreements source
      WHERE (source.id=${alias}.id OR source.id IN (SELECT source_id FROM lk_renewal_amendment_sources WHERE agreement_id=${alias}.id))
        AND NOT ${predicate})
    AND NOT EXISTS(SELECT 1 FROM lk_renewal_amendment_sources inherited
-     WHERE inherited.agreement_id=${alias}.id AND NOT EXISTS(SELECT 1 FROM lk_agreements source WHERE source.id=inherited.source_id)))`,id,Date.now())
+     WHERE inherited.agreement_id=${alias}.id AND NOT EXISTS(SELECT 1 FROM lk_agreements source WHERE source.id=inherited.source_id)))`,...id.params,Date.now())
 }
 /** Same configured policy for a new agreement before its insert exists. */
 export function newAgreementPolicySql(id:string,type:string,department:string):Sql{

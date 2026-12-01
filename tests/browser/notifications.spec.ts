@@ -1,4 +1,4 @@
-import { test, expect } from '@playwright/test'
+import { test, expect, type Page } from '@playwright/test'
 import { randomUUID } from 'node:crypto'
 import { mkdir } from 'node:fs/promises'
 import { join } from 'node:path'
@@ -140,7 +140,45 @@ test(`NOTIFY-001 inbox, explicit mention, read state and personal channels at 14
   }
 })
 
-test('Chat status consent, member mapping, receipts and navigation tooltips at 1440 and 390 pixels',async({page})=>{
+async function watchNotifications(page: Page) {
+  for (const width of [1440, 390]) {
+    const { owner, origin, close } = await productPage(page, { width })
+    try {
+      const a = await owner.command('request.create', { title: 'Watched contract', type: 'nda',
+        party: { name: 'Private counterparty', kind: 'customer' }, file: file('draft.pdf', pdf('Confidentiality')), text: 'Confidentiality' })
+      const current = async () => (await owner.state()).agreements.find((row: { id: string }) => row.id === a.id)
+      await owner.command('agreement.submit', { agreementId: a.id, version: (await current()).version })
+      await page.goto(`${origin}/app#agreement/${a.id}`)
+      const watch = page.getByRole('button', { name: 'Watch', exact: true })
+      const unwatch = page.getByRole('button', { name: 'Unwatch', exact: true })
+      await watch.click()
+      await expect(unwatch).toBeEnabled()
+      await page.reload()
+      await expect(unwatch).toBeEnabled()
+      expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(1)
+
+      const reviewing = await current()
+      await owner.command('approval.decide', { agreementId: a.id, version: reviewing.version,
+        versionId: reviewing.current_version_id, kind: 'commercial', decision: 'approved' })
+      await page.reload()
+      await page.getByRole('navigation', { name: 'Locket', exact: true }).getByRole('link', { name: 'Notifications', exact: true }).click()
+      const inbox = page.getByRole('region', { name: 'Notification inbox', exact: true })
+      const item = inbox.getByRole('article', { name: 'Approval recorded notification', exact: true })
+      await expect(item).toHaveCount(1)
+      await expect(item).not.toContainText('Private counterparty')
+      await item.getByRole('link', { name: 'Open agreement', exact: true }).click()
+      await expect(page).toHaveURL(new RegExp(`#agreement/${a.id}/review$`))
+      await unwatch.click()
+      await expect(watch).toBeEnabled()
+      await page.reload()
+      await expect(watch).toBeEnabled()
+    } finally { await close() }
+  }
+}
+
+test('INTAKE-005 chat status consent, member mapping, receipts and navigation tooltips at 1440 and 390 pixels',async({page})=>{
+ test.setTimeout(360_000)
+ await test.step('Watch and Unwatch persist and control inbox updates', () => watchNotifications(page))
  for(const width of [1440,390]){
   const posts:any[]=[],replies:any[]=[]
   const product=await productPage(page,{width,bindings:{APPROVAL_SLACK_TOKEN:'synthetic-locket-1',CHAT_SLACK_SIGNING_SECRET:'synthetic-locket-signing'},outboundResponse:async(request:Request)=>{

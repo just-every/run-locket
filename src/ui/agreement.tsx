@@ -62,6 +62,7 @@ export function AgreementPage({ state, id, tab, shown: shownNumber, passage, loc
   const comments = shown ? state.comments.filter(c => c.version_id === shown.id).length : 0
   const hasParty = state.parties.some(p => p.id === a.party_id)
   const docx = original?.filename?.toLowerCase().endsWith('.docx')
+  const watching = state.watchedAgreementIds.includes(a.id)
   return (
     <div className="lk-agreement">{state.fieldAccess.documentsWithheld&&<p className="lk-note">Unredacted documents and some fields are withheld from your role.</p>}
       {!needsIroncladOriginal && <TopTools><VersionChips state={state} a={a} shown={shown} base={base} onBase={n => setBaseNumber(n)} adding={adding} onAdding={setAdding} /></TopTools>}
@@ -74,6 +75,10 @@ export function AgreementPage({ state, id, tab, shown: shownNumber, passage, loc
           </p>
           {route.length > 0 && <div className="lk-progress" role="progressbar" aria-label="Approvals decided" aria-valuemin={0} aria-valuemax={route.length} aria-valuenow={decided}><span style={{ width: `${(decided / route.length) * 100}%` }} /></div>}
           {parent && <p className="lk-muted">{a.relation?.replace('_', ' ')} <a href={`#agreement/${parent.id}`}>{parent.reference} {parent.title}</a></p>}
+          {state.actor.role !== 'agent' && <button type="button" className="lk-small" disabled={locket.busy}
+            onClick={() => void locket.run(watching ? 'notification.unwatch' : 'notification.watch', { agreementId: a.id })}>
+            {watching ? 'Unwatch' : 'Watch'}
+          </button>}
         </div>
         <dl className="lk-doc-meta">
           <div><dt>Needed by</dt><dd>{day(a.needed_by)}</dd></div>
