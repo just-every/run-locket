@@ -863,7 +863,7 @@ The owner archive additionally returns `importJournal` entries `{batchId,kit,job
 
 ## SpotDraft Repository report (`MOVE-004`)
 
-The owner sends `import.preview {kit:"spotdraft-report",label,manifest,dateFormat?,fallbackType?,entityId?}`
+The owner sends `import.preview {kit:"spotdraft-report",label,manifest,dateFormat,fallbackType?,entityId?}`
 with the original report in `manifest`. Apply the batch with its reviewed
 fingerprint and current version. If an apply request returns `applying`, use
 the returned version to continue. `import.undo` can cancel a preview or an

@@ -132,7 +132,7 @@
       "executable": false
     },
     "API.md": {
-      "sha256": "45f39b1485b8dac4c40ddebb2db15f5b08732f717ef9613daac3ad5ec70b2af1",
+      "sha256": "ede43e0774d2363af0ef80f8d23377f4b9c90f12bed08a0323fcd496e6c65a93",
       "executable": false
     },
     "base-copies.json": {
@@ -6360,7 +6360,7 @@
       "executable": false
     },
     "tests/portable.mjs": {
-      "sha256": "0ff7fdd51f9c0e62bfa6f7b08098b0df45e13c83e88441d352843d8abadb8328",
+      "sha256": "191ae0b1f0a082cef6e0f70b438b0e9eb9f01aed49342deb02ead949412441e2",
       "executable": false
     },
     "tests/runtime.mjs": {

@@ -200,7 +200,7 @@ try {
   let batch = (await state()).imports.find(b => b.id === dry.batchId)
   await running.cmd('import.apply', { batchId: batch.id, version: batch.version, fingerprint: batch.fingerprint })
   const report = Buffer.from('Contract Link,Contract Name,Counterparty Name,Expiration Date,Department\r\nhttps://app.spotdraft.com/contracts/v2/639001,Portable report agreement,Portable report party,2029-01-01,Legal\r\n')
-  const spotDraft = await running.cmd('import.preview', { kit: 'spotdraft-report', label: 'Portable SpotDraft move-in', manifest: file('report.csv', report) })
+  const spotDraft = await running.cmd('import.preview', { kit: 'spotdraft-report', label: 'Portable SpotDraft move-in', dateFormat: 'iso', manifest: file('report.csv', report) })
   const spotDraftBatch = (await state()).imports.find(b => b.id === spotDraft.batchId)
   await running.cmd('import.apply', { batchId: spotDraftBatch.id, version: spotDraftBatch.version, fingerprint: spotDraftBatch.fingerprint })
   const notification = (await state()).notifications.items.find(n => !n.read_at)
