@@ -19,12 +19,12 @@ import { fileInput, isDocx, isPdf, PDF, storeArtifact, type FileInput } from './
 import type { Ctx, Handler, Outcome } from './commands'
 import { docxText } from './docx'
 import { importWordReview } from './word-review-records'
-import { agreementReference, bool, fail, json, list, money, object, oneOf, optionalDate, optionalText, parse, sha256, sql, text, timezone, type Sql } from './model'
+import { agreementReference, bool, fail, json, list, money, object, oneOf, optionalDate, optionalText, parse, sha256, sql, text, timezone, unconfirmedEmailPartyId, type Sql } from './model'
 import { agreementGuards, bump, invalidateApprovals, requireStatus, statusAfterChange, versionDigest, versionsOf, visibleAgreement, type AgreementRow } from './records'
 
 export const agreementTypes = ['customer', 'supplier', 'nda', 'amendment', 'order_form', 'other'] as const
 import { relations } from './family-relations'
-import { livePartyId, partyInsert, unconfirmedEmailPartyId, visibleParty } from './counterparties'
+import { livePartyId, partyInsert, visibleParty } from './counterparties'
 import { entityById, entityForNewAgreement, entityValues, requireEntityScope, type EntityRow } from './entities'
 
 import { installationSettings } from './installation'

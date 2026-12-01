@@ -12,6 +12,7 @@ export function RequestQueue({state,locket}:{state:LocketState;locket:Locket}){
  const requests=state.agreements.filter(a=>a.origin==='intake'&&(!type||a.type===type)&&(!team||work.find(w=>w.agreement_id===a.id)?.team_id===team)&&(!mine||work.find(w=>w.agreement_id===a.id)?.assignee_id===state.actor.id)&&(status==='open'?['draft','in_review','approved','out_for_signature'].includes(a.status):a.status===status))
  return <div className="lk-stack">
  <div className="lk-titlebar"><div><h1>Request queue</h1><p className="lk-muted">Assignments, next actions and business-day service levels for requests you can access.</p></div><a className="lk-button" href="#new">New request</a></div>
+ {state.actor.role==='owner'&&<HeldIntakeMail state={state} locket={locket}/>}
  <section className="lk-panel" aria-label="Queue filters"><div className="lk-grid2">
  <Field label="Queue type"><select value={type} onChange={e=>setType(e.target.value)}><option value="">All types</option>{Object.entries(typeLabel).map(([id,label])=><option key={id} value={id}>{label}</option>)}</select></Field>
  <Field label="Queue team"><select value={team} onChange={e=>setTeam(e.target.value)}><option value="">All teams</option>{[...new Set(work.map(w=>w.team_id).filter(Boolean))].map(id=><option key={id} value={id}>{state.intakeAudiences.find(g=>g.id===id)?.name??'Assigned team'}</option>)}</select></Field>
@@ -20,14 +21,15 @@ export function RequestQueue({state,locket}:{state:LocketState;locket:Locket}){
  </div><p>{requests.length} requests</p></section>
  <section className="lk-panel" aria-label="Requests">
  {!requests.length&&<Empty>No requests match these filters.</Empty>}
- {requests.map(a=>{const w=work.find(w=>w.agreement_id===a.id);return <article className="lk-card" data-request-id={a.id} key={a.id}>
+ {requests.map(a=>{const w=work.find(w=>w.agreement_id===a.id);const email=state.emailIntake?.messages.find(m=>m.agreement_id===a.id&&m.needs_details);return <article className="lk-card" data-request-id={a.id} key={a.id}>
  <div className="lk-panel-head"><h2><a href={`#agreement/${a.id}`}>{a.title}</a></h2><Badge value={a.status}/>{w&&<Badge value={w.sla} label={w.sla.replaceAll('_',' ')} tone={w.sla==='overdue'?'bad':w.sla==='due_soon'?'warn':'neutral'}/>}</div>
+ {email?.subject&&<p className="lk-muted" style={{overflowWrap:'anywhere'}}>Suggested title · {email.subject}</p>}
  <dl className="lk-grid2"><div><dt>Responsible person</dt><dd>{personName(state,a.owner_id)}</dd></div><div><dt>Assignee</dt><dd>{personName(state,w?.assignee_id??a.owner_id)}</dd></div><div><dt>Stage · needed by</dt><dd>{w?.stage??a.status} · {a.needed_by??'Not set'}</dd></div><div><dt>Age · service level</dt><dd>{Math.floor(Math.max(0,state.now-a.created_at)/86400000)} days · {w?`${w.business_days} business days; due ${when(w.due_at)}`:'Not recorded'}</dd></div></dl>
- <p>Next action: {a.status==='cancelled'?'Review cancellation before reopening':a.status==='draft'?'Complete documents and submit for review':a.status==='in_review'?'Review findings and obtain approvals':a.status==='approved'?'Prepare signature package':a.status==='out_for_signature'?'Wait for execution evidence':'No open action'}</p>
+ <p>Next action: {a.status==='cancelled'?'Review cancellation before reopening':a.status==='draft'?(email?'Confirm email request details':'Complete documents and submit for review'):a.status==='in_review'?'Review findings and obtain approvals':a.status==='approved'?'Prepare signature package':a.status==='out_for_signature'?'Wait for execution evidence':'No open action'}</p>
  <QueueActions state={state} a={a} locket={locket}/>
  </article>})}
  </section>
- {state.actor.role==='owner'&&<><HeldIntakeMail state={state} locket={locket}/><QueueRules state={state} locket={locket}/><IntakeAudiences state={state} locket={locket}/></>}
+ {state.actor.role==='owner'&&<><QueueRules state={state} locket={locket}/><IntakeAudiences state={state} locket={locket}/></>}
  </div>
 }
 function QueueActions({state,a,locket}:{state:LocketState;a:Row;locket:Locket}){

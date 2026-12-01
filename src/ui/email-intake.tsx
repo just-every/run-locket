@@ -24,7 +24,7 @@ export function HeldIntakeMail({ state, locket }: { state: LocketState; locket: 
     {intake.held.map(message => <details className="lk-disclosure" key={message.id}>
       <summary>{message.subject ?? 'Email without a subject'}</summary>
       <p>{message.reason}</p>
-      <MailMessage message={message} sender={message.sender_email ?? 'Unknown sender'} files={state.artifacts.filter(file => file.source_system === 'email-intake-held' && file.source_id === message.id)} />
+      <MailMessage message={message} sender={message.sender_email ?? 'Unknown sender'} files={state.artifacts.filter(file => file.agreement_id === null && file.source_system === 'email-intake-held' && file.source_id === message.id)} />
       <p><a href="#new">Start a request manually</a></p>
       <button className="lk-button" type="button" disabled={locket.busy} onClick={() => void locket.run('email-intake.dismiss', { id: message.id })}>Dismiss and remove email</button>
     </details>)}

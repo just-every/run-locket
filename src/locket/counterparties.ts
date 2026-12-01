@@ -6,10 +6,8 @@
 // negotiation lose their approvals, and the duplicate stays as merged history.
 import { agreementAccessSql, may, requireRole } from './access'
 import type { Ctx, Handler } from './commands'
-import { fail, integer, list, object, oneOf, optionalText, sql, text, type Sql } from './model'
+import { fail, integer, list, object, oneOf, optionalText, sql, text, unconfirmedEmailPartyId, type Sql } from './model'
 import { invalidateApprovals } from './records'
-
-export const unconfirmedEmailPartyId = 'email-intake-unconfirmed'
 
 export const partyKinds = ['customer', 'supplier', 'partner', 'other'] as const
 export const noticeMethods = ['email', 'post', 'courier', 'hand'] as const

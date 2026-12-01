@@ -111,6 +111,17 @@ test('INTAKE-003 verifies relay admission, keeps exact forwarded files, threads 
   const replay = await deliver({ ...root, from: held.sender_email, subject: held.subject, attachments: [file('held.pdf', schedule)] })
   assert.equal(replay.status, 200, await replay.text())
   assert.equal((await h.owner.state()).emailIntake.held.some(message => message.id === held.id), false)
+
+  await h.owner.command('draft.delete', { agreementId: draft.id, version: confirmed.agreements[0].version, reason: 'Duplicate request' })
+  for (const message of [root, reply]) {
+    const retried = await deliver(message)
+    assert.equal(retried.status, 200, await retried.text())
+  }
+  const deleted = await h.owner.state()
+  assert.equal(deleted.agreements.length, 0)
+  assert.equal(deleted.emailIntake.messages.length, 0)
+  assert.equal(deleted.emailIntake.held.length, 2)
+  assert.equal((await h.owner.request('/api/locket/files/' + original.id)).status, 404)
 })
 
 test('INTAKE-003 holds new email when a published form requires native intake', async t => {

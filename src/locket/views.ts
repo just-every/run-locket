@@ -1,5 +1,4 @@
 import { emailIntakeState, heldEmailSource } from './email-intake'
-import { unconfirmedEmailPartyId } from './counterparties'
 import { pdfRenditions } from './pdf-renditions'
 import { preparedProposals } from './agent-provenance'
 import { questionWorkspace } from './repository-questions'
@@ -39,7 +38,7 @@ import type { Bindings } from '../auth.server'
 import { canSee, fullReaders, grantsFor, may, requireRole } from './access'
 import { encodeBase64, readArtifactBytes } from './artifacts'
 import { diffLines } from './diff'
-import { fail, parse, type Actor } from './model'
+import { fail, parse, unconfirmedEmailPartyId, type Actor } from './model'
 import { bulkReminderOperations } from './bulk-reminder-operations'
 import { bulkReminderSchedules } from './bulk-reminders'
 import { routing } from './review'
@@ -72,6 +71,9 @@ async function visibleIds(env: Bindings, actor: Actor) {
 }
 const mine = <T extends { agreement_id: string | null }>(rows: T[], ids: Set<string>) => rows.filter(r => r.agreement_id === null || ids.has(r.agreement_id))
 
+const ownerOnlyArtifact = (file: { source_system: string | null; agreement_id: string | null }) =>
+  file.source_system === 'ironclad-api' || (file.agreement_id === null && file.source_system === heldEmailSource)
+
 /** An intake proposal for a restricted request names no agreement yet: only its preparer, the owner and counsel see it. */
 export function seesIntake(actor: Actor, p: { kind: string; payload: string; prepared_by: string }) {
   return p.kind !== 'intake' || parse<{ restricted?: unknown }>(p.payload).restricted !== true || fullReaders.includes(actor.role) || p.prepared_by === actor.id
@@ -83,7 +85,7 @@ export async function state(env: Bindings, actor: Actor, scheduledReport?: Sched
   const db = env.DB
   const { agreements, ids, hiddenParties } = await visibleIds(env, actor)
   const versions = mine(await all(db, 'SELECT id, agreement_id, number, kind, label, template_version_id, fields, text, text_source, digest, created_by, created_at FROM lk_versions ORDER BY number'), ids)
-  const candidateArtifacts = mine(await all(db, 'SELECT id, agreement_id, version_id, role, filename, media_type, size, sha256, source_system, source_id, provenance, imported, uploaded_by, uploaded_at FROM lk_artifacts ORDER BY uploaded_at'), ids).filter(f => actor.role === 'owner' || !['ironclad-api', heldEmailSource].includes(f.source_system))
+  const candidateArtifacts = mine(await all(db, 'SELECT id, agreement_id, version_id, role, filename, media_type, size, sha256, source_system, source_id, provenance, imported, uploaded_by, uploaded_at FROM lk_artifacts ORDER BY uploaded_at'), ids).filter(f => actor.role === 'owner' || !ownerOnlyArtifact(f))
   const artifacts=[]
   for(const artifact of candidateArtifacts){const provenance=JSON.parse(artifact.provenance);if(provenance.kind==='service_level_evidence'&&!await canReadServiceSources(db,actor,JSON.stringify(provenance.sources)))continue;if(provenance.kind!=='renewal_brief'||await canReadBrief(db,actor,{sources:JSON.stringify(provenance.sources)}))artifacts.push(artifact)}
   const routes: Record<string, unknown> = {}
@@ -242,7 +244,7 @@ export async function download(env: Bindings, actor: Actor, id: string): Promise
   requireRole(actor, may.read, 'download files')
   if((await hiddenFields(env.DB,actor)).length&&!(await approvedRenditions(env.DB,actor)).some(r=>r.artifact_id===id))fail('FIELD_ACCESS','Only current counsel-approved renditions may be downloaded by this role.',403)
   const artifact = await env.DB.prepare('SELECT * FROM lk_artifacts WHERE id=?').bind(id).first<any>()
-  if(['ironclad-api', heldEmailSource].includes(artifact?.source_system)&&actor.role!=='owner')fail('NOT_FOUND','No file you can access has that identity.',404)
+  if (artifact && ownerOnlyArtifact(artifact) && actor.role !== 'owner')fail('NOT_FOUND','No file you can access has that identity.',404)
   const { ids } = await visibleIds(env, actor)
   if (!artifact || (artifact.agreement_id && !ids.has(artifact.agreement_id))) fail('NOT_FOUND', 'No file you can access has that identity.', 404)
   if(JSON.parse(artifact.provenance).kind==='service_level_evidence'&&!await canReadServiceSources(env.DB,actor,JSON.stringify(JSON.parse(artifact.provenance).sources)))fail('NOT_FOUND','Some monitoring evidence sources are no longer accessible.',404)

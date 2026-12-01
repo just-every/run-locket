@@ -8,7 +8,6 @@ import { guardSql, runCommand, type Ctx, type Handler, type Outcome } from './co
 import { guardRecordedAddresses } from './erasure-addresses'
 import { canonical, fail, list, object, optionalText, Problem, sha256, sql, text, type Actor } from './model'
 import { agreementGuards, bump, visibleAgreement } from './records'
-import { hiddenFields } from './repository-access'
 
 export const heldEmailSource = 'email-intake-held'
 const path = '/api/locket/email-intake/inbound'
@@ -116,7 +115,7 @@ async function matchOperator(env: Bindings, sender: string) {
   return await env.DB.prepare(`SELECT 1 WHERE ${check.sql}`).bind(...check.params).first() ? actor : null
 }
 
-const heldArtifactClause = "source_system='email-intake-held' AND source_id=?"
+const heldArtifactClause = "agreement_id IS NULL AND source_system='email-intake-held' AND source_id=?"
 const isAttachmentPolicy = (error: unknown) => error instanceof Problem && ['FORM_REQUIRED', 'FIELDS', 'FIELD_ACCESS', 'FORBIDDEN', 'ASSIGNMENT'].includes(error.code)
 
 async function receive(env: Bindings, message: InboundMessage) {
@@ -214,8 +213,9 @@ export async function emailIntakeResponse(request: Request, env: Bindings): Prom
 export async function emailIntakeState(env: Bindings, actor: Actor, ids: Set<string>) {
   const db = env.DB
   const shared = 'id,agreement_id,sender_id,sender_email,subject,body,reason,needs_details,received_at'
-  const messages = (await hiddenFields(db, actor)).length ? [] : (await db.prepare(`SELECT ${shared}
-    FROM lk_email_intake_messages WHERE status='attached' ORDER BY received_at,id`).all<EmailMessage>()).results.filter(m => ids.has(m.agreement_id!))
+  const messages = ids.size ? (await db.prepare(`SELECT ${shared} FROM lk_email_intake_messages
+    WHERE status='attached' AND agreement_id IN (SELECT value FROM json_each(?)) ORDER BY received_at,id`)
+    .bind(JSON.stringify([...ids])).all<EmailMessage>()).results : []
   const held = actor.role !== 'owner' ? [] : (await db.prepare(`SELECT ${shared}
     FROM lk_email_intake_messages WHERE status='held' ORDER BY received_at,id LIMIT 50`).all<EmailMessage>()).results
   return { address: may.intake.includes(actor.role) ? intakeAddress(env) : null, messages, held }

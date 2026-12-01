@@ -1,6 +1,7 @@
 // Shared types, errors and input validation for Locket's server modules.
 
 export type Role = 'owner' | 'counsel' | 'approver' | 'requester' | 'viewer' | 'agent'
+export const unconfirmedEmailPartyId = 'email-intake-unconfirmed'
 export const roles: Role[] = ['owner', 'counsel', 'approver', 'requester', 'viewer', 'agent']
 
 export interface Actor {
