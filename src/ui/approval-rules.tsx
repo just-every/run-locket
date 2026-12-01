@@ -43,7 +43,7 @@ function RuleDesigner({state,locket}:{state:LocketState;locket:Locket}){
  </div></Form>
  {preview&&<div role="status" aria-label="Approval rule preview"><h3>Required approval stages</h3>{preview.length?<ol>{preview.map((r,i)=><li key={i}>Stage {r.order}: {r.name} · {personName(state,r.approverId)}</li>)}</ol>:<p>No extra approver matches. Existing commercial and legal-exception approval still apply.</p>}</div>}
  <button type="button" disabled={locket.busy||draft.previewed_version!==draft.version} onClick={()=>void locket.run('approval.rules.publish',{version:draft.version})}>Publish approval rules</button>
- {draft.published_id&&<p className="lk-muted">A published version is available to new review requests.</p>}</>}
+ {draft.published_id&&<p className="lk-muted">New requests use the published rules. Existing requests keep the rules captured when they were created.</p>}</>}
  </>
 }
 export function ApprovalRoutingInputs({state,a,locket}:{state:LocketState;a:Row;locket:Locket}){

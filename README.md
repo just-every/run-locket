@@ -69,8 +69,9 @@ readiness is bounded and failure stops the owned processes.
 
 Missing non-interactive setup answers exit 3 and name the manifest fields.
 Read `rer-setup.json` and pass a private, mode-0600 JSON object keyed by those
-names using `rer setup --answers PATH --non-interactive`,
-for example `{"OWNER_EMAIL":"owner@example.com"}`. Secret values stay in
+names using `rer setup --answers .env.setup-answers.json --non-interactive`.
+The answers path is relative to the checkout. An example payload is
+`{"OWNER_EMAIL":"owner@example.com"}`. Secret values stay in
 private inputs and never go in command arguments. A setup rerun with the saved
 owner and origin preserves existing owner/data and exact private settings.
 Conflicting saved identity or origin reports an actionable recovery path.
@@ -131,6 +132,11 @@ and exportable, and publish an intake workflow for your business. Start with
 the [adaptation guide](docs/adapt-a-business.md) and the
 [Kettle & Crumb example](examples/kettle-and-crumb/README.md).
 
+To adapt an installation, follow [field and approval configuration](docs/field-and-approval-configuration.md)
+or run the [Saltmarsh Outdoor Co. example](examples/saltmarsh-outdoor/README.md).
+Use [the backup and upgrade guide](docs/backup-and-restore.md) to
+rehearse recovering the adapted data and source together.
+
 ## Edition notes
 
 Private HTTP routes and Start functions must authorize native sessions inside
@@ -154,10 +160,9 @@ in the adapter. Setup must preserve existing local owner/data and exact private
 settings on reruns. Never create a second owner or rotate secrets implicitly.
 
 Local durable data lives in `.wrangler/state`; private settings default to
-`.dev.vars` with mode 0600. Local export/import covers declared supported
-resources and excludes owner/auth, private settings and transient
-runtime state. Every first-party seed verifies local export/import/export
-equivalence across its supported resources. Preserve applied migration history
+`.dev.vars` with mode 0600. Local export/import covers data and retained operator
+identities. It excludes sessions, private settings and transient runtime state.
+The portability test verifies restoration of records and file bytes. Preserve applied migration history
 and require forward migrations for schema changes. Remote transfer is supported
 only when the adapter covers all required resources.
 

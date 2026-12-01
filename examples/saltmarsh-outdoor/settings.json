@@ -1,0 +1,23 @@
+{
+  "field": {
+    "name": "Receiving lane",
+    "kind": "pick_list",
+    "agreementTypes": ["supplier"],
+    "helpText": "Choose the receiving lane the Maine warehouse should plan for. Use Oversize freight for palletized or long items that require the loading dock.",
+    "requiredStages": ["draft"],
+    "editRoles": ["owner", "counsel", "approver", "requester"],
+    "options": ["Standard cartons", "Oversize freight", "Direct to customer"]
+  },
+  "approvalRule": {
+    "name": "Saltmarsh owner review for high-value supplier agreements",
+    "order": 1,
+    "when": {"type": "supplier", "minimumValue": "25000"}
+  },
+  "template": {
+    "name": "Saltmarsh supplier receiving addendum",
+    "type": "supplier",
+    "body": "Saltmarsh Outdoor Co. receiving instructions for {{counterparty}}. Email the warehouse contact on the purchase order to book a dock appointment before shipping pallets. Include the purchase order number and carton count with the shipment.",
+    "fields": [],
+    "clauses": []
+  }
+}

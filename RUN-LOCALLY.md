@@ -114,6 +114,12 @@ this computer set differently (each distinct pin keeps its own copy), and about
 a checkout on another volume than your home folder, where pnpm cannot clone
 packages from its store.
 
+In a Cloud shell where the pinned pnpm download fails, follow the npm install
+and PATH command printed by `rer`. If setup in a Linux container stalls while
+stopping its temporary Worker, run `tini -s -g -- rer dev --foreground` with
+Tini installed so exited child processes are reaped. For browser checks, unset
+an inherited `NODE_PATH` before using the checkout's Playwright.
+
 After `RER_READY`, a seed with dev identity prints `RER_SIGNED_IN EMAIL`
 and `RER_OPEN URL`: open that URL on this computer and the app opens signed in
 as the owner, at `/setup` until first-run is finished. Legacy `rer dev --login`
@@ -151,8 +157,9 @@ below their own floor, described next.
 
 Missing non-interactive setup answers exit 3 and name the manifest fields.
 Read `rer-setup.json` and pass a private, mode-0600 JSON object keyed by those
-names using `rer setup --answers PATH --non-interactive`,
-for example `{"OWNER_EMAIL":"owner@example.com"}`. Secret values stay in
+names using `rer setup --answers .env.setup-answers.json --non-interactive`.
+The runner takes a relative path inside the checkout. Use a gitignored filename.
+An example payload is `{"OWNER_EMAIL":"owner@example.com"}`. Secret values stay in
 private inputs and never go in command arguments. A setup rerun with the saved
 owner and origin preserves existing owner/data and exact private settings.
 Conflicting saved identity or origin reports an actionable recovery path.
@@ -232,9 +239,11 @@ rer dev
 
 Stop the running app so no operation can write during the backup. Export saves
 its domain data before reset removes the local installation. Reset makes the
-destination empty, as import requires. Import restores the saved domain data;
-setup then establishes the owner and private local configuration excluded from
-the archive. Start development to use the restored installation.
+destination empty, as import requires. Import restores domain data and the
+operator identities it references. Use the original owner email in setup to
+prepare fresh local configuration and sign-in. Start development to use the
+restored installation. For a rehearsal that keeps the original checkout
+intact, follow [the fresh-checkout procedure](docs/backup-and-restore.md#rehearse-recovery-in-a-fresh-checkout).
 
 Other supported operations are `rer verify`, `rer deploy` and `rer describe`.
 
@@ -247,8 +256,9 @@ operations and ambiguous or linked state.
 
 Local export creates a private archive with an integrity receipt and explicit
 exclusions. Import validates the archive and restores into an empty destination.
-After import, run setup to establish the owner and local configuration. Auth,
-private settings and transient runtime state are excluded. Locket also supports
+After import, run setup with the original owner email to prepare local
+configuration. Sessions, private settings and transient runtime state are
+excluded. Locket also supports
 `rer export --target remote --output exports/hosted.rer` for the recorded
 production owner-account deployment, with the deploying account's Cloudflare
 credentials. Hosted import is refused. Restore into an empty local installation

@@ -128,7 +128,7 @@
       "executable": false
     },
     "AGENTS.md": {
-      "sha256": "eb461fa843d9b64f261916764dfc2a0e07ee64d4d6e3192e7228ae8fb15b3b96",
+      "sha256": "baf99ee8659934df00568adbdaf0baf27879e90495b2b46c0cc7ee9a5fe0e386",
       "executable": false
     },
     "API.md": {
@@ -172,7 +172,7 @@
       "executable": false
     },
     "docs/backup-and-restore.md": {
-      "sha256": "079b4cec3ab88597a487773a7f626aa5d4c2b8171b98c902f234e04a824de2da",
+      "sha256": "e325992ffe7ba44a8af212bfc43e10f142c5338e5865181de5dfe467d94177e2",
       "executable": false
     },
     "docs/base-refresh.md": {
@@ -181,6 +181,10 @@
     },
     "docs/CLAIMS.md": {
       "sha256": "dea277091059cf1d13c2fc279181102163e3045d21e50317033a780a2d268012",
+      "executable": false
+    },
+    "docs/field-and-approval-configuration.md": {
+      "sha256": "60caeda9e6014d1ca3ea251d075a3608bae9da2a35ce8d4eedbb794e5d7ef8f3",
       "executable": false
     },
     "docs/getting-started.md": {
@@ -200,7 +204,7 @@
       "executable": false
     },
     "docs/review-and-approval.md": {
-      "sha256": "eb520a6425961a64e859a22467fc6c18ce16868bbb866eddf0b5cba02d23ab30",
+      "sha256": "435a7297d56fe6ed2a108b80f376ea5f11961a23bac9bfe090b4ef6471d8fe05",
       "executable": false
     },
     "docs/run-it-locally.md": {
@@ -237,6 +241,22 @@
     },
     "examples/kettle-and-crumb/wholesale-form.json": {
       "sha256": "f2f78e59cbe10d8a2e3dba6a45f5509266c7127f41d7063611785e49fc63a259",
+      "executable": false
+    },
+    "examples/saltmarsh-outdoor/branding.json": {
+      "sha256": "8c6ae555c060dcc30301cc4926401fd0c28f25818ca10c5def26863abc1a84cd",
+      "executable": false
+    },
+    "examples/saltmarsh-outdoor/README.md": {
+      "sha256": "e7c5d15a0dcf76c86211b9d0b8f5ecbb23c64c6ad86c613fe2229f745acf5df4",
+      "executable": false
+    },
+    "examples/saltmarsh-outdoor/settings.json": {
+      "sha256": "316223ce2c94710b13a93ed2e98668296d96bad7cc3c98efe5b435e8d080b71e",
+      "executable": false
+    },
+    "examples/saltmarsh-outdoor/theme.patch": {
+      "sha256": "5c35a27853e809f030ead2873913c64ecf7db6faf9b5a56d43c4f0d705c65e1d",
       "executable": false
     },
     "HOMEPAGE-VARIANTS.md": {
@@ -684,7 +704,7 @@
       "executable": false
     },
     "OPERATIONS.md": {
-      "sha256": "7adcb7b7905d8b7979c1beb7b2bc68e1ae491e5f2eefdb4bfffc11c586c2aa21",
+      "sha256": "7144208072d59721cd6f2a510ec63bd05f33a97a9f92f310b037a28da5fb80e4",
       "executable": false
     },
     "package.json": {
@@ -796,7 +816,7 @@
       "executable": false
     },
     "README.md": {
-      "sha256": "dd305cb541261f63c33dcb74766fb5817af28b3adc20457e5b8b6bca3e7faa91",
+      "sha256": "2d9f8bee0da168d74eefefa070d6e3d08cbcc41b6612ade0c1edf593faca92f2",
       "executable": false
     },
     "release-history/0.1.0.json": {
@@ -828,7 +848,7 @@
       "executable": false
     },
     "RUN-LOCALLY.md": {
-      "sha256": "625826c46717b1170e7c3c2efda2cf1d5e93db93375d3b15535b6192ceba55a3",
+      "sha256": "aa36a6889f365470b695396aa82d8bffecb6c1f9d7bfdd79723cf10c9ffcae4c",
       "executable": false
     },
     "scripts/build-deployment-spec.mjs": {
@@ -1536,7 +1556,7 @@
       "executable": false
     },
     "scripts/installer/archive-inventory.mjs": {
-      "sha256": "a84330c1f30c784b8c7d06325dbfd34df0edce6341cd28680136e08588e9747f",
+      "sha256": "eb4a45fb84945ec67a60f5e592cae3debe5dfb471bbd65a95ed104c8c0d83e65",
       "executable": false
     },
     "scripts/installer/archive-policy.mjs": {
@@ -5388,7 +5408,7 @@
       "executable": false
     },
     "src/ui/approval-rules.tsx": {
-      "sha256": "13ca352a2e196db7888ff77b3da37d28ae47390e664fa0a06f24209856833bc4",
+      "sha256": "f9e238504b996f3387987bd8f1857782907fa3f56f323d7d40afea1a433b50f3",
       "executable": false
     },
     "src/ui/audit.tsx": {
@@ -5668,7 +5688,7 @@
       "executable": false
     },
     "src/ui/saved-views.tsx": {
-      "sha256": "6b2e8383575e644e9d27c6acdd7efb3c1c41767736914d95964f56eb733c879b",
+      "sha256": "1d331c6d82d1f9cd6129f81dc1c91d5ee522243179669af6167f65210490133e",
       "executable": false
     },
     "src/ui/search-passages.tsx": {
@@ -5740,7 +5760,7 @@
       "executable": false
     },
     "src/ui/style/controls.css": {
-      "sha256": "bfdfb37ce1d768c2bf281d2bc0f9c02f65ebd1ea3788bceb2cdaca1fcf706289",
+      "sha256": "3e0cea3cd202e7fc39092fe8babb99d17c6e013e6e6c59e5e4007880e14147ca",
       "executable": false
     },
     "src/ui/style/document.css": {
@@ -5780,7 +5800,7 @@
       "executable": false
     },
     "src/ui/style/shell.css": {
-      "sha256": "7e02ae1351579c6b0acd824b6b93c4c083ca37e38e2c9f42e690e5e5597b0dc9",
+      "sha256": "2cb6982aba9e6a12530e422d754425b9e4b87a5240b2cb623928271c2097a722",
       "executable": false
     },
     "src/ui/style/tokens.css": {
@@ -6604,7 +6624,7 @@
       "executable": false
     },
     "tests/portable.mjs": {
-      "sha256": "337bb36c2ee588ef1571c9493e35ce1b44c5586efc2db3e91aa84efc45cd92d2",
+      "sha256": "1d6455d47a3391843f16990cc1989121f06140971ea78e4b3abb94a5e38323d7",
       "executable": false
     },
     "tests/runtime.mjs": {
