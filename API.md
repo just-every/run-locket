@@ -765,7 +765,8 @@ The owner uses `import.preview` with
 See [IMPORT.md](IMPORT.md#moving-in-pdf-and-word-zip) for archive limits and CSV
 columns. The result includes `batchId`, `fingerprint` and `counts` with `files`,
 `import`, `duplicate`, `unreadable` and `needsReview`. Owner state includes the
-per-file report and proposed terms. A dry run leaves the repository unchanged.
+per-file report, proposed terms, unmatched CSV paths and unmapped CSV columns.
+A dry run leaves the repository unchanged.
 
 Use `import.apply` with `{batchId,version,fingerprint}` to commit the reviewed
 batch. If the response is `applying`, repeat with its returned version and the

@@ -1,5 +1,4 @@
 import { canonicalJson, sha256 as kitSha256, type SourceBundle, type TargetEffect } from '../../modules/import-kit/src/d1/index'
-import { agreementTypes } from '../agreements'
 import { encodeBase64, fileInput, MAX_FILE_BYTES } from '../artifacts'
 import type { Ctx } from '../commands'
 import { entityForNewAgreement } from '../entities'
@@ -30,7 +29,8 @@ export async function planRepositoryZip(c: Ctx, p: Record<string, unknown>, batc
   if (!files.size || files.size > MAX_REPOSITORY_FILES) {
     fail('IMPORT_SIZE', `Choose an archive with 1 to ${MAX_REPOSITORY_FILES} files. Split larger archives into separate batches.`)
   }
-  const metadata = manifest ? repositoryMetadata(manifest.bytes) : new Map<string, Record<string, string>>()
+  const { byPath: metadata, unmappedColumns } = manifest ? repositoryMetadata(manifest.bytes)
+    : { byPath: new Map<string, Record<string, string>>(), unmappedColumns: [] }
   const entity = await entityForNewAgreement(c, p)
   const settings = entity ? null : await installationSettings(c.db)
   const zone = entity?.timezone ?? settings!.timezone
@@ -51,6 +51,7 @@ export async function planRepositoryZip(c: Ctx, p: Record<string, unknown>, batc
     counts: { files: files.size, import: 0, duplicate: 0, unreadable: 0, needsReview: 0 },
     rows: [],
     unmatchedPaths: [...metadata.keys()].filter(path => !files.has(path)),
+    unmappedColumns,
   }
   const documents = await Promise.all([...files].map(async ([path, bytes]) => ({ path, bytes, digest: await sha256(bytes) })))
   const held = new Set((await c.db.prepare(`SELECT DISTINCT f.sha256 FROM json_each(?) source
@@ -140,6 +141,7 @@ export async function planRepositoryZip(c: Ctx, p: Record<string, unknown>, batc
         )
       }
     }
+    if (row.outcome !== 'import' && metadata.has(path)) row.notes.push('The CSV row is retained in the journal. No agreement metadata will be applied for this file.')
     report.rows.push(row)
     report.counts[row.outcome]++
     if (row.outcome === 'import') report.counts.needsReview++

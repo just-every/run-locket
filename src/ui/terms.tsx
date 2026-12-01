@@ -23,7 +23,7 @@ const cite = (c: any) => (c.source === 'family-governing' ? `Counsel-confirmed f
   : c.source === 'signed-pdf-page' ? `Signed PDF page ${c.page}: “${c.quote}”${unread(c)}` : `Executed text: “${c.quote}”${c.page ? ` (page ${c.page})` : ''}${unread(c)}`)
 function termCitation(c: any) {
   if (c.kit === 'repository-zip') return `CSV proposal from ${c.manifest} for ${c.path}`
-  if (c.importedSource?.kit === 'repository-zip') return `Original document${c.page ? `, page ${c.page}` : ''}: “${c.quote}”${c.checkedText === false ? ' (visually checked by reviewer)' : ''}`
+  if (c.source === 'repository-zip-original' || c.importedSource?.kit === 'repository-zip') return `Original document${c.page ? `, page ${c.page}` : ''}: “${c.quote}”${c.checkedText === false ? ' (visually checked by reviewer)' : ''}`
   return cite(c)
 }
 

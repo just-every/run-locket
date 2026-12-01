@@ -20,7 +20,13 @@ unlimited renewals. Blank cells leave a field unset.
 
 The dry run reports files ready to import, duplicate digests, unreadable or
 unsupported files, and CSV paths without a matching file. Invalid CSV field
-values appear in the file report. Needs review counts importable files whose
+values appear in the file report. It lists unsupported CSV columns and marks
+metadata rows for skipped files. The journal retains the original CSV in full.
+To use metadata from a Locket repository export, add the exact ZIP paths to the
+CSV. Locket's export ZIP manifest is retained as a source file and does not
+restore the original record relationships or permissions through this kit.
+Use installation export and restore to transfer a complete Locket installation.
+Needs review counts importable files whose
 terms still need checking. The owner can restrict access to the imported
 agreements and chooses one contracting entity when the installation has
 recorded entities.

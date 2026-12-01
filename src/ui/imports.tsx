@@ -138,6 +138,7 @@ function RepositoryZipPreview({ report, batch, locket }: { report: RepositoryZip
       <div><strong>{counts.needsReview}</strong><span>Need review</span></div>
     </div></div>
     {report.unmatchedPaths.length > 0 && <p className="lk-warning">CSV paths missing from the ZIP: {report.unmatchedPaths.join(', ')}</p>}
+    {!!report.unmappedColumns?.length && <p className="lk-warning">CSV columns retained in the journal but skipped during import: {report.unmappedColumns.join(', ')}</p>}
     <div className="lk-table-wrap"><table className="lk-table">
       <thead><tr><th>ZIP path</th><th>Agreement</th><th>Outcome</th></tr></thead>
       <tbody>{report.rows.map(row => <tr key={row.path}>

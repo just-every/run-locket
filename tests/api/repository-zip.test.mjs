@@ -1,8 +1,10 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
+import { PDFDocument } from 'pdf-lib'
 import { installation } from './harness.mjs'
 import { docx, file, pdf, zip } from './files.mjs'
+import { erasureConfirmation, erasureRequest } from './erasure-fixture.mjs'
 
 const sha = bytes => createHash('sha256').update(bytes).digest('hex')
 const clock = Date.parse('2026-10-17T12:00:00Z')
@@ -18,7 +20,7 @@ test('REPO-003 reviews and imports a local PDF and Word ZIP with exact originals
   const quote = 'The term starts 2022-03-01 and ends 2023-02-28. It renews annually without limit unless notice is given 60 days before the end.'
   const sourceFiles = {
     'vendors/Supply.pdf': pdf(quote),
-    'NDA.docx': docx(['Synthetic Word archive NDA']),
+    ' NDA.docx': docx(['Synthetic Word archive NDA']),
   }
   const members = [
     ...Object.entries(sourceFiles),
@@ -30,10 +32,11 @@ test('REPO-003 reviews and imports a local PDF and Word ZIP with exact originals
   ]
   const archive = zip(members)
   const manifest = Buffer.from([
-    'path,title,type,counterparty,effective_date,end_date,renewal_type,renewal_term_months,renewals_allowed,notice_days',
-    'vendors/Supply.pdf,"Supply, Inc. master agreement",supplier,Supply Inc.,2022-03-01,2023-02-28,auto_renew,12,unlimited,60',
-    'NDA.docx,,nda,Synthetic NDA party,,,,,,invalid',
-    'missing.pdf,Missing agreement,,,,,,,,',
+    'path,title,type,counterparty,effective_date,end_date,renewal_type,renewal_term_months,renewals_allowed,notice_days,department',
+    'vendors/Supply.pdf,"Supply, Inc. master agreement",supplier,Supply Inc.,2022-03-01,2023-02-28,auto_renew,12,unlimited,60,Procurement',
+    '" NDA.docx",,nda,Synthetic NDA party,,,,,,invalid,Legal',
+    'copies/Supply copy.pdf,Ignored metadata,,,,,,,,,',
+    'missing.pdf,Missing agreement,,,,,,,,,',
   ].join('\r\n'))
   const payload = { kit: 'repository-zip', label: 'Legacy files', restricted: true, archive: file('legacy.zip', archive), manifest: file('metadata.csv', manifest) }
 
@@ -47,11 +50,13 @@ test('REPO-003 reviews and imports a local PDF and Word ZIP with exact originals
   const reviewed = batch(state, dry)
   const report = JSON.parse(reviewed.preview)
   assert.deepEqual(report.rows.map(row => [row.path, row.outcome]), [
-    ['vendors/Supply.pdf', 'import'], ['NDA.docx', 'import'], ['copies/Supply copy.pdf', 'duplicate'],
+    ['vendors/Supply.pdf', 'import'], [' NDA.docx', 'import'], ['copies/Supply copy.pdf', 'duplicate'],
     ['broken.pdf', 'unreadable'], ['broken.docx', 'unreadable'], ['readme.txt', 'unreadable'], ['empty.pdf', 'unreadable'],
   ])
   assert.deepEqual(report.unmatchedPaths, ['missing.pdf'])
-  assert.match(report.rows.find(row => row.path === 'NDA.docx').notes.join(' '), /invalid CSV value for notice days/)
+  assert.deepEqual(report.unmappedColumns, ['department'])
+  assert.match(report.rows.find(row => row.path === ' NDA.docx').notes.join(' '), /invalid CSV value for notice days/)
+  assert.match(report.rows.find(row => row.outcome === 'duplicate').notes.join(' '), /No agreement metadata will be applied/)
   assert.deepEqual((await viewer.state()).imports, [])
 
   const competing = await owner.command('import.preview', { ...payload, label: 'Second dry run' })
@@ -89,6 +94,10 @@ test('REPO-003 reviews and imports a local PDF and Word ZIP with exact originals
   })
   assert.ok(pending.every(row => row.status === 'proposed'))
   assert.equal(state.renewals.length, 0)
+  await counsel.command('term.propose', {
+    agreementId: supply.id, key: 'end_date', value: '2028-01-01',
+    citation: { quote: 'Words missing from the original PDF', page: 1 },
+  }, { error: 'CITATION' })
   const notice = pending.find(row => row.key === 'notice_days')
   const effective = pending.find(row => row.key === 'effective_date')
   const decide = { agreementId: supply.id, termId: effective.id, decision: 'confirm' }
@@ -135,6 +144,9 @@ test('REPO-003 reviews and imports a local PDF and Word ZIP with exact originals
   assert.equal(state.artifacts.length, 3)
   assert.equal((await owner.request('/api/locket/files/' + trialOriginal.id)).status, 404)
   const exported = await (await owner.request('/api/locket/export')).json()
+  const generation = exported.records.lk_renewal_generations.find(row => row.agreement_id === supply.id && row.superseded_at === null)
+  const source = JSON.parse(generation.sources).find(row => row.id === notice.id)
+  assert.equal(JSON.parse(source.citation).sourceSha256, sha(sourceFiles['vendors/Supply.pdf']))
   for (const [result, filename, bytes] of [[dry, 'legacy.zip', archive], [dry, 'metadata.csv', manifest], ...members.map(([name, bytes]) => [dry, name, bytes]), [unused, 'trial.zip', unusedZip], [unused, 'Trial.pdf', unusedPdf]]) {
     const journal = exported.importJournal.find(row => row.batchId === result.batchId)
     const retained = journal.originals.find(row => row.kind === 'artifact' && row.name === filename)
@@ -143,4 +155,27 @@ test('REPO-003 reviews and imports a local PDF and Word ZIP with exact originals
   }
   const retry = await owner.command('import.preview', { kit: payload.kit, label: 'Re-import after undo', archive: file('trial.zip', unusedZip) })
   assert.equal(retry.counts.import, 1)
+})
+
+test('REPO-003 blocks a previously erased address on the readable page of a mixed PDF', async t => {
+  const h = await installation()
+  t.after(() => h.close())
+  const { owner } = h
+  const address = 'erased@example.test'
+  const document = await PDFDocument.create()
+  document.addPage().drawText(`Legacy contact: ${address}`)
+  document.addPage()
+  const payload = {
+    kit: 'repository-zip', label: 'Mixed PDF',
+    archive: file('mixed.zip', zip([['mixed.pdf', await document.save()]])),
+  }
+  const dry = await owner.command('import.preview', payload)
+  await owner.command('party.save', { name: 'Former supplier', kind: 'supplier', email: address })
+  const request = await owner.command('person.erase.preview', erasureRequest(address))
+  await owner.command('person.erase', erasureConfirmation(request, address, []))
+  await owner.command('import.apply', applyPayload(batch(await owner.state(), dry)), { error: 'ERASED_CONTACT' })
+  await owner.command('import.preview', payload, { error: 'ERASED_CONTACT' })
+  const state = await owner.state()
+  assert.equal(state.imports.length, 1)
+  assert.deepEqual(state.agreements, [])
 })

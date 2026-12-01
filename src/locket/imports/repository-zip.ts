@@ -2,7 +2,7 @@ import { PDFDocument } from 'pdf-lib'
 import { agreementTypes } from '../agreements'
 import { DOCX, encodeBase64, isPdf, PDF } from '../artifacts'
 import { docxText } from '../docx'
-import { readablePages } from '../execution-comparison'
+import { originalPdfTextPages } from '../execution-comparison'
 import { fail } from '../model'
 import { termValue } from '../obligations'
 import { elements, isWord, parseXml, rootXml } from '../word-xml'
@@ -34,6 +34,7 @@ export interface RepositoryZipReport {
   counts: { files: number; import: number; duplicate: number; unreadable: number; needsReview: number }
   rows: RepositoryZipRow[]
   unmatchedPaths: string[]
+  unmappedColumns?: string[]
   progress?: { checkpoint: number; total: number }
 }
 
@@ -44,9 +45,9 @@ export function repositoryMetadata(bytes: Uint8Array) {
   } catch {
     fail('CSV', 'Save the metadata CSV as UTF-8.')
   }
-  const { header, rows } = parseCsv(csv)
-  if (!header.includes('path') || header.some(key => !columns.has(key)) || new Set(header).size !== header.length) {
-    fail('MANIFEST_COLUMNS', 'Use a unique path column and only supported metadata headers.', 400, { allowed: [...columns] })
+  const { header, rows } = parseCsv(csv, ['path'])
+  if (!header.includes('path') || header.some(key => !key || key.length > 200) || new Set(header).size !== header.length) {
+    fail('MANIFEST_COLUMNS', 'Include a path column and give each column a unique name of up to 200 characters.', 400, { allowed: [...columns] })
   }
   if (rows.length > MAX_REPOSITORY_FILES) fail('CSV', `The metadata CSV can describe up to ${MAX_REPOSITORY_FILES} files.`)
   const byPath = new Map<string, Record<string, string>>()
@@ -54,7 +55,7 @@ export function repositoryMetadata(bytes: Uint8Array) {
     if (!row.path || row.path.length > 400 || byPath.has(row.path)) fail('CSV', `Metadata row ${index + 2} needs a unique ZIP path of up to 400 characters.`)
     byPath.set(row.path, row)
   }
-  return byPath
+  return { byPath, unmappedColumns: header.filter(key => !columns.has(key)) }
 }
 
 export function reviewedMetadata(filename: string, row: Record<string, string>) {
@@ -64,7 +65,9 @@ export function reviewedMetadata(filename: string, row: Record<string, string>) 
   const type = agreementTypes.find(type => type === row.type) ?? 'other'
   if (row.type && type !== row.type) notes.push('The CSV agreement type is unknown. Review the Other type.')
   const counterparty = row.counterparty && row.counterparty.length <= 200 ? row.counterparty : null
-  if (!counterparty) notes.push('Identify or confirm the counterparty.')
+  if (!counterparty) notes.push(row.counterparty
+    ? 'The CSV counterparty exceeds 200 characters. Locket will use a placeholder.'
+    : 'Identify or confirm the counterparty.')
   const terms = []
   for (const key of termColumns) {
     const raw = row[key]
@@ -104,7 +107,7 @@ export async function readRepositoryDocument(filename: string, bytes: Uint8Array
 export async function repositoryZipPrivacyInput(files: Map<string, Uint8Array>) {
   const content = []
   for (const [path, bytes] of files) {
-    const documentText = isPdf({ bytes }) ? await readablePages(bytes)
+    const documentText = isPdf({ bytes }) ? await originalPdfTextPages(bytes)
       : /\.docx$/i.test(path) ? await docxText(bytes).catch(() => null) : null
     content.push({ path, base64: encodeBase64(bytes), documentText })
   }
