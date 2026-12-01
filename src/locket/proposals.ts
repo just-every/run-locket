@@ -50,7 +50,7 @@ const prepare: Handler = async (c, p) => {
   return {
     allowed: may.prepare,
     result: { id, status: 'pending' },
-    writes: [sql('INSERT INTO lk_proposals VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)', id, kind, agreementId, json(payload), json(evidence), assumptions, c.actor.id, c.now, 'pending', null, null, null, null), ...proposalPreparerWrites(c, id)],
+    writes: [sql("INSERT INTO lk_proposals(id,kind,agreement_id,payload,evidence,assumptions,prepared_by,prepared_at,status) VALUES(?,?,?,?,?,?,?,?,'pending')", id, kind, agreementId, json(payload), json(evidence), assumptions, c.actor.id, c.now), ...proposalPreparerWrites(c, id)],
     audit: [{ action: 'proposal.prepare', agreementId, summary: `Prepared ${kind} proposal for review` }],
   }
 }
@@ -115,6 +115,7 @@ const decide: Handler = async (c, p) => {
   const customAuthority = kind === 'custom_fields' ? await customProposalAuthority(c, parse(proposal.payload)) : null
   const allowed = customAuthority?.allowed ?? deciders[kind]
   requireRole(c.actor, allowed, `decide ${kind} proposals`)
+  if (proposal.local_playbook_id) fail('REVIEW_FINDING', 'Decide local playbook findings on the agreement’s Review tab.', 409)
   if (proposal.status !== 'pending') fail('STATUS', `This proposal is already ${proposal.status}.`, 409)
   if (proposal.prepared_by === c.actor.id && c.actor.role !== 'owner') fail('SELF_APPROVAL', 'Someone other than the preparer must decide this proposal.', 403)
   const decision = oneOf(p, 'decision', ['approve', 'reject'] as const)
