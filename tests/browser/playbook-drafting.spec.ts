@@ -30,6 +30,7 @@ test('PLAY-002 counsel drafts from two templates and twenty executed agreements,
   }
   await panel.getByText('Choose sources and draft rules', { exact: true }).click()
   const form = panel.locator('form').first()
+  await form.getByLabel('Drafting method', { exact: true }).selectOption('provider')
   for (const t of f.templates) await form.locator(`input[value="${t.versionId}"]`).check()
   for (const a of f.agreements) await form.locator(`input[value="${a.id}"]`).check()
   await form.getByRole('checkbox', { name: 'Supplier', exact: true }).check()

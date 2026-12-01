@@ -9,7 +9,7 @@ export const preferred = topics.map(t => `${t}: the approved standard position a
 export const fallback = topics.map(t => `${t}: the negotiated position applies for twenty-four months.`)
 export const scope = { agreementTypes: ['supplier'], entityIds: [] }
 
-export async function draftingFixture(h) {
+export async function draftingFixture(h, { agreementCount = 20, withModel = true } = {}) {
  const counsel = await h.invite('synthetic-locket-drafting-counsel@example.test', 'counsel')
  const source = await counsel.command('playbook.draft', { rules: topics.map((title, i) => ({ key: `topic${i}`, title, preferred: preferred[i], alternatives: [], authority: 'counsel' })) })
  await counsel.command('playbook.activate', { id: source.id })
@@ -23,7 +23,7 @@ export async function draftingFixture(h) {
  await counsel.command('template.decide', { versionId: word.versionId, decision: 'approve' })
  templates.push(word)
  const agreements = []
- for (let i = 0; i < 20; i++) {
+ for (let i = 0; i < agreementCount; i++) {
   const contents = `Executed supplier ${i + 1}\n` + fallback.join('\n')
   const doc = await PDFDocument.create(), font = await doc.embedFont(StandardFonts.Helvetica)
   doc.addPage([595, 842]).drawText(contents, { x: 40, y: 800, size: 10, font, maxWidth: 515, lineHeight: 14 })
@@ -37,7 +37,7 @@ export async function draftingFixture(h) {
   assert.equal((await finish(h.owner, a.id, a.package)).status, 'reconciled')
   agreements.push(a)
  }
- await configureModel(h)
+ if (withModel) await configureModel(h)
  return { counsel, source, templates, agreements, payload: { templateVersionIds: templates.map(t => t.versionId), agreementIds: agreements.map(a => a.id), scope, simulated: true, consent: true } }
 }
 export function draftingFake(calls, mode = () => 'ok', during = async () => {}) {
