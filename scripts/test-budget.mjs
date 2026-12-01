@@ -6,6 +6,7 @@ import { resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { parse } from './edition-authoring/vendor/yaml/index.mjs'
 
+const maxTests = 200
 const readJson = async path => JSON.parse(await readFile(path, 'utf8'))
 const nodeJson = (...args) => JSON.parse(execFileSync(process.execPath, args, { encoding: 'utf8' }))
 const partitions = nodeJson('.github/scripts/verify.mjs', '--list-api')
@@ -17,8 +18,8 @@ console.log(`Test budget: ${total} (${api} API, ${browser} Playwright, ${standal
 
 if (!process.argv.includes('--count')) {
   const { cap, count } = await readJson('test-budget.json')
-  assert.ok(Number.isSafeInteger(cap) && cap > 0, 'Invalid test budget cap')
-  assert.ok(total <= cap, `The suite has ${total} tests and the cap is ${cap}`)
+  assert.ok(total <= maxTests, `The suite has ${total} tests and the cap is ${maxTests}`)
+  assert.equal(cap, maxTests, 'Record the fleet cap in test-budget.json')
   assert.equal(count, total, 'Record the current total in test-budget.json')
 }
 
@@ -26,7 +27,10 @@ async function countApiCases(files) {
   // Evaluate registrations with the CI file selection, without starting a Worker.
   let count = 0
   function test() { count++ }
-  function describe(...args) { args.at(-1)() }
+  function describe(...args) {
+    const register = args.at(-1)
+    if (typeof register === 'function') register()
+  }
   Object.assign(test, { test, it: test, describe, suite: describe, only: test, skip: test, todo: test })
   Object.assign(describe, { only: describe, skip: describe, todo: describe })
   const key = 'locket.test-budget.node-test'
@@ -66,24 +70,30 @@ function countBrowserCases() {
 
 async function countStandaloneJourneys() {
   const coreCommands = nodeJson('.github/scripts/verify.mjs', '--list')
+  const manifest = await readJson('verification.json')
   const packageJourneys = coreCommands.filter(({ script, phase }) => script.startsWith('test:') && phase !== 'api')
+  const packageJson = await readJson('package.json')
+  const runs = [
+    ...packageJourneys.map(({ script }) => packageJson.scripts[script]),
+    ...[...manifest.push, ...manifest.nightly].flatMap(shard => shard.commands),
+  ]
   const playwrightLaunchers = new Set([
     'tests/browser/campaign-live.mjs',
     'tests/browser/intake-form-live.mjs',
     'tests/browser/browser-edits-live.mjs',
   ])
-  const browserJourneys = new Set()
   for (const name of ['verify', 'nightly-acceptance']) {
     const workflow = parse(await readFile(`.github/workflows/${name}.yml`, 'utf8'))
     for (const job of Object.values(workflow.jobs)) {
-      const runs = [...(job.steps ?? []).map(step => step.run),
-        ...(job.strategy?.matrix?.include ?? []).map(row => row.command)]
-      for (const run of runs.filter(Boolean)) {
-        for (const [, path] of run.matchAll(/\bnode\s+(tests\/browser\/[\w-]+\.mjs)(?=\s|$)/g)) {
-          if (!playwrightLaunchers.has(path)) browserJourneys.add(path)
-        }
-      }
+      runs.push(...(job.steps ?? []).map(step => step.run))
+      runs.push(...(job.strategy?.matrix?.include ?? []).map(row => row.command))
     }
   }
-  return packageJourneys.length + browserJourneys.size
+  const journeys = new Set()
+  for (const run of runs.filter(Boolean)) {
+    for (const [, path] of run.matchAll(/\bnode\s+(?:\.\/)?(tests\/[\w./-]+\.mjs)(?=[\s"']|$)/g)) {
+      if (!playwrightLaunchers.has(path)) journeys.add(path)
+    }
+  }
+  return journeys.size
 }
