@@ -2,15 +2,17 @@ import { test, expect } from '@playwright/test'
 import { mkdir } from 'node:fs/promises'
 import { join } from 'node:path'
 import { productPage } from './product-harness.mjs'
-import { draftingFixture, draftingFake, modelBindings, topics } from '../api/playbook-drafting-fixture.mjs'
+import { draftingFixture, draftingFake, modelBindings, topics, fallback } from '../api/playbook-drafting-fixture.mjs'
 
 test.use({ ignoreHTTPSErrors: true, locale: 'en-US' })
 
-test('PLAY-002 counsel drafts from two templates and twenty executed agreements, reviews nine rules and approves eight for future supplier use', async ({ page }) => {
+for (const mode of ['provider', 'local'] as const) test(`PLAY-002 ${mode} drafting through counsel review and scoped approval`, async ({ page }) => {
  test.setTimeout(240_000)
- const calls: any[] = [], p = await productPage(page, { width: 1440, bindings: modelBindings, outboundResponse: draftingFake(calls) })
+ const local = mode === 'local', calls: any[] = []
+ const p = await productPage(page, local ? { width: 390, outboundResponse: request => { calls.push(request.url); return new Response(null, { status: 503 }) } } : { width: 1440, bindings: modelBindings, outboundResponse: draftingFake(calls) })
  try {
-  const f = await draftingFixture(p.h)
+  const signedWording = fallback.map((wording, i) => i === 6 ? wording.replace('Renewal:', '7. Renewal.').replace(' twenty-four', '\ntwenty-four') : wording)
+  const f = await draftingFixture(p.h, local ? { agreementCount: 2, withModel: false, signedWording } : undefined)
   await page.context().clearCookies()
   await page.context().addCookies(f.counsel.cookie.split('; ').map((pair: string) => {
    const i = pair.indexOf('=')
@@ -24,24 +26,32 @@ test('PLAY-002 counsel drafts from two templates and twenty executed agreements,
    await mkdir(process.env.LOCKET_SCREENSHOTS, { recursive: true })
    for (const width of [1440, 390]) {
     await page.setViewportSize({ width, height: 1000 }); await target.scrollIntoViewIfNeeded()
-    await page.screenshot({ path: join(process.env.LOCKET_SCREENSHOTS, `${width}-playbook-drafting-${name}.png`) })
+    await page.screenshot({ path: join(process.env.LOCKET_SCREENSHOTS, `${width}-playbook-drafting-${local ? 'local-' : ''}${name}.png`) })
    }
-   await page.setViewportSize({ width: 1440, height: 1000 })
+   await page.setViewportSize({ width: local ? 390 : 1440, height: 1000 })
   }
   await panel.getByText('Choose sources and draft rules', { exact: true }).click()
   const form = panel.locator('form').first()
-  await form.getByLabel('Drafting method', { exact: true }).selectOption('provider')
+  const method = form.getByLabel('Drafting method', { exact: true })
+  if (local) await expect(method).toHaveValue('local')
+  else await method.selectOption('provider')
   for (const t of f.templates) await form.locator(`input[value="${t.versionId}"]`).check()
   for (const a of f.agreements) await form.locator(`input[value="${a.id}"]`).check()
   await form.getByRole('checkbox', { name: 'Supplier', exact: true }).check()
-  await form.getByRole('checkbox', { name: 'I approve sending the selected templates, signed pages and recorded source observations to the displayed model for this request.', exact: true }).check()
-  await expect(panel).toContainText('Playbook drafting: not evaluated')
+  const sendConsent = form.getByRole('checkbox', { name: 'I approve sending the selected templates, signed pages and recorded source observations to the displayed model for this request.', exact: true })
+  if (local) await expect(sendConsent).toHaveCount(0)
+  else {
+   await sendConsent.check()
+   await expect(panel).toContainText('Playbook drafting: not evaluated')
+  }
   await shot('sources', form)
-  await form.getByRole('button', { name: 'Draft simulated playbook rules', exact: true }).click()
+  await form.getByRole('button', { name: local ? 'Draft rules locally' : 'Draft simulated playbook rules', exact: true }).click()
   const draft = panel.getByRole('article', { name: /^Drafted playbook / })
-  await expect(draft).toContainText('2 approved templates · 20 executed agreements')
+  await expect(draft).toContainText(`2 approved templates · ${f.agreements.length} executed agreements`)
   await expect(draft).toContainText('0 accepted · 0 edited · 0 rejected · 9 pending')
-  expect(calls).toHaveLength(1)
+  await expect(draft).toContainText(local ? 'Drafted locally' : 'Provider simulation')
+  const approve = draft.getByRole('button', { name: 'Approve new scoped playbook version', exact: true })
+  await expect(approve).toBeDisabled()
   const before = await f.counsel.state()
   expect(before.playbooks.find((b: any) => b.status === 'active').id).toBe(f.source.id)
   await panel.getByText('Choose sources and draft rules', { exact: true }).click()
@@ -53,11 +63,17 @@ test('PLAY-002 counsel drafts from two templates and twenty executed agreements,
   expect(download.status).toBe(200)
   await shot('exact-evidence', first)
   await first.getByText(/^Exact source citations/).click()
+  const ruleFor = (title: string) => draft.getByRole('article', { name: /^Proposed rule / }).filter({ has: page.getByRole('heading', { name: title, exact: true }) })
+  let wrappedFallback = ''
   for (let i = 0; i < topics.length; i++) {
-   const rule = draft.getByRole('article', { name: `Proposed rule topic${i}`, exact: true })
+   const rule = ruleFor(topics[i])
    await rule.getByText(`Review ${topics[i]}`, { exact: true }).click()
    await rule.getByLabel('Rule decision', { exact: true }).selectOption(i < 6 ? 'accept' : i < 8 ? 'edit' : 'reject')
    if (i === 6 || i === 7) {
+    if (local && i === 6) {
+     wrappedFallback = await rule.getByLabel('Fallback 1', { exact: true }).inputValue()
+     expect(wrappedFallback).toBe(signedWording[i])
+    }
     await rule.getByLabel('Preferred position', { exact: true }).fill(`Counsel edited ${topics[i]}: written approval required.`)
     await rule.getByLabel('Exception authority', { exact: true }).selectOption('counsel')
    }
@@ -67,16 +83,19 @@ test('PLAY-002 counsel drafts from two templates and twenty executed agreements,
    await rule.getByText(`Review ${topics[i]}`, { exact: true }).click()
   }
   await expect(draft).toContainText('6 accepted · 2 edited · 1 rejected · 0 pending')
-  const review = draft.getByRole('article', { name: 'Proposed rule topic6', exact: true })
+  const review = ruleFor('Renewal')
   await expect(review).toContainText('Counsel edited Renewal: written approval required.')
+  expect((await f.counsel.state()).playbooks.find((b: any) => b.status === 'active').id).toBe(f.source.id)
   await shot('counsel-decisions', review)
   await draft.getByRole('checkbox', { name: 'I reviewed every rule and its evidence, and approve publishing the accepted and edited wording to the shared playbook for this exact future scope.', exact: true }).check()
   await draft.getByLabel('Playbook approval reason', { exact: true }).fill('Publish these eight rules for future supplier agreements after reviewing all originals and unknown outcomes.')
-  await draft.getByRole('button', { name: 'Approve new scoped playbook version', exact: true }).click()
+  await approve.click()
   await expect(draft).toContainText('Approved by')
-  await expect(draft.getByRole('button', { name: 'Approve new scoped playbook version', exact: true })).toHaveCount(0)
+  await expect(approve).toHaveCount(0)
   const after = await f.counsel.state(), book = after.playbooks.find((b: any) => b.status === 'active')
   expect(JSON.parse(book.rules)).toHaveLength(8)
+  if (local) expect(JSON.parse(book.rules).find((rule: any) => rule.title === 'Renewal').alternatives).toEqual([wrappedFallback])
+  expect(calls).toHaveLength(local ? 0 : 1)
   expect(after.deviations.find((d: any) => d.id === f.agreements[0].finding.id).playbook_version_id).toBe(f.source.id)
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true)
   await shot('approved-scope', draft.locator('p').last())

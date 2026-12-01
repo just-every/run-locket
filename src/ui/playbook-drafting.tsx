@@ -45,6 +45,7 @@ function Draft({ draft: d, state, locket }: { draft: Row; state: LocketState; lo
  const rules = parse<any[]>(d.proposals), sources = parse<any[]>(d.sources), scope = parse<any>(d.scope)
  const counts = (decision: string) => rules.filter(r => r.decision === decision).length
  const local = d.provider === 'local'
+ const readyToApprove = counts('pending') === 0 && counts('accept') + counts('edit') > 0
  return <article className="lk-card" aria-label={`Drafted playbook ${d.id}`}>
   <div className="lk-finding-head"><h3>Drafted rules</h3><Badge value={d.status} label={d.status} /></div>
   <p>{local ? 'Drafted locally' : `${d.simulated ? 'Provider simulation' : 'Evaluated live provider'} · ${d.provider} · ${d.model}`}</p>
@@ -58,16 +59,18 @@ function Draft({ draft: d, state, locket }: { draft: Row; state: LocketState; lo
   {d.status === 'failed' && <p role="alert">Drafting failed ({d.failure}). No rules were applied. Correct the source or provider problem before making a separate request.</p>}
   {rules.length > 0 && <p aria-label="Rule decision totals">{counts('accept')} accepted · {counts('edit')} edited · {counts('reject')} rejected · {counts('pending')} pending</p>}
   {rules.map(r => <Rule key={r.proposed.key} rule={r} draft={d} locket={locket} />)}
-  {d.status === 'proposed' && <Form busy={locket.busy} submit="Approve new scoped playbook version" onSubmit={async data => { await locket.run('playbook.generation.approve', { draftId: d.id, revision: d.revision, scope, reason: value(data, 'approvalReason'), consent: data.get('publishConsent') === 'on' }) }}>
+  {d.status === 'proposed' && <Form busy={locket.busy || !readyToApprove} submit="Approve new scoped playbook version" onSubmit={async data => { await locket.run('playbook.generation.approve', { draftId: d.id, revision: d.revision, scope, reason: value(data, 'approvalReason'), consent: data.get('publishConsent') === 'on' }) }}>
    <label className="lk-check"><input type="checkbox" name="publishConsent" required /> I reviewed every rule and its evidence, and approve publishing the accepted and edited wording to the shared playbook for this exact future scope.</label>
    <Field label="Playbook approval reason"><textarea name="approvalReason" required /></Field>
-   <p>Approval activates a new immutable version. All rules need a decision first; rejected rules are excluded.</p>
+   <p>Decide every rule and keep at least one before approving. Approval activates a new version with the accepted and edited rules.</p>
   </Form>}
   {d.status === 'approved' && <p>Approved by {personName(state, d.approved_by)} as playbook v{state.playbooks.find(p => p.id === d.new_playbook_id)?.number}. {d.reason}</p>}
  </article>
 }
 function Rule({ rule: r, draft: d, locket }: { rule: any; draft: Row; locket: Locket }) {
  const effective = r.effective ?? r.proposed
+ const [extraFallbacks, setExtraFallbacks] = useState(0)
+ const fallbacks = [...effective.alternatives, ...Array<string>(extraFallbacks).fill('')]
  return <article className="lk-card" aria-label={`Proposed rule ${r.proposed.key}`}>
   <div className="lk-finding-head"><h4>{r.proposed.title}</h4><Badge value={r.decision} label={r.decision} /></div>
   <p><strong>Preferred:</strong> {effective.preferred}</p>
@@ -79,11 +82,18 @@ function Rule({ rule: r, draft: d, locket }: { rule: any; draft: Row; locket: Lo
    <p>Citations identify the passages used in the original proposal. Counsel edits are recorded separately.</p>
   </details>
   {d.status === 'proposed' && <details><summary>Review {r.proposed.title}</summary>
-   <Form busy={locket.busy} submit={`Save ${r.proposed.title} decision`} onSubmit={async data => { await locket.run('playbook.generation.decide', { draftId: d.id, revision: d.revision, ruleKey: r.proposed.key, decision: value(data, 'decision'), reason: value(data, 'reason'), rule: { ...r.proposed, title: value(data, 'title'), preferred: value(data, 'preferred'), alternatives: value(data, 'alternatives').split('\n').map(s => s.trim()).filter(Boolean), authority: value(data, 'authority'), guidance: value(data, 'guidance') } }) }}>
+   <Form key={r.history?.length ?? 0} busy={locket.busy} submit={`Save ${r.proposed.title} decision`} onSubmit={async data => {
+    const alternatives = data.getAll('alternative').map((value, i) => {
+     const original: string | undefined = fallbacks[i], wording = String(value).trim()
+     return original?.replace(/\r\n?/g, '\n') === wording ? original : wording
+    }).filter(Boolean)
+    if (await locket.run('playbook.generation.decide', { draftId: d.id, revision: d.revision, ruleKey: r.proposed.key, decision: value(data, 'decision'), reason: value(data, 'reason'), rule: { ...r.proposed, title: value(data, 'title'), preferred: value(data, 'preferred'), alternatives, authority: value(data, 'authority'), guidance: value(data, 'guidance') } })) setExtraFallbacks(0)
+   }}>
     <Field label="Rule decision"><select name="decision" defaultValue={r.decision === 'pending' ? 'accept' : r.decision}><option value="accept">Accept original proposal</option><option value="edit">Accept with counsel edits below</option><option value="reject">Reject this rule</option></select></Field>
     <Field label="Rule title"><input name="title" defaultValue={effective.title} required /></Field>
     <Field label="Preferred position"><textarea name="preferred" defaultValue={effective.preferred} required /></Field>
-    <Field label="Fallback positions" hint="One per line. Edits are counsel wording; retained citations show the original signed evidence."><textarea name="alternatives" defaultValue={effective.alternatives.join('\n')} /></Field>
+    {fallbacks.map((wording, i) => <Field key={i} label={`Fallback ${i + 1}`}><textarea name="alternative" defaultValue={wording} /></Field>)}
+    {fallbacks.length < 10 && <button type="button" className="lk-button" onClick={() => setExtraFallbacks(n => n + 1)}>Add fallback</button>}
     <Field label="Exception authority"><select name="authority" defaultValue={effective.authority}><option value="counsel">Counsel</option><option value="approver">Approver</option></select></Field>
     <Field label="Guidance"><textarea name="guidance" defaultValue={effective.guidance} /></Field>
     <Field label="Rule decision reason"><textarea name="reason" defaultValue={r.reason ?? ''} required /></Field>
