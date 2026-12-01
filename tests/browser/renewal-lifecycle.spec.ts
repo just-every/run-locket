@@ -4,6 +4,36 @@ import { join } from 'node:path'
 import { clauseSession } from './clause-session.mjs'
 import { renewalScenario } from '../api/portfolio-fixture.mjs'
 test.use({ignoreHTTPSErrors:true,locale:'en-US',timezoneId:'America/New_York'})
+
+test('RENEW-003 manages a personal calendar from Renewals', async ({ page }) => {
+ const session = await clauseSession(page, 390)
+ try {
+  const panel = page.getByText('Personal deadline calendar', { exact: true })
+  await page.goto(session.origin + '/app#renewals')
+  await panel.click()
+  await page.getByRole('button', { name: 'Create subscription' }).click()
+  const input = page.getByLabel('Private subscription link', { exact: true })
+  await expect(input).toBeVisible()
+  const url = new URL(await input.inputValue())
+  expect(url.origin).toBe(session.origin)
+  expect(url.pathname).toBe('/api/locket/calendar/deadlines.ics')
+  const feed = await page.request.get(url.href)
+  expect(feed.status()).toBe(200)
+  expect(feed.headers()['content-type']).toBe('text/calendar; charset=utf-8')
+
+  await page.reload()
+  await panel.click()
+  await page.getByRole('button', { name: 'Show subscription link' }).click()
+  await expect(input).toBeVisible()
+  expect((await input.inputValue()) === url.href).toBe(true)
+  await page.getByRole('button', { name: 'Revoke subscription' }).click()
+  await expect(page.getByRole('button', { name: 'Create subscription' })).toBeVisible()
+  expect((await page.request.get(url.href)).status()).toBe(404)
+ } finally {
+  await session.close()
+ }
+})
+
 test(`Current renewal terms, optional and evergreen types, limits, termination and superseded history agree with every portfolio drilldown at 1440px/390px`,async({page})=>{
  for(const width of [1440,390]){
   const p=await clauseSession(page,width,{bindings:{TEST_NOW:String(Date.parse('2026-10-17T12:00:00Z'))}})

@@ -25,7 +25,7 @@ import { outcomeReportHandlers, outcomeReport } from './outcome-report'
 import { reviewRedlineHandlers } from './review-redlines'
 import { remediationHandlers } from './remediation'
 import { renewalLifecycleHandlers } from './renewal-lifecycle'
-import { renewalCalendarHandlers } from './renewal-calendar'
+import { calendarSubscriptionLink, personalCalendar, renewalCalendarHandlers, requireCalendarSubscriber } from './renewal-calendar'
 import { playbookRecommendationHandlers } from './playbook-recommendations'
 import { reconciliationHandlers } from './reconciliation'
 import { serviceLevelHandlers } from './service-levels'
@@ -61,7 +61,7 @@ import { reportHandlers, previewReport } from './reports'
 import { reportCsv, reportPdf } from './report-output'
 // Locket's HTTP surface under /api/locket. The same commands serve the
 // interface, an agent working through an invited `agent` operator, and tests.
-import type { Bindings } from '../auth.server'
+import { runtimeBindings, type Bindings } from '../auth.server'
 import { approvalMailReceipt, emailApproval } from './approval-mail'
 import { reminderReceiptFor } from './approval-reminder-dispatch'
 import { approvalReminderHandlers } from './approval-reminders'
@@ -101,7 +101,7 @@ import { proposalHandlers } from './proposals'
 import { customFieldHandlers } from './custom-fields'
 import { customValueHandlers } from './custom-values'
 import { reviewHandlers } from './review'
-import { compare, download, exportArchive, state } from './views'
+import { compare, download, exportArchive, personalCalendarFeed, state } from './views'
 
 export const handlers: Record<string, Handler> = {
   ...pdfOcrCommands,
@@ -157,6 +157,19 @@ export async function locketResponse(request: Request, env: Bindings): Promise<R
   if (!url.pathname.startsWith('/api/locket/')) return null
   const path = url.pathname.slice('/api/locket'.length)
   try {
+    if (request.method === 'GET' && path === '/calendar/deadlines.ics') {
+      const calendar = await personalCalendarFeed(runtimeBindings(env), url.searchParams.get('key') ?? '')
+      return new Response(calendar, { headers: { ...headers, 'content-type': 'text/calendar; charset=utf-8', 'referrer-policy': 'no-referrer' } })
+    }
+    if (request.method === 'GET' && path === '/calendar/subscription') {
+      if (request.headers.has('authorization')) fail('FORBIDDEN', 'Open your calendar link from your signed-in workspace.', 403)
+      const actor = await currentActor(request, env)
+      requireCalendarSubscriber(actor)
+      await requireFullFields(env.DB, actor)
+      const subscription = await personalCalendar(env.DB, actor.id)
+      if (!subscription) fail('NOT_FOUND', 'Create a personal deadline calendar to get a subscription link.', 404)
+      return reply({ url: await calendarSubscriptionLink(runtimeBindings(env), subscription.id) })
+    }
     const completion=await executionCompletionResponse(request,env)
     if(completion)return completion
     const workforce=await workforceResponse(request,env)

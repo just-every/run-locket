@@ -1,10 +1,12 @@
-import type { LocketState, Row } from './api'
+import { useState } from 'react'
+import { fetchJson, type LocketState, type Row } from './api'
 import type { Locket } from './app'
 import { Badge, Field, Form, value, When } from './controls'
 import { can, day, deadline, personName } from './format'
 export interface RenewalLifecycleWorkspace {
  renewalHistory:Row[];renewalGenerations:Row[];renewalSettings:Row[];renewalTerminations:Row[]
  calendarConnections:Row[];calendarEvents:Row[]
+ personalCalendarEnabled:boolean
 }
 export function RenewalHistory({state,a,locket}:{state:LocketState;a:Row;locket:Locket}) {
  const s=state as LocketState&RenewalLifecycleWorkspace,current=state.portfolio.lifecycle[a.id]
@@ -26,6 +28,34 @@ export function RenewalHistory({state,a,locket}:{state:LocketState;a:Row;locket:
   {current.terminationUnsent&&can(state,'owner','counsel')&&<Form busy={locket.busy} submit="Resolve termination" onSubmit={data=>void locket.run('renewal.termination.resolve',{agreementId:a.id,version:a.version,resolution:value(data,'resolution'),reason:value(data,'reason'),noticeId:value(data,'noticeId')||undefined})}><Field label="Resolution"><select name="resolution"><option value="renewed">Confirm agreement renewed</option><option value="notice_recorded">Notice recorded with evidence</option></select></Field><Field label="Sent notice with evidence"><select name="noticeId"><option value="">Select for notice resolution</option>{state.notices.filter(n=>n.agreement_id===a.id&&n.status==='sent'&&n.evidence_artifact_id).map(n=><option key={n.id} value={n.id}>{n.recipient} · {day(new Date(n.sent_at).toISOString().slice(0,10))}</option>)}</select></Field><Field label="Reason"><textarea name="reason" required/></Field></Form>}
  </section>
 }
+export function PersonalDeadlineCalendar({state,locket}:{state:LocketState;locket:Locket}) {
+ const [link,setLink]=useState('')
+ const [loading,setLoading]=useState(false)
+ const showLink=async()=>{
+  setLoading(true)
+  locket.setError('')
+  try {
+   setLink((await fetchJson<{url:string}>('/api/locket/calendar/subscription')).url)
+  } catch (error) {
+   locket.setError((error as Error).message)
+  } finally {
+   setLoading(false)
+  }
+ }
+ const busy=locket.busy||loading
+ return <details className="lk-disclosure"><summary>Personal deadline calendar</summary>
+  <p>Subscribe to notice deadlines, agreement end dates and open obligation due dates for the agreements you can access. Events link back to Locket.</p>
+  {state.fieldAccess.documentsWithheld&&<p>Your current field access prevents calendar subscription.</p>}
+  {state.personalCalendarEnabled?<div className="lk-actions">
+   {!state.fieldAccess.documentsWithheld&&<button type="button" className="lk-button" disabled={busy} onClick={()=>void showLink()}>Show subscription link</button>}
+   <button type="button" className="lk-button" disabled={busy} onClick={async()=>{if(await locket.run('preferences.calendar.revoke',{}))setLink('')}}>Revoke subscription</button>
+  </div>:!state.fieldAccess.documentsWithheld&&<button type="button" className="lk-button" disabled={busy} onClick={async()=>{if(await locket.run('preferences.calendar.enable',{}))await showLink()}}>Create subscription</button>}
+  {state.personalCalendarEnabled&&!state.fieldAccess.documentsWithheld&&link&&<Field label="Private subscription link" hint="Copy this URL into your calendar’s subscription settings. Anyone with the link can fetch your feed until you revoke it.">
+   <input type="text" readOnly value={link} onFocus={event=>event.currentTarget.select()}/>
+  </Field>}
+ </details>
+}
+
 export function RenewalCalendars({state,locket}:{state:LocketState;locket:Locket}) {
  const s=state as LocketState&RenewalLifecycleWorkspace
  return <details className="lk-disclosure"><summary>Connected deadline calendars</summary>
