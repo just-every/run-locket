@@ -2068,7 +2068,7 @@
       "executable": false
     },
     "src/locket/email-intake.ts": {
-      "sha256": "2a12f265ac678b2573429417da13422550dc31e63f3461f926be7602518707bc",
+      "sha256": "7c3e7e9f802a29c2429f9d08cdb28984b56eb1fb4efc19bacb087dedeff76e29",
       "executable": false
     },
     "src/locket/entities.ts": {
@@ -2080,7 +2080,7 @@
       "executable": false
     },
     "src/locket/erasure-plan.ts": {
-      "sha256": "b0b8b6d65b332ca38262532f43f96710537dfdb90e1fa937b785db8bf0035c88",
+      "sha256": "bb25f6e95fd04f8af1bf14b93efd92f5c5f79ef45fc25884a735d797727c5549",
       "executable": false
     },
     "src/locket/erasure-reseal.ts": {
@@ -5784,7 +5784,7 @@
       "executable": false
     },
     "tests/api/email-intake.test.mjs": {
-      "sha256": "497282a4efcd4610ace74933cbb7ff122864bc6974a967446726cb160fa7e948",
+      "sha256": "e8d36265dff8896828e69a1f116d65a10612e6ab67a99f781de00d85407a729c",
       "executable": false
     },
     "tests/api/enterprise-move-fixture.mjs": {

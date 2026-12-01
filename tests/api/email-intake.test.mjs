@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict'
 import { createHash, randomBytes } from 'node:crypto'
 import test from 'node:test'
+import { PDFDocument, StandardFonts } from 'pdf-lib'
+import { erasureConfirmation, erasureRequest } from './erasure-fixture.mjs'
 import { docx, file, pdf } from './files.mjs'
 import { installation } from './harness.mjs'
 
@@ -186,4 +188,36 @@ test('INTAKE-003 keeps the originals in owner review when Word or entity selecti
   const heldFiles = state.artifacts.filter(artifact => artifact.source_id === held[0].id)
   assert.equal(heldFiles.length, 1)
   await assertFile(h.owner, heldFiles[0], appendix)
+})
+
+test('INTAKE-003 keeps supporting PDFs visible to the draft erasure review', async t => {
+  const secret = randomBytes(32).toString('hex')
+  const h = await installation({ bindings: { LOCKET_EMAIL_INTAKE_ADDRESS: intakeAddress, LOCKET_EMAIL_INTAKE_SECRET: secret } })
+  t.after(() => h.close())
+  const subjectEmail = 'contact@portable.example.test'
+  await h.owner.command('party.save', {
+    name: 'Contact company', kind: 'supplier', contacts: [{ name: 'Privacy subject', email: subjectEmail }],
+  })
+  const doc = await PDFDocument.create()
+  const font = await doc.embedFont(StandardFonts.Helvetica)
+  doc.addPage().drawText(subjectEmail, { font })
+  const appendix = Buffer.from(await doc.save({ useObjectStreams: true }))
+  assert.equal(appendix.includes(Buffer.from(subjectEmail)), false)
+  const response = await relay(h, secret)({
+    from: 'owner@example.test', recipient: intakeAddress, senderVerified: true, messageId: '<erasure@company.example.test>',
+    attachments: [file('Contract.docx', docx(['Agreement'])), file('Appendix.pdf', appendix)],
+  })
+  assert.equal(response.status, 200, await response.text())
+  const state = await h.owner.state()
+  const [draft] = state.agreements
+  const supporting = state.artifacts.find(artifact => artifact.filename === 'Appendix.pdf')
+  assert.equal(supporting.media_type, 'application/pdf')
+  // Earlier deliveries recorded supporting files as generic binary attachments.
+  await h.db.prepare("UPDATE lk_artifacts SET media_type='application/octet-stream' WHERE id=?").bind(supporting.id).run()
+  const preview = await h.owner.command('person.erase.preview', erasureRequest(subjectEmail))
+  assert.ok(preview.drafts.find(item => item.id === draft.id)?.files.some(item => item.id === supporting.id))
+  await h.owner.command('person.erase', erasureConfirmation(preview, subjectEmail, [
+    { agreementId: draft.id, action: 'delete', reason: 'request_scope' },
+  ]))
+  assert.equal((await h.owner.request('/api/locket/files/' + supporting.id)).status, 404)
 })

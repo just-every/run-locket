@@ -82,7 +82,9 @@ async function parseMessage(input: Record<string, unknown>) {
   const subject = typeof input.subject === 'string' && !input.subject.trim() ? null : optionalText(input, 'subject', 998)
   const body = typeof input.text === 'string' && !input.text.trim() ? null : optionalText(input, 'text', 65_536)
   const payload = { sender, verified: input.senderVerified, parent, subject, body, files: rawFiles }
-  const files = rawFiles.map(file => fileInput(file))
+  // Keep the existing delivery fingerprint. Use the native byte-based type
+  // checks for custody and review, including PDFs received as supporting files.
+  const files = rawFiles.map(({ filename, base64 }) => fileInput({ filename, base64 }))
   return { ...payload, id: await messageIdentity(sender, payload.verified, messageId), digest: await sha256(canonical(payload)), rawFiles, files }
 }
 
@@ -137,7 +139,7 @@ async function receive(env: Bindings, message: InboundMessage) {
       if (!parent && !await db.prepare(`SELECT 1 WHERE ${policy.sql}`).bind(...policy.params).first()) fail('FORBIDDEN', dispositions.policy, 403)
       const out = parent ? await attachReply(c, parent.id) : await createRequest(c, {
         title: 'Email request', type: 'other', restricted: true,
-        file: { ...message.rawFiles[primary], mediaType: isPdf(message.files[primary]) ? 'application/pdf' : '' },
+        file: { ...message.rawFiles[primary], mediaType: message.files[primary].mediaType },
       })
       const { id: agreementId } = out.result as { id: string }
       out.checks = [...(out.checks ?? []), ...privacy, ...(!parent ? [policy, sql(`NOT EXISTS(SELECT 1 FROM lk_intake_forms f JOIN lk_intake_form_versions v ON v.id=f.published_version_id
