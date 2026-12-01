@@ -5,8 +5,8 @@ Generated from CONTRACT.md. These source claims retain every named gap and requi
 | Clauses | Done | Partial | Missing | Total |
 | --- | ---: | ---: | ---: | ---: |
 | Published | 19 | 0 | 0 | 19 |
-| Target and push further | 45 | 33 | 17 | 95 |
-| All | 64 | 33 | 17 | 114 |
+| Target and push further | 45 | 34 | 16 | 95 |
+| All | 64 | 34 | 16 | 114 |
 
 | Clause | Title | Kind | Status | Evidence | Gap |
 | --- | --- | --- | --- | --- | --- |
@@ -58,7 +58,7 @@ Generated from CONTRACT.md. These source claims retain every named gap and requi
 | `NEG-006` | Counterparty exchange by email and secure link | target | partial | [Source evidence](CONTRACT.md#status) | Sending through the person’s connected Gmail or Outlook remains blocked on owner mail-account authorization. Original-format round-trip stays with NEG-002. Separate server-generated link and inbound-only reply capabilities now ship; legacy reply addresses require a fresh exchange. No live mail-account receipt is claimed. This round passed real component browser proof against Worker and D1 at 1440 and 390; native rer startup failed and is not claimed as passing. |
 | `REVIEW-002` | Built-in playbook review | target | partial | [Source evidence](CONTRACT.md#status) | The built-in model run does not exist |
 | `REVIEW-003` | AI redlines a person edits before sending | target | done | [Source evidence](CONTRACT.md#status) | None for accepted review-proposal redlines; REVIEW-002&#47;005&#47;006 retain built-in live model evaluation. |
-| `REVIEW-004` | Ask the repository | target | missing | [Source evidence](CONTRACT.md#status) | No question answering exists |
+| `REVIEW-004` | Ask the repository | target | partial | [Source evidence](CONTRACT.md#status) | Live model-provider questions still require REVIEW-006 qualification |
 | `REVIEW-005` | Model choice, records and switch-off | target | done | [Source evidence](CONTRACT.md#status) | None for REVIEW-005. REVIEW-006 retains labeled datasets, live evaluation generation, qualification and populated live-result display; simulation never supplies live evaluation evidence. |
 | `REVIEW-006` | Live accuracy evidence for every AI and OCR task | target | missing | [Source evidence](CONTRACT.md#status) | No evaluation command, labeled set or recorded live run exists |
 | `REVIEW-007` | Plain-English summary of one agreement | target | done | [Source evidence](CONTRACT.md#status) |  |

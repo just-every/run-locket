@@ -105,7 +105,7 @@ function answerMatch(source: Source, value: string, citations: ReturnType<typeof
 
 function parseLocalQuestion(question: string) {
  const plain=question.trim().replace(/[‘’]/g,"'").replace(/[‐‑–—]/g,'-').replace(/[?.]+$/,'').replace(/\s+/g,' ')
- const renewal=plain.match(/^(?:which|list|show me) (?:the )?(?:(supplier|customer|nda|amendment|order form|other) )?agreements? (?:that )?(?:will )?(?:auto[- ]?renew|automatically renew) next quarter (?:with|and require) (?:(more than|over|at least|a minimum of) )?(\d+)(\+)? days?'? (?:of )?notice$/i)
+ const renewal=plain.match(/^(?:which|list|show me) (?:the )?(?:(supplier|customer|nda|amendment|order form|other) )?agreements? (?:that )?(?:will )?(?:auto[- ]?renew|automatically renew) (?:in the )?next quarter (?:with|and require) (?:(more than|over|at least|a minimum of) )?(\d+)(\+)? days?'? (?:of )?notice$/i)
  if(renewal && (!renewal[4] || !renewal[2])) {
   const [,type,comparison,days,plus]=renewal
   const minimum=Number(days)+(comparison&&/^(more than|over)$/i.test(comparison)?1:0)
@@ -159,9 +159,11 @@ function liabilityMatch(source: Source, counterparty: string) {
  // Only explicit caps with a stated amount or fee formula are interpreted.
  const caps=new RegExp(`(?:${capSubject.source}${capVerb.source}|\\bcap on liability\\s+(?:is|of)|\\bliability cap\\s*:)\\s*(${capAmount.source}|${capFees.source})`,'gi')
  const found=[...source.text.matchAll(caps)].map(m=>{
-  const start=m.index, end=start+m[0].length
+  const boundary=Math.max(...['.','!','?',';','\n'].map(char=>source.text.lastIndexOf(char,m.index-1)))
+  const prefix=source.text.slice(boundary+1,m.index)
+  const start=m.index-prefix.trimStart().length, end=m.index+m[0].length
   const tail=source.text.slice(end).match(/^[^.!?;\n]*[.!?;]?/)?.[0]??''
-  const quote=(m[0]+tail).trimEnd()
+  const quote=source.text.slice(start,end+tail.length).trimEnd()
   return {value:m[1].trim(),citation:passage(source,quote,start)}
  })
  return found.length?[answerMatch(source,[...new Set(found.map(m=>m.value))].join(' · '),found.map(m=>m.citation))]:[]

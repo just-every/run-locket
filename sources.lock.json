@@ -116,7 +116,7 @@
       "executable": false
     },
     "ACCEPTANCE.md": {
-      "sha256": "2e3577670b4544fd8c69316f7013ee31c86246eaddc9479dcd64637caab19b3c",
+      "sha256": "5561864708cbe61250fff826f3edb95cdfa9e01b1a90eb687122d52bd0c28674",
       "executable": false
     },
     "agent-surface.json": {
@@ -132,7 +132,7 @@
       "executable": false
     },
     "API.md": {
-      "sha256": "c7e1f9854db543bc0a185524eec6828c3252c5e1f07bb60681b9cb80ebd529f5",
+      "sha256": "874f67a4d26f892b65f7e0be2ebe8e3af8f0164483819a6c246533307450bf55",
       "executable": false
     },
     "base-copies.json": {
@@ -144,7 +144,7 @@
       "executable": false
     },
     "CONTRACT.md": {
-      "sha256": "3f8f574c053bfe2477f49858172570dd307c6e6f106077edbb67649144d40ce5",
+      "sha256": "fbde0731317112032ce2a9243934f25f56a752e5f3d9d35bb9210b0a7c6795ca",
       "executable": false
     },
     "DEMO.md": {
@@ -176,7 +176,7 @@
       "executable": false
     },
     "docs/CLAIMS.md": {
-      "sha256": "cc3d06ecb83f294f48d221344ca4c91a0a7819e384b11918e866ba3158cd72c5",
+      "sha256": "d1e8cb88043ef957f2a67197ae410f9df2ed6691512c65f5339b7a36cc149ce5",
       "executable": false
     },
     "docs/getting-started.md": {
@@ -2544,7 +2544,7 @@
       "executable": false
     },
     "src/locket/repository-questions.ts": {
-      "sha256": "2a1f9daceb4d16c159ccc7c070305e65372a012d4b4d6fa0a484a6a3a3320047",
+      "sha256": "401e958a735675cc7cade0268cdb92b1c48a15ca6877132f0ff4ec10475e503a",
       "executable": false
     },
     "src/locket/repository.ts": {
@@ -5512,7 +5512,7 @@
       "executable": false
     },
     "src/ui/repository-questions.tsx": {
-      "sha256": "a08571f3adfdcc89d0a9bd71307dd8e668b7ce160c793117073120afa5261457",
+      "sha256": "77dc5d38f7e25c1b2ce8dac315d8fc8f3360ccca21c78b2fadfcfda125ddf37b",
       "executable": false
     },
     "src/ui/request-queue.tsx": {
@@ -5944,11 +5944,11 @@
       "executable": false
     },
     "tests/api/repository-questions-fixture.mjs": {
-      "sha256": "c7c1f9bd3dea3bd46d387cf0b028e798a2e9625407fb58c098351db39f24edde",
+      "sha256": "11b101e93674886a9b959fe057df3cb2b6b9bde4c5f56b83fd28f2744d10d272",
       "executable": false
     },
     "tests/api/repository-questions.test.mjs": {
-      "sha256": "dd6f887639a2e381ee4153b9689b4a8c5c9d62222ef7d783f098b5261e00a725",
+      "sha256": "41a1acb12275012a73e046fa951129bc4358aaf1e857132d89b92eec6ca76f53",
       "executable": false
     },
     "tests/api/review-redlines-fixture.mjs": {
@@ -6244,7 +6244,7 @@
       "executable": false
     },
     "tests/browser/repository-questions-journey.mjs": {
-      "sha256": "997dac0f7773dd5e50d4cb26d82b21ab396c6b3637eb43864acbd34d079b381d",
+      "sha256": "08d1bbc5166b77e1c317cd445f675e2eda4d8bd0a7116797fcce5092f15f7742",
       "executable": false
     },
     "tests/browser/review-redlines.spec.ts": {

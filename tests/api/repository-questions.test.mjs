@@ -16,7 +16,7 @@ test('REVIEW-004 answers renewal and liability questions locally with exact, acc
  const ask=async(person,question)=>readAnswer(person,(await person.command('question.askLocal',{question})).id)
  const empty=await ask(h.owner,selectionQuestion)
  assert.deepEqual(empty.content.matches,[])
- const pdfQuote='Liability shall not exceed USD 750,000.'
+ const pdfQuote='Except for fraud, aggregate liability shall not exceed USD 750,000.'
  const native=await h.owner.command('legacy.import',{title:'Text PDF supplier',type:'supplier',party:{name:'Native PDF LLC',kind:'supplier'},sourceSystem:'Shared drive',sourceId:'questions-native-pdf',signed:true,file:file('native.pdf',pdf(pdfQuote))})
  await h.scheduled(now)
  const f=await questionFixture(h,{model:false})
