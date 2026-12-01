@@ -227,11 +227,17 @@ test('REVIEW-002 checks the current draft locally and routes only counsel-accept
   assert.equal(s.proposals.find(p => p.id === found.audit.id).status, 'rejected')
   assert.equal(JSON.parse(s.proposals.find(p => p.id === found.liability.id).payload).findings[0].proposedWording, rules[2].preferred)
 
-  const current = s.agreements.find(a => a.id === draft.id)
+  const draftAgreement = s.agreements.find(a => a.id === draft.id)
+  await tm.requester.command('agreement.submit', { agreementId: draft.id, version: draftAgreement.version })
+  const submittedDraft = await find(tm.counsel, draft.id)
+  const approval = await tm.counsel.command('approval.decide', { agreementId: draft.id, version: submittedDraft.version,
+    versionId: draft.versionId, kind: 'exception', deviationId: accepted.deviationId, decision: 'approved' })
+  const current = await find(tm.counsel, draft.id)
   const replacement = await tm.counsel.command('version.upload', { agreementId: draft.id, version: current.version, kind: 'counterparty',
     file: file('replacement.docx', docx([terms.term, rules[2].preferred])) })
   s = await tm.counsel.state()
   assert.deepEqual(s.routes[draft.id].map(step => step.kind), ['commercial'])
+  assert.ok(s.approvals.find(row => row.id === approval.id).invalidated_at)
   assert.equal(s.proposals.find(p => p.id === found.indemnity.id).status, 'stale')
   for (const decision of ['accept', 'reject']) await tm.counsel.command('review.decide', { agreementId: draft.id, proposalId: found.indemnity.id, decision }, { error: 'NOT_CURRENT' })
   await tm.counsel.command('review.run', review, { error: 'NOT_CURRENT' })
@@ -241,6 +247,10 @@ test('REVIEW-002 checks the current draft locally and routes only counsel-accept
   const liability = updated.map(p => JSON.parse(p.payload).findings[0]).find(f => f.clauseKey === 'liability')
   assert.equal(liability.result, 'met')
   assert.equal(liability.citation.quote, rules[2].preferred)
+  const newBook = await tm.counsel.command('playbook.draft', { rules })
+  await tm.counsel.command('playbook.activate', { id: newBook.id })
+  assert.equal((await tm.counsel.state()).proposals.find(p => p.id === updated[0].id).status, 'stale')
+  await tm.counsel.command('review.decide', { agreementId: draft.id, proposalId: updated[0].id, decision: 'accept' }, { error: 'STALE' })
 })
 
 test('07 approvals route exceptions to the right authority and pin the exact version and context', async t => {
