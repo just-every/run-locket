@@ -262,6 +262,7 @@ const decide: Handler = async (c, p) => {
   return {
     allowed: target.roles,
     result: { id, status, versionId: v.id, versionDigest: v.digest },
+    events: [{ type: 'approval.decided', agreementId: a.id, versionId: v.id, approvalId: id, approvalKind: kind, decision }],
     writes: [
       sql('INSERT INTO lk_approvals VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)', id, a.id, v.id, v.digest, kind, target.deviationId, decision, c.actor.id, c.actor.role, json(context), digest, optionalText(p, 'reason', 2000), c.now, null, null),
       ...(target.approverId?[sql('INSERT INTO lk_approval_rule_decisions VALUES(?,?,?,?,?)',id,target.deviationId,target.approverId,delegation.actedAs,target.absenceVersion??0)]:[]),

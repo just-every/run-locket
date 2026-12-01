@@ -134,6 +134,7 @@ const decide: Handler = async (c, p) => {
   return {
     allowed: kind === 'custom_fields' ? out.allowed : deciders[kind],
     result: { id: proposal.id, status: 'approved', outcome: out.result },
+    events: out.events,
     writes: [...out.writes, sql("UPDATE lk_proposals SET status='approved', decided_by=?, decided_at=?, decision_reason=?, outcome=?, agreement_id=? WHERE id=?", c.actor.id, c.now, reason, json(out.result), agreementId, proposal.id)],
     checks: [pending, ...(out.checks ?? [])],
     audit: [{ action: 'proposal.approve', agreementId, summary: `Approved ${kind} proposal` }, ...out.audit],

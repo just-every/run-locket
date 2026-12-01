@@ -9,9 +9,21 @@
     "audit",
     "idempotency",
     "resources",
-    "prompts"
+    "prompts",
+    "events"
   ],
   "tools": [
+    {
+      "name": "locket.events.list",
+      "scope": "events:read",
+      "readOnly": true,
+      "classes": [
+        "standard"
+      ],
+      "clauses": [
+        "BASE-AGENT-010"
+      ]
+    },
     {
       "name": "locket.requests.create",
       "scope": "locket:write",
@@ -159,9 +171,25 @@
   ],
   "resources": [
     "locket://agreements/{id}",
-    "locket://versions/{id}"
+    "locket://versions/{id}",
+    "locket://approvals/{id}"
   ],
   "journey": [
+    {
+      "id": "agreement-events",
+      "tool": "locket.events.list",
+      "args": {
+        "limit": 1
+      },
+      "expect": [
+        {
+          "class": "standard",
+          "facts": {
+            "measure": 1
+          }
+        }
+      ]
+    },
     {
       "id": "count",
       "tool": "locket.records.count",

@@ -24,6 +24,7 @@ export const editVersion: Handler = async (c, p) => {
   const digest = await versionDigest({ agreementId: a.id, number, files: [{ role: 'original', sha256: artifact.sha256 }], text: body, fields })
   return {
     allowed: may.intake, result: { versionId: id, number, digest },
+    events: [{ type: 'version.changed', agreementId: a.id, versionId: id }],
     writes: [...artifact.writes, sql('INSERT INTO lk_versions VALUES(?,?,?,?,?,?,?,?,?,?,?,?)', id, a.id, number, 'upload', 'Browser text revision', null, json(fields), body, 'person', digest, c.actor.id, c.now), bump(c, a, 'current_version_id=?, status=?', id, a.status === 'imported' ? 'draft' : statusAfterChange(a)), invalidateApprovals(c, a.id, `Browser revision ${number}`)],
     checks: [...agreementGuards(c, a, p), sql('(SELECT digest FROM lk_versions WHERE id=?)=?', base.id, base.digest)],
     audit: [{ action: 'version.edit', agreementId: a.id, summary: `Saved attributed browser changes from v${base.number} as v${number}; earlier approvals no longer count` }],

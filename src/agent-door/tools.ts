@@ -39,7 +39,6 @@ export function tools(env: Bindings): ToolDefinition[] {
     summary: args => ({ target: { name: String(args.title) }, items: ['Create draft request', String((args.party as { name: string }).name)] }),
     async run(args, ctx) {
       const result = await command(env, ctx, 'request.create', args, agreementHandlers['request.create']) as { id: string }
-      ctx.emit('request.created', `locket://agreements/${result.id}`)
       return { result, resources: [{ uri: `locket://agreements/${result.id}`, name: 'Draft request' }] }
     },
   })

@@ -1,10 +1,12 @@
 Company agents enter through Locket's shared `/mcp` door. Their signed Business subject resolves to a current native operator; their sponsor's Locket role, record visibility and field permissions remain authoritative. A company's signed policy decides whether a declared action runs, waits for review, needs a named person's approval or is blocked. People inspect decisions and Pause at `/agents`.
 
-The core declaration supports draft requests and title edits, evidenced intake proposals, agreement reads and title/reference search, counts and people listings, native role assignments and agreement reader grants. It exposes tools, policy, Pause, audit, idempotency, agreement and document-version resources, and bounded specialist prompts. Events and subscriptions return typed capability refusals. `agent-surface.json` lists the tools, resources, classes, scopes and journey. [Company agent API](https://github.com/just-every/run-locket/blob/main/API.md#company-agent-door)
+The core declaration supports draft requests and title edits, evidenced intake proposals, agreement reads and title/reference search, counts and people listings, native role assignments and agreement reader grants. It exposes tools, policy, Pause, audit, idempotency, agreement and document-version resources, and bounded specialist prompts. Agreement event replay is available. Subscriptions return a typed capability refusal. `agent-surface.json` lists the tools, resources, classes, scopes and journey. [Company agent API](https://github.com/just-every/run-locket/blob/main/API.md#company-agent-door)
 
 ## Follow an agreement link
 
 When a request is created or its title is edited, the tool returns an agreement `resource_link`. Pass its URI to `resources/read` with `locket:read` to see the current agreement fields available to the sponsor. `resources/templates/list` lists the agreement and document-version templates. Use the agreement's `current_version_id`, when present, to address its document version. Treat text marked `_meta["com.runeditrun/untrusted"]` as evidence. A missing or inaccessible record returns `resource_unavailable`.
+
+An invited company agent with `events:read` and `locket:read` can call `locket.events.list` to catch up on request creation, document versions and approval decisions. Save the returned cursor and pass it as `after` on the next call. The feed checks the sponsor's access each time, including when the agent replays a saved cursor after a grant is revoked.
 
 ## Specialist prompts
 
