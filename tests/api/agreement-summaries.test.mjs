@@ -4,6 +4,7 @@ import { randomUUID } from 'node:crypto'
 import { installation } from './harness.mjs'
 import { agreement, executed, file, find, library, pdf } from './setup.mjs'
 import { summaryExpected, summaryText } from './agreement-summary-fixture.mjs'
+import { fieldSpec, metadataAgreement, metadataFields, metadataText } from './custom-metadata-fixture.mjs'
 
 test('REVIEW-007 saves cited agreement snapshots with models disabled, flags corrections and enforces current access', async t => {
  const h = await installation({
@@ -146,4 +147,38 @@ test('REVIEW-007 saves cited agreement snapshots with models disabled, flags cor
  assert.equal((await owner.request(signedLine.citations[0].href)).status, 200)
  const archive = await (await owner.request('/api/locket/export')).json()
  assert.equal(archive.records.lk_agreement_summaries.find(r => r.id === snapshot.id).content, original.content)
+})
+
+test('Recorded summaries distinguish the agreement value from confirmed custom terms', async t => {
+ const h = await installation()
+ t.after(() => h.close())
+ const owner = h.owner
+ const { yes, cost } = await metadataFields(owner)
+ const budget = await owner.command('field.save', fieldSpec('Budget', 'money'))
+ const a = await metadataAgreement(owner, {})
+ const version = async () => (await find(owner, a.id)).version
+ await owner.command('request.update', { agreementId: a.id, version: await version(), value: '100.00', currency: 'GBP', usdRate: '1.25' })
+ const proposal = await owner.command('proposal.prepare', {
+  kind: 'custom_fields', evidence: [metadataText],
+  payload: { agreementId: a.id, versionId: a.versionId, values: { [yes]: true, [cost]: 'Operations', [budget.id]: '1200.50' },
+   citation: { quote: metadataText, start: 0, end: metadataText.length } },
+ })
+ await owner.command('proposal.decide', { proposalId: proposal.id, decision: 'approve' })
+ const { id } = await owner.command('summary.save', { agreementId: a.id, version: await version() })
+ const read = async () => (await owner.state()).summaries.find(s => s.id === id)
+ const saved = await read()
+ const lines = JSON.parse(saved.content).lines
+ assert.deepEqual(lines.find(l => l.id === 'agreement-value'), {
+  id: 'agreement-value', label: 'Agreement value', value: '£100.00 GBP ($125.00 USD)', status: 'recorded',
+  citations: [{ href: `#agreement/${a.id}/details`, label: 'Agreement details' }],
+ })
+ for (const [label, value] of [['Budget', '$1,200.50 USD'], ['Cost center', 'Operations'], ['Data processing', 'Yes']]) {
+  const line = lines.find(l => l.label === label)
+  assert.equal(line.value, value)
+  assert.equal(line.status, 'confirmed')
+  assert.equal(line.citations[0].quote, metadataText)
+ }
+ assert.equal(saved.stale, false)
+ await owner.command('request.update', { agreementId: a.id, version: await version(), value: '0', currency: 'USD' })
+ assert.deepEqual(await read(), { ...saved, stale: true })
 })

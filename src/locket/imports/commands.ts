@@ -248,7 +248,7 @@ async function dependents(c: Ctx, batchId: string) {
     importedReferences.add(a.reference)
     const reasons: string[] = []
     if (a.version !== 1) reasons.push('edited in Locket')
-    for (const [table, label] of [['lk_terms WHERE status!=\'proposed\' AND', 'terms confirmed'], ['lk_obligations WHERE', 'obligations recorded'], ['lk_notices WHERE', 'notices prepared'], ['lk_renewals WHERE', 'renewal queued'], ['lk_comments WHERE', 'comments'], ['lk_access WHERE', 'access grants']] as const) {
+    for (const [table, label] of [['lk_terms WHERE status!=\'proposed\' AND', 'terms confirmed'], ['lk_agreement_summaries WHERE', 'summary saved'], ['lk_obligations WHERE', 'obligations recorded'], ['lk_notices WHERE', 'notices prepared'], ['lk_renewals WHERE', 'renewal queued'], ['lk_comments WHERE', 'comments'], ['lk_access WHERE', 'access grants']] as const) {
       const hit = await c.db.prepare(`SELECT 1 AS x FROM ${table} agreement_id=? LIMIT 1`).bind(id).first()
       if (hit) reasons.push(label)
     }
@@ -270,7 +270,9 @@ const undoImport: Handler = async (c, p) => {
   const used = await dependents(c, batch.id)
   if (used.length) fail('IMPORT_DEPENDENCY', `Imported agreements are in use and keep their history: ${used.map(u => `${u.reference} (${u.reasons.join(', ')})`).join('; ')}. Undo is refused; correct those records instead.`, 409, { used })
   c.erasureChecks=[sql('EXISTS(SELECT 1 FROM lk_import_batches WHERE id=? AND version=? AND status=?)',batch.id,batch.version,'applied')]
-  const job = await undoD1Import(batch.job_id, importContext(c, batch.id, batch.kit))
+  const noSummaries = sql(`NOT EXISTS(SELECT 1 FROM ik_provenance p JOIN lk_agreement_summaries s ON s.agreement_id=p.target_id
+    WHERE p.job_id=? AND p.target_kind='agreement' AND p.reversed=0)`, batch.job_id)
+  const job = await undoD1Import(batch.job_id, importContext(c, batch.id, batch.kit, [noSummaries]))
   if(job.state!=='undone'&&batch.kit===KIT)fail('IMPORT_INCOMPLETE','Undo stopped before finishing; run it again to resume from the journal.',409)
   if (job.state !== 'undone') return {
     allowed:may.imports,result:{batchId:batch.id,status:'undoing',version:batch.version+1},

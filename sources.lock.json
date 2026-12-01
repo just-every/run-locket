@@ -132,7 +132,7 @@
       "executable": false
     },
     "API.md": {
-      "sha256": "a30d573ae21c4b42616874118991c698fbf85db406b9cfea0ebab7b174513d5e",
+      "sha256": "03f011622461460c98727151a4d14fda69be576721e55edf3706bc410ed93da5",
       "executable": false
     },
     "base-copies.json": {
@@ -1888,7 +1888,7 @@
       "executable": false
     },
     "src/locket/agreement-summaries.ts": {
-      "sha256": "0f0c413496fcd6a4050bf48239559cd642e04bf1c8d2e90e7693c6f8db5a95aa",
+      "sha256": "8dfef5253b8eeecac8bda9720f423fc13832a02021b26d1bb4fb901e78e5be97",
       "executable": false
     },
     "src/locket/agreements.ts": {
@@ -2056,7 +2056,7 @@
       "executable": false
     },
     "src/locket/display.ts": {
-      "sha256": "163b9fb6b9cc73feef511d1a37ef1837f7ed8da4bb306efcb26920993e240194",
+      "sha256": "2cc47f970d101ea339c24fffc95afbdc0dbac9f3ddca0a38a13b5ae9147ceca0",
       "executable": false
     },
     "src/locket/docx.ts": {
@@ -2188,7 +2188,7 @@
       "executable": false
     },
     "src/locket/imports/commands.ts": {
-      "sha256": "164150dfafae895d6fe274b37e16334777ca081195a6014f289988c36e69b950",
+      "sha256": "cf9bff6889abc935bd41da0f1b41e93d0d2108b2ff4a524c3108713cff36af0e",
       "executable": false
     },
     "src/locket/imports/csv.ts": {
@@ -5376,7 +5376,7 @@
       "executable": false
     },
     "src/ui/format.ts": {
-      "sha256": "0449957793e4d727653cdd36433dbef35b7d5695f235173a874f14ddcaf4c78e",
+      "sha256": "6e486f93f9c27d078c22ab7c5c659fcba6e52ee1fbebbe1b821c5c076017a7c0",
       "executable": false
     },
     "src/ui/imports.tsx": {
@@ -5716,7 +5716,7 @@
       "executable": false
     },
     "tests/api/agreement-summaries.test.mjs": {
-      "sha256": "ed34f3ab2ccb8c07f7369cdae4f7666dcbab58deab724126a71f8fed55830fab",
+      "sha256": "658617ce3a6a33ae77618e29e948b2b0c8e37b995a65a47ef44515e5e9dc73e6",
       "executable": false
     },
     "tests/api/agreement-summary-fixture.mjs": {
@@ -5864,7 +5864,7 @@
       "executable": false
     },
     "tests/api/move-in.test.mjs": {
-      "sha256": "57afeb0a221bb2347942c3c6053cb79a833a234fbc541d81120310eeb906ee8c",
+      "sha256": "abfb971159abe3c8bc5cb50a97c89ab1c8eb3e05e44a9883283654786f8019bf",
       "executable": false
     },
     "tests/api/notice-fixture.mjs": {
@@ -6344,7 +6344,7 @@
       "executable": false
     },
     "tests/portable.mjs": {
-      "sha256": "bc93e06e37099ef98c0064d52c086e1e0d054656a87554c66b7ab42244413504",
+      "sha256": "0381ab12ec9cfda1a38ea3e75a701bc843c70d4533b37d02559163e6fa4e66e4",
       "executable": false
     },
     "tests/runtime.mjs": {

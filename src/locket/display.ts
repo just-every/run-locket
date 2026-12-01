@@ -47,6 +47,9 @@ export function daysUntil(ms: number, from: number, zone: string) {
 }
 export const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`
 
+/** A stored amount in cents, with its currency code. */
+export const inCurrency = (cents: number, currency: string) => (cents / 100).toLocaleString('en-US', { style: 'currency', currency, currencyDisplay: 'narrowSymbol' }) + ' ' + currency
+
 export const roleLabel: Record<string, string> = { owner: 'Owner', counsel: 'Counsel', approver: 'Approver', requester: 'Requester', viewer: 'Viewer', agent: 'Agent', scheduler: 'Scheduler' }
 
 export const providers: [string, string][] = [['docusign', 'DocuSign'], ['adobe-acrobat-sign', 'Adobe Acrobat Sign'], ['dropbox-sign', 'Dropbox Sign'], ['pandadoc', 'PandaDoc'], ['documenso', 'Documenso'], ['docuseal', 'DocuSeal'], ['paper', 'Paper (wet ink)'], ['other', 'Other']]

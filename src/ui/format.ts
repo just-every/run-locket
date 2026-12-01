@@ -1,5 +1,5 @@
 import type { LocketState, Row } from './api'
-export { actionLabel, clock, day, dayOf, daysUntil, deadline, plural, providerName, providers, roleLabel, stamp, termLabel, termValue, when } from '../locket/display'
+export { actionLabel, clock, day, dayOf, daysUntil, deadline, inCurrency, plural, providerName, providers, roleLabel, stamp, termLabel, termValue, when } from '../locket/display'
 
 export const statusLabel: Record<string, string> = {
   draft: 'Draft',
@@ -17,9 +17,6 @@ export function money(cents: number | null | undefined): string {
   if (cents === null || cents === undefined) return '—'
   return '$' + (cents / 100).toLocaleString('en-US', { minimumFractionDigits: cents % 100 ? 2 : 0, maximumFractionDigits: 2 })
 }
-
-/** US-001: an amount in its own currency, with the code: £40,000.00 GBP. */
-export const inCurrency = (cents: number, currency: string) => (cents / 100).toLocaleString('en-US', { style: 'currency', currency, currencyDisplay: 'narrowSymbol' }) + ' ' + currency
 
 export const personName = (state: LocketState, id: string | null | undefined) => (id ? state.operators.find(o => o.id === id)?.name ?? 'Former member' : '—')
 export const partyName = (state: LocketState, id: string) => state.parties.find(p => p.id === id)?.name ?? '—'

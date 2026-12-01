@@ -3,7 +3,7 @@ import type { Bindings } from '../auth.server'
 import { hiddenFields, requireFullFields } from './repository-access'
 import { canSee, grantsFor, may, requireRole } from './access'
 import type { Handler } from './commands'
-import { day, termLabel, termValue } from './display'
+import { day, inCurrency, termLabel, termValue } from './display'
 import { agreementGuards, visibleAgreement } from './records'
 import { recordReads } from './audit'
 import { canonical, fail, json, parse, sha256, sql, type Actor } from './model'
@@ -37,11 +37,12 @@ export type RecordedSummary = { lines: {
 }[] }
 
 type Citation = { source?: string; versionId?: string; quote?: string; start?: number; end?: number; page?: number; renditionId?: string; executionId?: string }
-type Term = { id: string; key: string; name: string | null; value: string; status: 'confirmed' | 'proposed'; citation: string }
+type Term = { id: string; key: string; name: string | null; kind?: string; value: string; status: 'confirmed' | 'proposed'; citation: string }
 type Obligation = { id: string; description: string; due: string | null; recurrence: string; resolution: 'done' | 'waived' | null; status: 'confirmed' | 'proposed' | 'done'; citation: string }
 type Exception = { id: string; clause: string; explanation: string; approvalId: string; quote: string; start: number; end: number }
 type RecordedSources = {
  versionId: string; digest: string; partyId: string; party: string; entity: string | null
+ amount?: { usd: number; original?: number; currency: string }
  terms: Term[]; obligations: Obligation[]; exceptions: Exception[]
  deadline: string | null; renewalSources: string | null
 }
@@ -49,9 +50,9 @@ type RecordedSources = {
 const aggregate = (query: string) => `(SELECT json_group_array(json(item)) FROM (${query}))`
 
 // The same ordered source projection is used at save, at commit and on reads.
-const recordedSourcesSql = `SELECT json_object(
+const recordedSourcesSql = `SELECT json_patch(json_object(
  'versionId', v.id, 'digest', v.digest, 'partyId', p.id, 'party', p.name, 'entity', e.legal_name,
- 'terms', ${aggregate(`SELECT json_object('id',t.id,'key',t.key,'name',f.name,'value',t.value,'status',t.status,'citation',t.citation) AS item
+ 'terms', ${aggregate(`SELECT json_patch(json_object('id',t.id,'key',t.key,'name',f.name,'value',t.value,'status',t.status,'citation',t.citation),json_object('kind',f.kind)) AS item
    FROM lk_terms t LEFT JOIN lk_custom_fields f ON t.key='custom:'||f.id
    WHERE t.agreement_id=a.id AND t.status IN ('proposed','confirmed')
      AND coalesce(json_extract(t.citation,'$.source'),'')!='family-governing' ORDER BY t.key,t.status,t.created_at,t.id`)},
@@ -67,11 +68,11 @@ const recordedSourcesSql = `SELECT json_object(
      AND x.version_digest=v.digest AND x.kind='exception' AND x.decision='approved' AND x.invalidated_at IS NULL
    ORDER BY d.clause_key,d.id,x.id`)},
  'deadline', nullif(r.deadline_date,''), 'renewalSources', g.sources
- ) AS sources
+ ),json_object('amount',CASE WHEN a.value_cents IS NOT NULL THEN json_object('usd',a.value_cents,'original',a.original_cents,'currency',a.currency) END)) AS sources
  FROM lk_agreements a JOIN lk_versions v ON v.id=a.current_version_id AND v.agreement_id=a.id
  JOIN lk_parties p ON p.id=a.party_id LEFT JOIN lk_entities e ON e.id=a.entity_id
  LEFT JOIN lk_renewals r ON r.agreement_id=a.id
- LEFT JOIN lk_renewal_generations g ON g.id=r.generation_id AND g.superseded_at IS NULL
+ LEFT JOIN lk_renewal_generations g ON g.id=r.generation_id AND g.agreement_id=a.id AND g.superseded_at IS NULL
  WHERE a.id=?`
 
 const recordedSources = (db: D1Database, agreementId: string) => db.prepare(recordedSourcesSql).bind(agreementId).first<string>('sources')
@@ -130,20 +131,32 @@ async function recordedLines(db: D1Database, agreementId: string, sources: Recor
   })
  }
  const renewedFrom = parse<{ id: string }[]>(sources.renewalSources ?? '[]')
- const deadlineCitations = renewedFrom.map(s => termCitations.get(s.id))
+ const confirmed = new Set(sources.terms.filter(t => t.status === 'confirmed').map(t => t.id))
+ const deadlineCitations = renewedFrom.map(s => confirmed.has(s.id) ? termCitations.get(s.id) : undefined)
  const deadline = sources.deadline && deadlineCitations.length && deadlineCitations.every(c => c !== undefined)
   ? { id: 'notice_deadline', label: 'Notice deadline', status: 'recorded' as const, value: day(sources.deadline), citations: deadlineCitations }
   : missing('notice_deadline', 'Notice deadline')
- const termLine = (t: Term): RecordedSummary['lines'][number] => ({
-  id: t.id, label: recordedLabels[t.key] ?? t.name ?? termLabel[t.key] ?? t.key.replaceAll('_', ' '),
-  status: t.status, value: t.key.startsWith('custom:') || t.key.startsWith('import:') ? t.value : termValue(t.key, t.value),
-  citations: [termCitations.get(t.id)!],
- })
- for (const [key, label] of Object.entries(recordedLabels)) {
-  const terms = sources.terms.filter(t => t.key === key)
-  lines.push(...(key === 'notice_deadline' ? [deadline] : terms.length ? terms.map(termLine) : [missing(key, label)]))
+ const termLine = (t: Term): RecordedSummary['lines'][number] => {
+  const value = t.kind ? parse<string | number | boolean | null>(t.value) : t.value
+  const label = t.name ?? recordedLabels[t.key.replace(/^import:/, '')] ?? termLabel[t.key] ?? t.key.replace(/^import:/, '').replaceAll('_', ' ')
+  const citations = [termCitations.get(t.id)!]
+  if (value === null) return { ...missing(t.id, label), citations }
+  let display = termValue(t.key, String(value))
+  if (t.kind === 'money') display = inCurrency(Number(value), 'USD')
+  if (t.kind === 'yes_no') display = value ? 'Yes' : 'No'
+  return { id: t.id, label, status: t.status, value: display, citations }
  }
- lines.push(...sources.terms.filter(t => !Object.hasOwn(recordedLabels, t.key)).map(termLine))
+ for (const [key, label] of Object.entries(recordedLabels)) {
+  const terms = sources.terms.filter(t => t.key === key || (key === 'value' && t.key === 'import:value'))
+  const facts = terms.map(termLine)
+  if (key === 'value' && sources.amount && !terms.some(t => t.status === 'confirmed')) {
+   const { usd, original, currency } = sources.amount
+   const value = original === undefined ? inCurrency(usd, 'USD') : `${inCurrency(original, currency)} (${inCurrency(usd, 'USD')})`
+   facts.unshift({ id: 'agreement-value', label: 'Agreement value', status: 'recorded', value, citations: [{ href: `${base}/details`, label: 'Agreement details' }] })
+  }
+  lines.push(...(key === 'notice_deadline' ? [deadline] : facts.length ? facts : [missing(key, label)]))
+ }
+ lines.push(...sources.terms.filter(t => t.key !== 'import:value' && !Object.hasOwn(recordedLabels, t.key)).map(termLine))
  for (const o of sources.obligations) {
   const citation = passage(parse<Citation>(o.citation)) ?? { href: `${base}/terms/${encodeURIComponent(o.id)}`, label: 'Recorded obligation' }
   const due = o.due ? `${o.status === 'proposed' ? 'Proposed due date' : 'Due'} ${day(o.due)}` : 'No due date recorded'
@@ -172,7 +185,9 @@ const saveSummary: Handler = async (c, payload) => {
  const id = crypto.randomUUID()
  return {
   allowed: may.review, result: { id },
-  checks: [...checks, sql(`(${recordedSourcesSql})=?`, a.id, source)],
+  checks: [...checks, sql(`(${recordedSourcesSql})=?`, a.id, source),
+   sql(`NOT EXISTS(SELECT 1 FROM ik_provenance p JOIN ik_jobs j ON j.id=p.job_id
+     WHERE p.target_kind='agreement' AND p.target_id=? AND p.reversed=0 AND j.state!='completed')`, a.id)],
   writes: [sql('INSERT INTO lk_agreement_summaries VALUES(?,?,?,?,?,?,?)', id, a.id, sources.versionId, await sha256(source), json(content), c.actor.id, c.now)],
   audit: [{ action: 'summary.save', agreementId: a.id, summary: 'Saved a version-pinned summary of recorded agreement facts.' }],
  }

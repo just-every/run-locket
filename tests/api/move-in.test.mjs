@@ -128,3 +128,25 @@ test('undo is refused, and changes nothing, once a new request names an imported
   assert.deepEqual(after.agreements.filter(a => a.status === 'imported').map(a => a.id).sort(), before.agreements.map(a => a.id).sort())
   assert.equal(after.artifacts.length, before.artifacts.length)
 })
+
+test('a summary alone keeps its imported source records and files through undo refusal', async t => {
+  const h = await installation(); t.after(() => h.close())
+  const { payload } = await archive()
+  const { batchId } = await h.owner.command('import.preview', payload)
+  const preview = (await h.owner.state()).imports.find(b => b.id === batchId)
+  await h.owner.command('import.apply', { batchId, version: preview.version, fingerprint: preview.fingerprint })
+  const before = await h.owner.state()
+  const a = before.agreements.find(a => a.title.includes('Harbour'))
+  const { id } = await h.owner.command('summary.save', { agreementId: a.id, version: a.version })
+  const result = await h.owner.command('import.undo', { batchId, version: before.imports.find(b => b.id === batchId).version, reason: 'Review move-in' }, { error: 'IMPORT_DEPENDENCY' })
+  assert.deepEqual(result.error.details.used, [{ reference: a.reference, reasons: ['summary saved'] }])
+  const after = await h.owner.state()
+  assert.deepEqual(after.artifacts, before.artifacts)
+  assert.deepEqual(after.agreements, before.agreements)
+  const lines = JSON.parse(after.summaries.find(s => s.id === id).content).lines
+  for (const term of before.terms.filter(t => t.agreement_id === a.id)) {
+    const line = lines.find(l => l.id === term.id)
+    assert.equal(line.status, 'proposed')
+    assert.equal(line.citations[0].href, `#agreement/${a.id}/terms/${term.id}`)
+  }
+})

@@ -675,6 +675,11 @@ Unset facts are labeled missing, and proposals retain their status. Financial
 and deadline records are unchanged. The command uses only the installation's
 database and requires no model settings or credentials.
 
+The snapshot distinguishes the value entered on the agreement from a cited,
+confirmed price term. Custom money fields display USD and preserve cents.
+Saving a summary on a completed move-in keeps that agreement and its source
+files in use. An attempted undo identifies the saved summary as a dependency.
+
 Both summary types use `state.summaries` and `GET /api/locket/summaries/ID`,
 with `source` set to `recorded` or `model`. Recorded `content` is JSON with
 `lines` containing `id`, `label`, `status`, `value` and `citations`
