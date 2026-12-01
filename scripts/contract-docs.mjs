@@ -50,7 +50,7 @@ for (const id of ids) {
   const prior = acceptance.indexOf(begin)
   acceptance = prior < 0 ? acceptance.trimEnd() + '\n\n' + block + '\n' : acceptance.slice(0, prior) + block + acceptance.slice(acceptance.indexOf(end, prior) + end.length)
 }
-const claims = '# Contract status claims\n\nGenerated from CONTRACT.md. These source claims retain every named gap and require their recorded publication gates.\n\n| Clauses | Done | Partial | Missing | Total |\n| --- | ---: | ---: | ---: | ---: |\n' + summaries.join('\n') + '\n\n| Clause | Title | Kind | Status | Evidence | Gap |\n| --- | --- | --- | --- | --- | --- |\n' + rows.map(row => `| \`${row.id}\` | ${row.title.replaceAll('/', '&#47;')} | ${row.kind} | ${row.status} | [Source evidence](CONTRACT.md#status) | ${row.gap.replaceAll('/', '&#47;')} |`).join('\n') + '\n'
+const claims = '# Contract status claims\n\nGenerated from CONTRACT.md. These source claims retain every named gap and require their recorded publication gates.\n\n| Clauses | Done | Partial | Missing | Total |\n| --- | ---: | ---: | ---: | ---: |\n' + summaries.join('\n') + '\n\n| Clause | Title | Kind | Status | Evidence | Gap |\n| --- | --- | --- | --- | --- | --- |\n' + rows.map(row => `| \`${row.id}\` | ${row.title.replaceAll('/', '&#47;')} | ${row.kind} | ${row.status} | [Source evidence](../CONTRACT.md#status) | ${row.gap.replaceAll('/', '&#47;')} |`).join('\n') + '\n'
 for (const [path, content] of [['CONTRACT.md', contract], ['ACCEPTANCE.md', acceptance], ['docs/CLAIMS.md', claims]]) {
   if (mode === 'write') {
     await mkdir(path.includes('/') ? path.slice(0, path.lastIndexOf('/')) : '.', { recursive: true })

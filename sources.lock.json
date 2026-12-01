@@ -180,7 +180,7 @@
       "executable": false
     },
     "docs/CLAIMS.md": {
-      "sha256": "fa8352b914f594b081b142dadd03bfb3a29898f7fce5c5dcabad36a30d7eae27",
+      "sha256": "da3dd1eb094fb776f7d5f92b6c351723ce85c75c65bb84dfa42430410abbc845",
       "executable": false
     },
     "docs/field-and-approval-configuration.md": {
@@ -864,7 +864,7 @@
       "executable": false
     },
     "scripts/contract-docs.mjs": {
-      "sha256": "648ca6eaac9eb015981b1bde7efd9fda321c3bc8c713e56fbd4ad3b1309b3c42",
+      "sha256": "9f4b2a6070fc1d59c44ff64dfa5f8db992e35663da97b4ea8948ee955c76d0a1",
       "executable": false
     },
     "scripts/delivery/base/artifact.mjs": {
