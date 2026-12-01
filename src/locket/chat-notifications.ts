@@ -6,7 +6,7 @@ import { channelLocal, channelScheduler } from './approval-channel-dispatch'
 import { auditSql, guardSql, type Ctx, type Handler } from './commands'
 import { fail, integer, json, list, oneOf, sql, text, type Actor, type Sql } from './model'
 import { notificationSourceChecks } from './notification-sources'
-import { activeHumanSql, notificationBatch, notificationCheck, notificationLink, notificationPeople, notificationPreferences, notificationReaderSql, type NotificationRow } from './notifications'
+import { activeHumanSql, notificationBatch, notificationCheck, notificationLink, notificationPeople, notificationPreferences, notificationReaderSql, watchNotificationMessage, type NotificationRow } from './notifications'
 import { hiddenFields, policyVersionCheck, repositoryPolicy } from './repository-access'
 
 export const chatChannels=['slack','teams','nook'] as const
@@ -37,13 +37,13 @@ const identify:Handler=async(c,p)=>{
 export const chatHandlers:Record<string,Handler>={'notification.chat.preferences':preferences,'notification.chat.identity':identify}
 
 /** Run after the notification insert, inside the same business transaction. */
-export function chatNotificationWrites(notificationId:string):Sql[]{
+export function chatNotificationWrites(notification:Sql):Sql[]{
  return [sql(`INSERT INTO lk_chat_deliveries(id,notification_id,channel,destination,binding_version,preference_version,status)
  SELECT lower(hex(randomblob(16))),n.id,j.value,b.destination,b.version,p.version,'queued'
  FROM lk_notifications n JOIN lk_chat_preferences p ON p.operator_id=n.recipient_id
  JOIN json_each(p.channels) j JOIN lk_approval_channel_bindings b ON b.operator_id=n.recipient_id AND b.channel=j.value
- WHERE n.id=? AND n.kind<>'channel_approval'
- ON CONFLICT(notification_id,channel) DO NOTHING`,notificationId)]
+ WHERE (${notification.sql}) AND n.kind<>'channel_approval'
+ ON CONFLICT(notification_id,channel) DO NOTHING`,...notification.params)]
 }
 interface Delivery {id:string;notification_id:string;channel:string;destination:string;binding_version:number;preference_version:number}
 function provider(env:Bindings,channel:string){
@@ -88,7 +88,7 @@ export async function chatAudienceChecks(c:Ctx,d:Pick<Delivery,'channel'|'destin
 }
 async function post(c:Ctx,d:Delivery,n:NotificationRow){
  const p=provider(c.env,d.channel)!,url=notificationLink(c.env,n)
- const message=/approval/.test(n.kind)?'An agreement needs approval in Locket.':n.kind==='signature'?'An agreement has a signature update in Locket.':n.kind==='mention'?'You were mentioned in Locket.':'An agreement has an update in Locket.'
+ const message=watchNotificationMessage(n.kind)??(/approval/.test(n.kind)?'An agreement needs approval in Locket.':n.kind==='signature'?'An agreement has a signature update in Locket.':n.kind==='mention'?'You were mentioned in Locket.':'An agreement has an update in Locket.')
  const escape=(s:string)=>s.replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('"','&quot;')
  const body=d.channel==='teams'?{body:{contentType:'html',content:`${message} <a href="${escape(url)}">Open Locket</a>`}}:{channel:d.destination,text:`${message}\n${url}`,unfurl_links:false,unfurl_media:false}
  const path=d.channel==='teams'?`chats/${encodeURIComponent(d.destination)}/messages`:'chat.postMessage'

@@ -31,6 +31,7 @@ import { authorizeRepositoryBulkResult } from './repository-bulk'
 import { syncRulePending } from './approval-rules'
 import { fullFieldsCheck, hiddenFields, policyVersionCheck, repositoryPolicy, requireFullFields } from './repository-access'
 import { commandNotifications } from './notification-events'
+import { isWatchCommand, notificationPeople } from './notifications'
 import { workflowWrites } from './workflow-history'
 import { runNotifications } from './notification-dispatch'
 // One consequential write = one D1 batch: guard (session, role, record
@@ -140,6 +141,10 @@ export async function runCommand(env: Bindings, actor: Actor, body: unknown, han
     if(type==='accounting.schedule.check')await authorizeAccountingScheduleCheck(c,payload)
     if(type.startsWith('accounting.destination.'))requireRole(c.actor,['owner'],'read accounting destination outcomes')
     if(type==='notification.chat.identity')requireRole(c.actor,['owner'],'read chat identity outcomes')
+    if (isWatchCommand(type)) {
+      requireRole(c.actor, notificationPeople, 'read your request watch outcome')
+      await visibleAgreement(c, payload.agreementId)
+    }
     if(type==='token.create')result=await scopedTokenResult(c,result)
     if(type.startsWith('package.')||type.startsWith('signature.'))await authorizeSignatureResult(c,type,payload)
     if(type==='package.send')await dispatchSignature(c,(result as {id:string}).id)
@@ -179,13 +184,13 @@ export async function runCommand(env: Bindings, actor: Actor, body: unknown, han
     if (prior.digest !== digest || prior.actor_id !== actor.id) fail('IDEMPOTENCY', 'This command identity was already used for different content.', 409)
     return completed(JSON.parse(prior.result))
   }
-  if(type!=='agreement.hidden-value'&&typeof payload.agreementId==='string')await requireFullFields(c.db,actor)
+  if(type!=='agreement.hidden-value'&&!isWatchCommand(type)&&typeof payload.agreementId==='string')await requireFullFields(c.db,actor)
   const policy=await repositoryPolicy(c.db)
   c.erasureChecks=await refuseErasedAddress(c,type,payload)
   const familyChecks = await familyCommandChecks(c, type, payload)
   const out = await handlers[type](c, payload)
   out.checks=[...(type!=='agreement.hidden-value'&&!/^(view\.|notification\.|preferences\.)/.test(type)?[fullFieldsCheck(actor)]:[]),...integrationChecks,...familyChecks,...(c.renditionChecks??[]),...(out.checks??[]),...(c.erasureChecks??[]),policyVersionCheck(policy.version)]
-  const notifications = await commandNotifications(c, type, payload, out)
+  const notifications = await commandNotifications(c, out)
   const workflow = await workflowWrites(c, out.audit)
   try {
     await commit(c, out.allowed, out.checks ?? [], [

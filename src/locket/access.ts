@@ -67,7 +67,7 @@ export function canSee(actor: Actor, agreement: Visible, grants: Set<string>): b
 }
 /** One SQL predicate is shared by reads, commands, notification claims and exports.
  * Group access intersects ACCESS-001. Explicit restricted grants never bypass it. */
-export function agreementAccessSql(id:string, alias='a'):Sql{
+export function agreementAccessSql(operator: string | Sql, alias='a'):Sql{
  // Bind actor and clock once so multi-source guarded commands stay within D1 parameter limits.
  const role=roleSql.replace('?', 'access_actor.operator_id')
  const predicate=`((${role}) IN ('owner','counsel') OR (
@@ -80,7 +80,8 @@ export function agreementAccessSql(id:string, alias='a'):Sql{
          AND EXISTS(SELECT 1 FROM json_each(json_extract(g.value,'$.types')) type WHERE type.value=${alias}.type)
          AND (json_array_length(json_extract(g.value,'$.departmentIds'))=0 OR EXISTS(SELECT 1 FROM json_each(json_extract(g.value,'$.departmentIds')) department
            WHERE department.value=COALESCE((SELECT d.department_id FROM lk_agreement_departments d WHERE d.agreement_id=${alias}.id),(SELECT json_extract(f.answers,'$.department') FROM lk_request_forms f WHERE f.agreement_id=${alias}.id))))))))))`
- return sql(`EXISTS(SELECT 1 FROM (SELECT ? AS operator_id, ? AS checked_at) access_actor WHERE ${predicate})`,id,Date.now())
+ const id = typeof operator === 'string' ? sql('?', operator) : operator
+ return sql(`EXISTS(SELECT 1 FROM (SELECT ${id.sql} AS operator_id, ? AS checked_at) access_actor WHERE ${predicate})`,...id.params,Date.now())
 }
 /** Same configured policy for a new agreement before its insert exists. */
 export function newAgreementPolicySql(id:string,type:string,department:string):Sql{

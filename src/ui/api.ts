@@ -56,6 +56,7 @@ export interface LocketState extends importReconciliationWorkspace,ServiceLevelW
   requestQueue: {rules:Row[];work:Row[];cancellations:Row[]}
   requestForms: Row[]
   agreements: Row[]
+  watchedAgreementIds: string[]
   workflowStages: Row[]
   workflowServiceLevels: Row[]
   workflowHistory: Row[]

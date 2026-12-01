@@ -134,7 +134,7 @@ export async function runExecutionRetrievals(env: Bindings, now: number, onlyId?
       const out = await executionHandlers['execution.record'](c, p), result = out.result as {executionId:string;status:string}
       const archive = 'archive' in evidence ? await storeArtifact({filename:`${a.reference}-provider-packet.zip`,mediaType:'application/zip',bytes:evidence.archive}, {agreementId:a.id,role:'signed',sourceSystem:pkg.provider,sourceId:pkg.envelope_id,provenance:{package:pkg.id,executionId:result.executionId,providerArchive:true},actorId:actor.id,at:now}) : null
       await commit(c, ['owner'], [...(out.checks ?? []), ...checks], [...out.writes, ...(archive?.writes ?? []),
-        ...await commandNotifications(c, 'execution.record', p, out), ...await workflowWrites(c, out.audit), ...out.audit.map(entry => auditSql(c, entry)),
+        ...await commandNotifications(c, out), ...await workflowWrites(c, out.audit), ...out.audit.map(entry => auditSql(c, entry)),
         sql("UPDATE lk_execution_retrievals SET status=?,execution_id=?,attempts=attempts+1,outcomes=json_insert(outcomes,'$[#]',json(?)),lease_until=NULL,last_error=NULL,updated_at=? WHERE id=?", result.status, result.executionId, json({status:result.status,executionId:result.executionId,at:now}), now, row.id)])
       if(result.status==='reconciled')notify=true
     } catch (error) {
