@@ -30,7 +30,13 @@ export async function readWord(bytes:Uint8Array,mode:'template'|'review'='templa
   let data=bytes.slice(start,start+packed)
   if(method===8){
    const reader=new Blob([data as BlobPart]).stream().pipeThrough(new DecompressionStream('deflate-raw')).getReader(),chunks:Uint8Array[]=[];let read=0
-   for(;;){const chunk=await reader.read();if(chunk.done)break;read+=chunk.value.length;if(read>length){await reader.cancel();fail('DOCX','The expanded DOCX part exceeds its declared size.')}chunks.push(chunk.value)}
+   for(;;){
+    const chunk=await reader.read().catch(()=>fail('DOCX','A compressed DOCX part could not be read.'))
+    if(chunk.done)break
+    read+=chunk.value.length
+    if(read>length){await reader.cancel();fail('DOCX','The expanded DOCX part exceeds its declared size.')}
+    chunks.push(chunk.value)
+   }
    data=new Uint8Array(read);let at=0;for(const chunk of chunks){data.set(chunk,at);at+=chunk.length}
   }
   if(data.length!==length||crc(data)!==u32(bytes,offset+16))fail('DOCX','The DOCX part digest is damaged.')

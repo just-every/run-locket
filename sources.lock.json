@@ -2724,7 +2724,7 @@
       "executable": false
     },
     "src/locket/word-template-document.ts": {
-      "sha256": "8206fb90592660c8b813d21a270354e4d696ea6d23cc97a9e55a5c4e1aabf54e",
+      "sha256": "88f5237ece05105807ecdd5ac55e2c32f08cafebbc97ec323f9e7e3aaa5b4234",
       "executable": false
     },
     "src/locket/word-templates.ts": {
@@ -5784,7 +5784,7 @@
       "executable": false
     },
     "tests/api/email-intake.test.mjs": {
-      "sha256": "e8d36265dff8896828e69a1f116d65a10612e6ab67a99f781de00d85407a729c",
+      "sha256": "c5392b0d2fc637ec024a1c4f93c83063c9d65a5349091bfaf88691e14c11419d",
       "executable": false
     },
     "tests/api/enterprise-move-fixture.mjs": {

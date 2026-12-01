@@ -153,7 +153,9 @@ test('INTAKE-003 keeps the originals in owner review when Word or entity selecti
   t.after(() => h.close())
   const deliver = relay(h, secret)
   const envelope = { from: 'owner@example.test', recipient: intakeAddress, senderVerified: true }
-  const brokenWord = Buffer.from('PK incomplete Word package')
+  const brokenWord = docx(['Unreadable contract'])
+  const firstPart = 30 + brokenWord.readUInt16LE(26) + brokenWord.readUInt16LE(28)
+  brokenWord[firstPart] = 0xff // The ZIP directory is intact, but the compressed part cannot be read.
   const appendix = pdf('Exact supporting document')
   const malformed = await deliver({
     ...envelope, messageId: '<unreadable@company.example.test>', subject: 'Unreadable Word attachment',
