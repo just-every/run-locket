@@ -138,6 +138,17 @@ only account-dependent MOVE-002 acceptance items. See [fixture sources](tests/fi
 
 ## Icertis and Agiloft (`MOVE-003`)
 
+For Icertis metadata alone, choose **Search Results CSV only**. Upload an
+Agreement search CSV as `import.preview {kit:"icertis",source:"search-export",
+dateFormat:"iso"|"mdy"|"dmy",label,manifest:{filename,base64}}`. Include an
+agreement code or system ID, title, type and counterparty. When both identifiers
+are present, Locket keeps both searchable and checks both for existing Icertis
+records. Dates default to ISO for API callers. Revised mappings reuse the
+reviewed date order. This path creates restricted repository records with no
+execution or document evidence. Skipped fields and rows remain in the original
+CSV in the journal. To replace an unused CSV batch with a documents-folder
+import, undo the CSV batch first.
+
 The owner uses **Imports → Move from Icertis or Agiloft**. Choose a metadata
 XLSX or CSV and its documents folder, or explicitly authorize the configured
 read-only API. Folders are named by source system ID (or ICI agreement code).

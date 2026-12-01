@@ -48,6 +48,29 @@ tab and then confirm proposed terms against it.
 For a move that includes the original documents and execution history, choose
 **Metadata export and attachments ZIP** before applying a CSV-only batch.
 
+## Icertis Search Results CSV
+
+In Icertis Contract Intelligence, run an **Agreement** search. Use **Select
+Columns** to include **Agreement Code**, the agreement name, contract type and
+counterparty. Include **System ID**, **Status**, **Effective Date**, **Expiry
+Date**, **Contract Value** and **Currency** where available. Choose **Export →
+CSV**. Export up to 100 records per Locket batch. [Icertis export instructions](https://iciwikiapac.icertis.com/ICIHelp8.2/index.php?title=Export_Search_Results)
+
+In Locket, open **Imports → Move from Icertis or Agiloft**, choose **Icertis
+Contract Intelligence** and set **Read from** to **Search Results CSV only**.
+Upload the CSV, select its date order and choose **Review source**. Review
+contract types and tenant columns, map or skip any unmapped columns, then
+apply the dry run. Each eligible row becomes a restricted imported agreement.
+The source status stays in its history. Dates, amounts and mapped custom fields
+stay proposed. The dry run lists columns you skipped and rows that need
+correction. Their source values remain in the original CSV in the owner’s journal.
+
+Choose the documents-folder option before applying if you need to confirm terms
+against signed originals. That option also checks for duplicate Icertis records.
+To switch an unused CSV batch to a complete import, undo it first, then review
+the metadata and documents together. The Search Results CSV fixture uses
+synthetic agreements and configurable example headers.
+
 ## Icertis and Agiloft
 
 Under **Imports**, choose **Move from Icertis or Agiloft**, supply the metadata

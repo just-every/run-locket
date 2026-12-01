@@ -199,6 +199,13 @@ try {
   const dry = await running.cmd('import.preview', { kit: 'docusign-archive', label: 'Portable move-in', dateFormat: 'dmy', manifest: file('envelopes.csv', await readFile('tests/fixtures/docusign-archive/envelopes.csv')), files: [{ path: `${MSA}/MSA.pdf`, base64: pdf('Signed MSA', 2).toString('base64') }, { path: `${MSA}/Summary.pdf`, base64: pdf('MSA certificate').toString('base64') }] })
   let batch = (await state()).imports.find(b => b.id === dry.batchId)
   await running.cmd('import.apply', { batchId: batch.id, version: batch.version, fingerprint: batch.fingerprint })
+  const searchCsv = Buffer.from('Agreement Code,Agreement Name,Contract Type,Second Party,Expiry Date\r\nICI-PORTABLE,Portable supplier agreement,Supplier,Portable vendor,2028-11-30\r\n')
+  const search = await running.cmd('import.preview', {
+    kit: 'icertis', source: 'search-export', label: 'Portable Icertis metadata',
+    manifest: file('Agreements.csv', searchCsv),
+  })
+  assert.equal(search.counts.import, 1)
+  await running.cmd('import.apply', { batchId: search.batchId, version: 1, fingerprint: search.fingerprint })
   const notification = (await state()).notifications.items.find(n => !n.read_at)
   assert.ok(notification, 'NOTIFY-001 has a current event before export')
   await running.cmd('notification.read', { id: notification.id })
@@ -206,7 +213,7 @@ try {
   assert.ok(before.records.lk_workflow_history.some(e => e.agreement_id === a.id && e.to_status === 'executed'), 'REPORT-001 observed execution is archived')
   assert.ok(before.records.lk_notifications.some(n => n.id === notification.id && n.read_at), 'NOTIFY-001 read state is archived')
   assert.ok(before.records.lk_notification_deliveries.some(n => n.status === 'suppressed'), 'NOTIFY-001 retains honest local suppression')
-  assert.equal(before.records.lk_agreements.length, 2)
+  assert.equal(before.records.lk_agreements.length, 3)
   assert.equal(before.records.lk_renewals.length, 1)
   const oldSession = running.sessionCookie()
   await running.close()
@@ -222,9 +229,13 @@ try {
   const ids = rows => [...rows].sort((x, y) => String(x.id ?? x.operator_id ?? x.agreement_id).localeCompare(String(y.id ?? y.operator_id ?? y.agreement_id)))
   for (const table of Object.keys(before.records)) assert.deepEqual(ids(after.records[table]), ids(before.records[table]), `${table.startsWith('lk_notification') || table === 'lk_person_preferences' ? 'NOTIFY-001 ' : ''}${table} restored exactly`)
   assert.deepEqual(after.files.map(f => [f.id, f.sha256, f.base64]).sort(), before.files.map(f => [f.id, f.sha256, f.base64]).sort(), 'every file restored byte for byte')
+  const restoredSearch = after.importJournal.find(j => j.batchId === search.batchId)
+  assert.deepEqual(Buffer.from(restoredSearch.originals[0].original.base64, 'base64'), searchCsv)
   // The restored owner continues work: the move-in journal still undoes, and new terms still compute.
   batch = (await (await running.request('/api/locket/state')).json()).imports.find(b => b.id === dry.batchId)
   await running.cmd('import.undo', { batchId: batch.id, version: batch.version, reason: 'Undo the restored move-in through its retained journal' })
+  const restoredBatch = (await state()).imports.find(b => b.id === search.batchId)
+  await running.cmd('import.undo', { batchId: restoredBatch.id, version: restoredBatch.version, reason: 'Undo the restored metadata batch' })
   const fix = await running.cmd('term.propose', { agreementId: a.id, key: 'end_date', value: '2028-09-01', reason: 'Correction after restore', citation: { quote: 'Obligations last 3 years.' } })
   await running.cmd('term.decide', { agreementId: a.id, termId: fix.id, decision: 'confirm' })
   const final = await (await running.request('/api/locket/state')).json()

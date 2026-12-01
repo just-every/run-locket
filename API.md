@@ -851,6 +851,8 @@ The Library shows source selection, model/evaluation state, per-rule decisions, 
 
 Owner-only `import.preview` additionally supports `kit:"icertis"|"agiloft"`
 from XLSX/CSV and a documents folder or a privately configured read-only API.
+With `kit:"icertis",source:"search-export"`, a Search Results CSV alone creates
+restricted records with proposed metadata and no execution evidence.
 `import.remap {batchId,version,mapping,typeMapping?,fileRoles?}` creates a new
 review from retained originals. Unmapped columns block apply; dates, monetary
 amounts and custom fields remain proposed. Cited `import.value.confirm` confirms

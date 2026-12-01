@@ -11,7 +11,7 @@ import type { LocketState, Row } from './api'
 import type { Locket } from './app'
 import { Badge, Empty, Field, Form, Person, value, When } from './controls'
 import { DeadlineReminderLog } from './deadline-reminders'
-import { can, day, deadline, parse, personName, renewalOf, termLabel, words } from './format'
+import { can, currentVersion, day, deadline, parse, personName, renewalOf, termLabel, words } from './format'
 import { usJurisdictions } from '../locket/us-defaults'
 import { fileToPayload } from './api'
 import { RiskLabel } from './counterparty'
@@ -29,8 +29,12 @@ export function Terms({ state, a, locket }: { state: LocketState; a: Row; locket
   const obligations = state.obligations.filter(o => o.agreement_id === a.id)
   const renewal = renewalOf(state, a.id)
   const confirmer = can(state, 'owner', 'counsel', 'approver')
-  const hasEvidence = a.status !== 'imported' || !!a.current_version_id
   const people = state.operators.filter(o => o.status === 'active')
+  const current = currentVersion(state, a)
+  const metadataOnly = a.status === 'imported' && current?.fields
+    && parse(current.fields)?.enterpriseImport?.source === 'search-export'
+    && !state.artifacts.some(f => f.version_id === current.id && ['original', 'signed'].includes(f.role))
+  const hasEvidence = !metadataOnly && (a.status !== 'imported' || !!a.current_version_id)
   if (!effective) return <Empty>Terms and obligations are confirmed against the executed agreement. This one is not executed yet.</Empty>
   return (
     <div className="lk-tab-page">
@@ -43,7 +47,8 @@ export function Terms({ state, a, locket }: { state: LocketState; a: Row; locket
       {a.type==='supplier'&&<ServicePerformance state={state} agreement={a} locket={locket} />}
       <section className="lk-panel">
         <div className="lk-panel-head"><h2>Terms</h2>{renewal && <span className="lk-muted">Notice deadline <span className="lk-nowrap">{deadline(renewal.deadline_at, renewal.timezone)}</span></span>}</div>
-        {!hasEvidence && <p><a href={`#agreement/${a.id}/versions`}>Attach the original document</a> before confirming terms.</p>}
+        {!hasEvidence && !metadataOnly && <p><a href={`#agreement/${a.id}/versions`}>Attach the original document</a> before confirming terms.</p>}
+        {metadataOnly && <p className="lk-muted">This Icertis CSV import has no original document. Its terms are proposals.</p>}
         <table className="lk-table">
           <thead><tr><th>Term</th><th>Value</th><th>Evidence</th><th>Status</th><th><span className="lk-visually-hidden">Actions</span></th></tr></thead>
           <tbody>

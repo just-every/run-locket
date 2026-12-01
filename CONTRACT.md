@@ -801,7 +801,7 @@ For both, the dry run lists every unmapped attribute or field for a person to cr
 
 *Acceptance:* an Icertis journey uses a fixture built from the recorded ICI export columns and API JSON. It holds 30 agreements, including one MSA with two amendments and three custom attributes, and goes through both the Excel export with a documents folder and an ICI API fake. A matching Agiloft journey uses a fixture built from a Contracts table export and the `EWSelect`, `EWRead`, `EWAttachInfo` and `EWRetrieve` responses, with 30 records including two attachment fields. In each, the dry run shows the mappings and lists the unmapped fields, files without records and records without files. After applying, documents download with matching digests, families are linked, each agreement is found by its source ID, and an unused batch undoes cleanly. An authorized real export and a live run against each vendor's sandbox or test knowledge base are recorded before the clause is accepted.
 
-*Status:* missing. No Icertis or Agiloft kit exists.
+*Status:* partial. Icertis Search Results CSV imports restricted repository metadata with proposed terms and journaled originals. The Icertis and Agiloft document and read-only API paths have local fixture coverage. Authorized real exports, the installed ICI API shape and live sandbox runs for both vendors remain unproved.
 
 #### MOVE-004 — SpotDraft and Juro move-in.
 Each kit follows `MOVE-002`'s pattern: named sources, a reviewed dry run with an editable mapping, apply, undo and journal as `MOVE-001`.
@@ -1222,8 +1222,8 @@ REPO-005 and INTAKE-002 updated 22 October 2026 with named public-door evidence 
 | Clauses | Done | Partial | Missing | Total |
 | --- | ---: | ---: | ---: | ---: |
 | Published | 19 | 0 | 0 | 19 |
-| Target and push further | 45 | 34 | 16 | 95 |
-| All | 64 | 34 | 16 | 114 |
+| Target and push further | 45 | 35 | 15 | 95 |
+| All | 64 | 35 | 15 | 114 |
 
 | Clause | Title | Kind | Status | Evidence | Gap |
 | --- | --- | --- | --- | --- | --- |
@@ -1314,7 +1314,7 @@ REPO-005 and INTAKE-002 updated 22 October 2026 with named public-door evidence 
 | `MOBILE-001` | Phone-width web app | target | done | `tests/browser/journey.spec.ts`; `tests/browser/mobile-approval.spec.ts`; `tests/api/approval-mail.test.mjs`; `src/locket/approval-mail.ts` |  |
 | `MOBILE-002` | iOS and Android apps | target | missing |  | No native apps exist |
 | `MOVE-002` | Ironclad move-in | target | partial | `tests/api/ironclad-move-in.test.mjs`; `tests/api/ironclad-dashboard-csv.test.mjs`; `tests/browser/ironclad-move-in.spec.ts` | Authorized real export and live Ironclad sandbox API evidence |
-| `MOVE-003` | Icertis and Agiloft move-in | target | missing | `tests/api/enterprise-move-in.test.mjs`; `tests/browser/enterprise-move-in.spec.ts`; `tests/fixtures/enterprise-move-in/README.md` | No Icertis or Agiloft kit exists |
+| `MOVE-003` | Icertis and Agiloft move-in | target | partial | `tests/api/icertis-search-import.test.mjs` and `tests/browser/icertis-search-import.spec.ts` cover Icertis Search Results CSV review, restricted records and held proposals, with API coverage for isolation, exact CSV custody and undo. `tests/api/enterprise-move-in.test.mjs` and `tests/browser/enterprise-move-in.spec.ts` cover the local document and synthetic API paths. | Authorized real exports, tenant ICI API documentation and compatibility, and live sandbox runs for both vendors remain unproved. |
 | `MOVE-004` | SpotDraft and Juro move-in | target | missing |  | No SpotDraft or Juro kit exists |
 | `MOVE-005` | PandaDoc and Adobe Acrobat Sign archives | target | missing |  | Only the DocuSign kit exists |
 | `MOVE-006` | Ironclad workflows in progress at cutover | target | missing |  | No Ironclad workflow import exists |

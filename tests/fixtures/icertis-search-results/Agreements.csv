@@ -1,0 +1,17 @@
+﻿Agreement Code,System ID,Agreement Name,Contract Type Name,Status,Second Party,Effective Date,Expiry Date,Contract Value,Currency,Parent Agreement Code,Business Unit
+ICIMSA000120,84cced84-3fa8-4b47-b21e-91d535d6a120,"Cloud hosting, ""North America""",Supplier,Executed,"Café Nuage, Inc.",2/29/2024,2/28/2027,"125,500.50",USD,,Technology
+ICIAMD000121,,Cloud hosting amendment,Amendment,Executed,"Café Nuage, Inc.",3/15/2025,,,,ICIMSA000120,Technology
+ICINDA000122,,Mutual NDA,NDA,Executed,München Robotics GmbH,5/29/2025,,,,,Legal
+ICIMSA000123,,East warehouse lease,Supplier,Expired,North Pier Properties,6/1/2021,5/31/2025,82000,USD,,Operations
+ICISOW000124,,Website accessibility audit,Supplier,Approved,Élan Design Studio,7/8/2026,,4900,USD,,Marketing
+ICIORD000125,,Retail fixtures order,Order Form,Executed,Sønder Fixtures A/S,8/14/2025,8/13/2028,20000.00,EUR,,Operations
+ICIMSA000126,,Field service subcontract,Supplier,Terminated,Juniper Field Services,10/31/2024,1/31/2026,68000,USD,,Operations
+ICIMSA000127,,予備部品 supply agreement,Supplier,Draft,東海 Components Co.,,,,,,Procurement
+ICINDA000128,,Research data NDA,NDA,Executed,Tundra Diagnostics,11/30/2025,,,,,Research
+ICIMSA000129,,Commercial distribution,Customer,Executed,Sol & Mar Distribución,1/18/2026,1/17/2029,310000,USD,,Sales
+ICIMSA000130,,Kitchen equipment maintenance,Supplier,Executed,Grove Maintenance,2/12/2026,2/11/2027,0,USD,,Facilities
+ICIMSA000131,,Property survey services,Supplier,Executed,Orchard Survey Group,3/30/2026,3/29/2027,10500,USD,,Facilities
+ICIMSA000120,,Duplicate hosting row,Supplier,Executed,"Café Nuage, Inc.",2/29/2024,2/28/2027,,,,Technology
+,,Missing agreement identity,Supplier,Executed,Bluebird Staffing,,,,,,People
+ICIMSA000134,,Unresolved supplier,Supplier,Executed,,,,,,,Procurement
+ICIMSA000135,,Misdated print agreement,Supplier,Executed,Moss Print House,2/30/2026,,,,,Marketing

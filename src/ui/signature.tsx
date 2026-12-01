@@ -50,7 +50,7 @@ export function Execution({ state, a, locket }: { state: LocketState; a: Row; lo
     <div className="lk-tab-page">
       <section className="lk-panel">
         <div className="lk-panel-head"><h2>Record the signed agreement</h2></div>
-        {a.status !== 'out_for_signature' || !sent ? <p className="lk-muted">{a.status === 'executed' || a.status === 'imported' ? 'Executed evidence is recorded under Execution evidence.' : 'Record the signature handoff first.'}</p> : can(state, 'owner', 'approver', 'requester') ? (
+        {a.status !== 'out_for_signature' || !sent ? <p className="lk-muted">{a.status === 'imported' && !executions.length ? 'This import has no execution evidence.' : a.status === 'executed' || a.status === 'imported' ? 'Executed evidence is recorded under Execution evidence.' : 'Record the signature handoff first.'}</p> : can(state, 'owner', 'approver', 'requester') ? (
           <Form busy={busy} submit="Record execution" onSubmit={async data => {
             const signed = data.get('signed') as File | null, certificate = data.get('certificate') as File | null
             if (!signed?.size) return locket.setError('Choose the signed PDF returned by the signing service.')
