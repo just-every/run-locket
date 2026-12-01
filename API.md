@@ -409,6 +409,16 @@ rechecked. Every native record, group and field restriction remains in effect.
 Tokens stop working when their creating session ends. This conservative session
 binding awaits ct approval; persistent integration identities are not claimed.
 
+### Signed lifecycle webhooks
+
+The signed-in owner can configure one endpoint in **Connections → Signed lifecycle webhooks** or run `connection.lifecycle-webhook {enabled,endpoint,revision,consent:true}` through the same-origin command door. Use the current `lifecycleWebhooks.revision` from owner state (zero before the first save). Use a public HTTPS URL without credentials, a custom port, a query or a fragment. Setting `enabled:false` disables delivery and needs no endpoint. Saving returns a new `signingKey` from the command response for the receiver. Only the current save can replay that response. The key is absent from state, audit and portable archives. If the installation's session secret changes, save the endpoint again and update the receiver key. Replacement and disabling cancel pending deliveries for the previous revision.
+
+Locket sends `POST` with JSON `{id,type,agreementId,occurredAt}`. The types are `request.created`, `agreement.approved` (all required decisions satisfied) and `agreement.executed` (execution reconciled or accepted). `occurredAt` is Unix milliseconds. Only unrestricted agreements without a group are eligible. Repository access rules pause delivery, and a record that loses eligibility before dispatch has its pending delivery cancelled. Configuration and delivery history are local to the installation.
+
+Verify `X-Locket-Signature` by computing a hex HMAC-SHA256 using the signing key as UTF-8 text over `X-Locket-Timestamp + "." + rawBody`. The header holds `v1=<hex>`. Use a constant-time comparison and check that the timestamp, in Unix seconds, is recent. `X-Locket-Event-ID` repeats the signed body ID. Deduplicate on that ID because retries can arrive out of order or repeat an accepted request after an interrupted Worker run. Each retry uses the same body and ID with a fresh timestamp and signature.
+
+The minute scheduler attempts eligible deliveries. A 2xx records acceptance by the endpoint. Non-2xx responses, redirects and network failures are retried up to five total attempts with waits of one, two, four and eight minutes. The owner can refresh the 50 most recent deliveries and see safe attempt outcomes and HTTP status codes in Connections. Receiver response bodies are discarded.
+
 ## Exchange capability separation
 
 `exchange.send` omits `token`; supplying it is refused. Its response includes

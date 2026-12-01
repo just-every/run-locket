@@ -10,6 +10,7 @@ import { modelSwitchAllows, modelWorkspace } from './model-settings'
 import { approvedRenditions } from './redacted-renditions'
 import { chatState, chatTables } from './chat-notifications'
 import { connectionRegistry } from './connection-health'
+import { lifecycleWebhookView } from './lifecycle-webhooks'
 import { signatureState,signatureArchiveTables } from './signature-workspace'
 import { approvalChannelState,approvalChannelTables } from './approval-channel-automatic'
 import { outcomeReportState, outcomeArchiveTables } from './outcome-report'
@@ -76,7 +77,7 @@ export function seesIntake(actor: Actor, p: { kind: string; payload: string; pre
 }
 
 /** Everything the workspace shows, already narrowed to this person. */
-export async function state(env: Bindings, actor: Actor, scheduledReport?: ScheduledReportRead) {
+export async function state(env: Bindings, actor: Actor, scheduledReport?: ScheduledReportRead, includeWebhookSettings = false) {
   requireRole(actor, may.read, 'read agreements')
   const db = env.DB
   const { agreements, ids, hiddenParties } = await visibleIds(env, actor)
@@ -139,6 +140,7 @@ export async function state(env: Bindings, actor: Actor, scheduledReport?: Sched
     legalHolds: mine(await all(db,'SELECT * FROM lk_legal_holds'),ids),
     retentionRule: actor.role==='owner' ? await db.prepare("SELECT * FROM lk_retention_rules WHERE id='installation'").first() : null,
     connections: actor.role==='owner'?await connectionRegistry(env):[],
+    lifecycleWebhooks: actor.role==='owner'&&includeWebhookSettings?await lifecycleWebhookView(env):null,
     privacyScopes: actor.role==='owner'?await all(db,'SELECT * FROM lk_privacy_scopes'):(await db.prepare('SELECT * FROM lk_privacy_scopes WHERE operator_id=?').bind(actor.id).all()).results,
     erasureRecovery: actor.role==='owner'?await all(db,'SELECT e.subject_token FROM lk_erasures e LEFT JOIN lk_erasure_blocks b ON b.subject_token=e.subject_token WHERE b.subject_token IS NULL'):[],
     erasures: actor.role==='owner' ? await all(db,'SELECT * FROM lk_erasures ORDER BY at DESC') : [],

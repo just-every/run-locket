@@ -29,6 +29,7 @@ export interface LocketState extends importReconciliationWorkspace,ServiceLevelW
   legalHolds: Row[]
   retentionRule: Row|null
   connections: Row[]
+  lifecycleWebhooks: Awaited<ReturnType<typeof import('../locket/lifecycle-webhooks').lifecycleWebhookView>> | null
   privacyScopes: Row[]
   erasureRecovery: Row[]
   erasures: Row[]

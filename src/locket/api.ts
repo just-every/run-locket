@@ -39,6 +39,7 @@ import { repositoryBulkResponse } from './repository-bulk-http'
 import { exchangeHandlers, exchangeList } from './exchange'
 import { publicExchangeResponse } from './exchange-public'
 import { connectionHandlers } from './connection-health'
+import { lifecycleWebhookHandlers } from './lifecycle-webhooks'
 import { privacyHandlers } from './privacy-access'
 import { erasureHandlers } from './erasure'
 import { retentionHandlers } from './retention'
@@ -100,6 +101,7 @@ import { compare, download, exportArchive, state } from './views'
 
 export const handlers: Record<string, Handler> = {
   ...accountingDestinationHandlers,
+  ...lifecycleWebhookHandlers,
   ...questionHandlers, ...playbookDraftingHandlers, ...modelHandlers, ...signatureHandlers(), ...redactedRenditionHandlers,
   ...chatHandlers, ...scopedTokenHandlers, ...workforceHandlers,
   ...wordReviewHandlers,
@@ -171,7 +173,8 @@ export async function locketResponse(request: Request, env: Bindings): Promise<R
     if (clickwrap) return clickwrap
     const exchange = await publicExchangeResponse(request,env)
     if(exchange)return exchange
-    const actor = await integrationActor(env,request,path) ?? await currentActor(request, env)
+    const integration = await integrationActor(env,request,path)
+    const actor = integration ?? await currentActor(request, env)
     if(request.method==='GET'&&path.startsWith('/questions/'))return reply(await readRepositoryQuestion(env,actor,decodeURIComponent(path.slice('/questions/'.length))))
     if(request.method==='GET'&&path.startsWith('/summaries/'))return reply(await readAgreementSummary(env,actor,decodeURIComponent(path.slice('/summaries/'.length))))
     if(request.method==='GET'&&path==='/access-report')return reply(await accessReport(env,actor,url.searchParams.get('agreementId')??''))
@@ -219,7 +222,7 @@ export async function locketResponse(request: Request, env: Bindings): Promise<R
       return reply(out)
     }
     if (request.method === 'GET' && path === '/portfolio') return reply(portfolio(await state(env, actor), url.searchParams.get('entityId')))
-    if (request.method === 'GET' && path === '/state') { const workspace = await state(env, actor); return reply({ ...workspace, portfolio: portfolio(workspace) }) }
+    if (request.method === 'GET' && path === '/state') { const workspace = await state(env, actor, undefined, !integration); return reply({ ...workspace, portfolio: portfolio(workspace) }) }
     if (request.method === 'GET' && path === '/search') {
       const params = new URLSearchParams(url.searchParams)
       if (params.has('q')) {

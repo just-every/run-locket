@@ -1,6 +1,7 @@
 import { runPdfRenditions } from '../../src/locket/pdf-renditions'
 import { runExecutionRetrievals } from '../../src/locket/execution-retrieval'
 import { runConnectionExpiry } from '../../src/locket/connection-expiry'
+import { runLifecycleWebhooks } from '../../src/locket/lifecycle-webhooks'
 import { runApprovalChannels } from '../../src/locket/approval-channel-automatic'
 import { runOutcomeReports } from '../../src/locket/outcome-report-dispatch'
 import { runRenewalBriefs } from '../../src/locket/renewal-briefs'
@@ -35,6 +36,10 @@ export default {
     Date.now = env.TEST_NOW ? () => Number(env.TEST_NOW) : systemNow
     await runPdfRenditions(env,controller.scheduledTime)
     await runExecutionRetrievals(env,controller.scheduledTime)
+    if(controller.cron==='* * * * *') {
+      await runLifecycleWebhooks(env,controller.scheduledTime)
+      return
+    }
     await runConnectionExpiry(env,controller.scheduledTime)
     await runRenewalLifecycle(env,controller.scheduledTime)
     await runRenewalCalendars(env,controller.scheduledTime)

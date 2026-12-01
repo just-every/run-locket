@@ -3,6 +3,7 @@ import { businessSettings } from './agent-door/business'
 import { runPdfRenditions } from './locket/pdf-renditions'
 import { runExecutionRetrievals } from './locket/execution-retrieval'
 import { runConnectionExpiry } from './locket/connection-expiry'
+import { runLifecycleWebhooks } from './locket/lifecycle-webhooks'
 import { withDemo } from './modules/demo/index.mjs'
 import { runApprovalChannels } from './locket/approval-channel-automatic'
 import { runOutcomeReports } from './locket/outcome-report-dispatch'
@@ -71,7 +72,10 @@ export default withDemo({
   async scheduled(controller, env) {
     await runPdfRenditions(runtimeBindings(env),controller.scheduledTime)
     await runExecutionRetrievals(runtimeBindings(env),controller.scheduledTime)
-    if(controller.cron==='* * * * *')return
+    if(controller.cron==='* * * * *') {
+      await runLifecycleWebhooks(runtimeBindings(env),controller.scheduledTime)
+      return
+    }
     await runConnectionExpiry(runtimeBindings(env),controller.scheduledTime)
     await runRenewalLifecycle(runtimeBindings(env),controller.scheduledTime)
     await runRenewalCalendars(runtimeBindings(env),controller.scheduledTime)

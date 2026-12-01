@@ -1,4 +1,5 @@
 import type { AuditEntry, Ctx } from './commands'
+import { lifecycleWebhookWrite } from './lifecycle-webhooks'
 import { sql, type Sql } from './model'
 
 /** All observations follow the business writes inside their session/role/version
@@ -8,9 +9,12 @@ export async function workflowWrites(c: Ctx, audit: AuditEntry[]): Promise<Sql[]
   for (const id of new Set(audit.flatMap(a => a.agreementId ? [a.agreementId] : []))) {
     const before = await c.db.prepare('SELECT status FROM lk_agreements WHERE id=?').bind(id).first<{ status: string }>()
     const actions = audit.filter(a => a.agreementId === id).map(a => a.action)
+    const historyId = `${c.commandId}:${id}`
     writes.push(sql(`INSERT INTO lk_workflow_history
       SELECT ?,id,?,status,?,? FROM lk_agreements WHERE id=? AND status IS NOT ?`,
-      `${c.commandId}:${id}`, before?.status ?? null, c.now, c.commandId, id, before?.status ?? null))
+      historyId, before?.status ?? null, c.now, c.commandId, id, before?.status ?? null))
+    const webhook = lifecycleWebhookWrite(historyId, actions)
+    if (webhook) writes.push(webhook)
     // Keep the working queue and measured stages aligned at actual business
     // transitions. Mere comments, reminders and reads never invent a stage start.
     if (actions.includes('agreement.submit')) {
