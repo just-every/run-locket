@@ -88,7 +88,7 @@ test('Word review makes structural decisions from the revision list at 1440px/39
    for(const [id,choice]of Object.entries(x.decisions))await panel.getByLabel(`Decision for Word change ${id}`,{exact:true}).selectOption(choice)
    await panel.getByRole('button',{name:'Save Word decisions',exact:true}).click()
    await expect(page).toHaveURL(/versions\/3$/)
-   await expect(panel).toContainText('0 Word revisions · 3 embedded comments')
+   await expect(panel).toContainText('0 Word revisions · 4 embedded comments')
    const download=page.waitForEvent('download')
    await panel.getByRole('link',{name:'Download original Word',exact:true}).click()
    expect((await download).suggestedFilename()).toContain('-v3.docx')

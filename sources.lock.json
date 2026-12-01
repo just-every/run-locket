@@ -132,7 +132,7 @@
       "executable": false
     },
     "API.md": {
-      "sha256": "e0f71a299a42048650cbd1fcffd1c63446a47e1baff1efb90d4524bcad5829ac",
+      "sha256": "e2f33254758a0463eab38cc46da3805caf700ac5c949d9bd7d8160a9a85402a3",
       "executable": false
     },
     "base-copies.json": {
@@ -144,7 +144,7 @@
       "executable": false
     },
     "CONTRACT.md": {
-      "sha256": "e4cca2345454b5974b76554d17a968b019bcce90766eaa4eef9dae7555cba5d5",
+      "sha256": "97a461d558bd40efe36790a18ebbcbbe9a29a53b59af29632a1c471aa90901b7",
       "executable": false
     },
     "DEMO.md": {
@@ -2704,7 +2704,7 @@
       "executable": false
     },
     "src/locket/word-review-document.ts": {
-      "sha256": "9fa02d29d75a07496ee7a02fe586e9c470b08b5892143471e24f1e100206edd7",
+      "sha256": "fa58558a5303980ac62a13e6c25c38ce2f08dd167d4fde87bf12a7138f3eb3d9",
       "executable": false
     },
     "src/locket/word-review-records.ts": {
@@ -5736,7 +5736,7 @@
       "executable": false
     },
     "tests/api/browser-edits.test.mjs": {
-      "sha256": "b3e9b9836c6a384d78a5ec8836c25a702ce7afe287a97e332cf5348e7b89ef84",
+      "sha256": "a6bffdb3fcc034de08488187f0dae0160f5f3eb506b11bc5cb2dc3ba6e24d0ea",
       "executable": false
     },
     "tests/api/bulk-reminders-fixture.mjs": {
@@ -6000,7 +6000,7 @@
       "executable": false
     },
     "tests/api/word-review-fixture.mjs": {
-      "sha256": "f2433e9deff443c515faad9ae176b1d668b0f67a969c73e58178fb2b6ff2cc7b",
+      "sha256": "21a4316a8bc07f9273835dc88ccf9f317d53e9776e153eff7cca0f93b75f36fd",
       "executable": false
     },
     "tests/api/word-template-fixture.mjs": {
@@ -6288,11 +6288,11 @@
       "executable": false
     },
     "tests/browser/word-review-open.mjs": {
-      "sha256": "bec271173083fbdf109e092d7af589599f0739eabd6d1f6865b4e596ff49398d",
+      "sha256": "423cf905cb1817fc5178786ca9e45b4ee08a2c6fabdf81be2aa351bddd9b63b4",
       "executable": false
     },
     "tests/browser/word-review.spec.ts": {
-      "sha256": "e4b8e6e7b2c37f5f158afe7aab2cd9c368ca4db046680c367bdc38f3564688d8",
+      "sha256": "74a31d0863f635e31317d96af95e8950fbdfa557ec1f5433bab1063d149a368c",
       "executable": false
     },
     "tests/browser/word-template-open.mjs": {

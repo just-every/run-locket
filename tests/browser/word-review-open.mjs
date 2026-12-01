@@ -50,7 +50,7 @@ try{
  const body=nodes(writer,'office:text')[0]
  const paragraphs=Array.from(body.childNodes).filter(node=>node.nodeName==='text:p')
  const annotations=nodes(body,'office:annotation')
- assert.equal(annotations.length,4)
+ assert.equal(annotations.length,structural.commentBodies.length+1)
  for(const comment of [...structural.commentBodies,reply])assert.ok(annotations.some(node=>node.textContent.includes(comment)),comment)
  for(const node of annotations)node.parentNode.removeChild(node)
  assert.deepEqual(paragraphs.map(node=>node.textContent),[
