@@ -1,9 +1,9 @@
-import { test,expect } from '@playwright/test'
+import { test,expect,type Page } from '@playwright/test'
 import { mkdir } from 'node:fs/promises'
 import { join } from 'node:path'
 import { productPage } from './product-harness.mjs'
 import { file,pdf } from '../api/files.mjs'
-import { agreement,approvePacket,configureConnection,manualPacket,preparePacket,signatureEdge,signerRules,signingTemplate,templatePacket } from '../api/signature-packet-fixture.mjs'
+import { agreement,approvePacket,configureConnection,digest,manualPacket,preparePacket,pricedOrderForm,recipient,signatureEdge,signerRules,signingTemplate,templatePacket } from '../api/signature-packet-fixture.mjs'
 test.use({ignoreHTTPSErrors:true,locale:'en-US',timezoneId:'America/New_York'})
 
 test('SIGN-002 records the provider signer change and prefills the replacement for execution', async ({ page }) => {
@@ -37,7 +37,77 @@ test('SIGN-002 records the provider signer change and prefills the replacement f
   }
 })
 
+async function generatePricedOrderForm(page: Page) {
+ for(const width of [1440,390]){
+  const product=await productPage(page,{width}),{h,origin}=product
+  try{
+   const {template,lineItems,reviewedPdf}=await pricedOrderForm(h)
+   const request=await h.owner.command('request.create',{
+    title:'Synthetic MSA with order form',type:'nda',party:{name:'Ridgeway Services',kind:'customer'},
+    file:file('msa.pdf',pdf('Synthetic MSA')),text:'Synthetic MSA',
+   })
+   await page.goto(origin+`/app#agreement/${request.id}/signature`)
+   await page.getByText('Generate a priced order form',{exact:true}).click()
+   await page.getByLabel('Approved Word order-form template').selectOption(template.versionId)
+   for(const mark of template.marks.filter(m=>m.kind==='field')){
+    await page.getByLabel(mark.label,{exact:false}).fill(template.fields[mark.name as keyof typeof template.fields])
+   }
+   await page.getByRole('button',{name:'Add line item',exact:true}).click()
+   for(const [index,item] of lineItems.entries()){
+    await page.getByLabel(`Item ${index+1} description`).fill(item.description)
+    await page.getByLabel(`Item ${index+1} quantity`).fill(item.quantity)
+    await page.getByLabel(`Item ${index+1} unit price (USD)`).fill(item.unitPrice)
+   }
+   await expect(page.getByText('Calculated USD total: $526.00',{exact:true})).toBeVisible()
+   await page.getByRole('button',{name:'Generate order form DOCX',exact:true}).click()
+   const docx=page.getByRole('link',{name:'Download generated order form DOCX',exact:true})
+   await expect(docx).toBeVisible()
+   const sourceId=(await docx.getAttribute('href'))!.split('/').at(-1)!
+   await h.owner.command('package.document.generate',{
+    agreementId:request.id,version:(await agreement(h.owner,request.id)).version,
+    templateVersionId:template.versionId,fields:template.fields,lineItems:[{...lineItems[0],quantity:'2'}],
+   })
+   await page.reload()
+   await page.getByText('Generate a priced order form',{exact:true}).click()
+   await expect(docx).toHaveCount(0)
+   await expect(page.getByLabel('Reviewed order form PDF',{exact:true})).toHaveCount(0)
+   await page.getByLabel('Generated order form',{exact:true}).selectOption(sourceId)
+   await expect(docx).toBeVisible()
+   const [download]=await Promise.all([page.waitForEvent('download'),docx.click()])
+   expect(download.suggestedFilename()).toBe('order-form-v1.docx')
+   expect(await download.failure()).toBeNull()
+
+   await page.getByLabel('Reviewed order form PDF',{exact:true}).setInputFiles({name:'reviewed-order-form.pdf',mimeType:'application/pdf',buffer:reviewedPdf})
+   await page.getByRole('button',{name:'Attach reviewed order form PDF',exact:true}).click()
+   await expect(page.getByRole('checkbox',{name:'reviewed-order-form.pdf',exact:true})).toBeChecked()
+   const attachment=(await h.owner.state()).artifacts.find(f=>f.agreement_id===request.id&&f.filename==='reviewed-order-form.pdf')
+   expect(JSON.parse(attachment.provenance).generatedDocumentId).toBe(sourceId)
+   await page.getByLabel('Packet recipient 1 name').fill(recipient.name)
+   await page.getByLabel('Packet recipient 1 email').fill(recipient.email)
+   await page.getByLabel('Reason for packet changes').fill('Reviewed the PDF exported from the priced order form.')
+   const saved=page.waitForResponse(r=>r.url()===origin+'/api/locket/commands'&&r.request().method()==='POST')
+   await page.getByRole('button',{name:'Save signing packet',exact:true}).click()
+   const receipt=await (await saved).json()
+   expect(receipt.ok,JSON.stringify(receipt.error)).toBe(true)
+   await expect(page.locator('main')).toHaveAttribute('aria-busy','false')
+   expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1)).toBe(true)
+
+   await approvePacket(h.owner,request.id)
+   await page.goto(origin+`/app#agreement/${request.id}/approvals`)
+   await page.reload()
+   const covered=page.getByRole('region',{name:'Signing packet covered by approval',exact:true}).first()
+   await expect(covered.getByRole('link',{name:'reviewed-order-form.pdf',exact:true})).toBeVisible()
+   await expect(covered).toContainText(digest(reviewedPdf))
+   await covered.getByText('Review signature fields and template blocks',{exact:true}).click()
+   await expect(covered).toContainText('signature · counterparty · reviewed-order-form.pdf anchor /order_signature/')
+   await expect(covered).toContainText('date · counterparty · reviewed-order-form.pdf anchor /order_date/')
+  }finally{await product.close()}
+ }
+}
+
 test(`Signature coordinator reviews template packet, previews signer rules and places page seven fields with CC at 1440px/390px`,async({page})=>{
+ test.setTimeout(360_000)
+ await test.step('Generate and review a priced order form at both widths', () => generatePricedOrderForm(page))
  for(const width of [1440,390]){
  const edge=signatureEdge(),product=await productPage(page,{width,...edge}),{h,origin}=product
  const click=async(label:string)=>{const response=page.waitForResponse(r=>r.url()===origin+'/api/locket/commands'&&r.request().method()==='POST');await page.getByRole('button',{name:label,exact:true}).click();const body=await (await response).json();expect(body.ok,JSON.stringify(body.error)).toBe(true);await expect(page.locator('main')).toHaveAttribute('aria-busy','false');return body.result}

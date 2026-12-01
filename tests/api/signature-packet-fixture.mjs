@@ -3,9 +3,22 @@ import { createHash } from 'node:crypto'
 import { file,pdf } from './files.mjs'
 import { getDocumentProxy } from 'unpdf'
 import { PDFDocument,StandardFonts } from 'pdf-lib'
+import { approvedWordFixture,wordLineItems } from './word-template-fixture.mjs'
 export const digest=bytes=>createHash('sha256').update(bytes).digest('hex')
 export const agreement=async(client,id)=>(await client.state()).agreements.find(a=>a.id===id)
 export const recipient={name:'Synthetic counterparty signer',email:'signer@example.test',action:'sign',partyRole:'counterparty'}
+export async function pricedOrderForm(h,{entityId}={}) {
+ const blocks=[
+  {id:'order_signature',kind:'signature',partyRole:'counterparty',anchor:'/order_signature/'},
+  {id:'order_date',kind:'date',partyRole:'counterparty',anchor:'/order_date/'},
+ ]
+ const template=await approvedWordFixture(h,{type:'order_form',pricing:true,signatureBlocks:blocks,entityId})
+ const document=await PDFDocument.create(),page=document.addPage()
+ const lines=['SERVICE ORDER FORM','Support 125.50','Training 400.50','Total 526.00',...blocks.map(b=>b.anchor)]
+ lines.forEach((line,index)=>page.drawText(line,{x:56,y:780-30*index,size:11}))
+ const reviewedPdf=Buffer.from(await document.save())
+ return {template,blocks,lineItems:wordLineItems.slice(0,2),reviewedPdf}
+}
 async function detectedTags(documents,provider){
  const fields=[]
  for(const [documentIndex,d] of documents.entries()){

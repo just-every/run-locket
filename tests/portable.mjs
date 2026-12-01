@@ -10,6 +10,7 @@ import { endClause, renewalPdf } from "./api/renewal-pdf-fixture.mjs";
 import { nativePdfImport, scannedPdf } from "./api/pdf-rendition-fixture.mjs";
 import { familyConflictFixture } from "./api/family-conflict-fixture.mjs";
 import { structuralWordReviewFixture, uploadedWordReview } from "./api/word-review-fixture.mjs";
+import { agreement as packetAgreement, approvePacket, configurePacket, preparePacket, pricedOrderForm } from "./api/signature-packet-fixture.mjs";
 import { resolve, join } from "node:path";
 import { tmpdir } from "node:os";
 import { createServer } from "node:net";
@@ -395,6 +396,22 @@ try {
     await running.cmd('term.decide', { agreementId: renewalImport.id, termId: term.id, decision: 'confirm' })
   }
   assert.ok(!(await state()).renewals.some(r => r.agreement_id === renewalImport.id && r.deadline_at > 0))
+  const owner = { command: running.cmd, state }
+  const { template, blocks, lineItems, reviewedPdf } = await pricedOrderForm({ owner })
+  const order = await running.cmd('request.create', {
+    title: 'Portable order form packet', type: 'nda', party: { name: 'Order form counterparty', kind: 'customer' },
+    file: file('agreement.pdf', pdf('Agreement with an order form')),
+  })
+  const generated = await running.cmd('package.document.generate', {
+    agreementId: order.id, version: (await packetAgreement(owner, order.id)).version,
+    templateVersionId: template.versionId, fields: template.fields, lineItems,
+  })
+  const attachment = await running.cmd('package.document.add', {
+    agreementId: order.id, version: (await packetAgreement(owner, order.id)).version,
+    generatedDocumentId: generated.artifactId, file: file('reviewed-order-form.pdf', reviewedPdf),
+  })
+  await configurePacket(owner, order.id, { documents: [{ artifactId: attachment.artifactId, purpose: 'sign' }] })
+  await approvePacket(owner, order.id)
   const MSA = '3F2A9C10-5B7E-4D21-9A6B-1C2D3E4F5A60'
   const dry = await running.cmd('import.preview', { kit: 'docusign-archive', label: 'Portable move-in', dateFormat: 'dmy', manifest: file('envelopes.csv', await readFile('tests/fixtures/docusign-archive/envelopes.csv')), files: [{ path: `${MSA}/MSA.pdf`, base64: pdf('Signed MSA', 2).toString('base64') }, { path: `${MSA}/Summary.pdf`, base64: pdf('MSA certificate').toString('base64') }] })
   let batch = (await state()).imports.find(b => b.id === dry.batchId)
@@ -631,6 +648,14 @@ try {
   const ids = rows => [...rows].sort((x, y) => String(x.id ?? x.operator_id ?? x.agreement_id).localeCompare(String(y.id ?? y.operator_id ?? y.agreement_id)))
   for (const [table, expected] of Object.entries({ ...before.records, ...stoppedRecords })) assert.deepEqual(ids(after.records[table]), ids(expected), `${table.startsWith('lk_notification') || table === 'lk_person_preferences' ? 'NOTIFY-001 ' : ''}${table} restored exactly`)
   assert.deepEqual(after.files.map(f => [f.id, f.sha256, f.base64]).sort(), before.files.map(f => [f.id, f.sha256, f.base64]).sort(), 'every file restored byte for byte')
+  const orderFormFiles = archive => ids(archive.files.filter(f => [generated.artifactId, attachment.artifactId].includes(f.id)))
+  assert.equal(orderFormFiles(before).length, 2)
+  assert.deepEqual(orderFormFiles(after), orderFormFiles(before), 'SIGN-005 restores every file metadata field, including order form provenance')
+  const restoredPdf = after.files.find(f => f.id === attachment.artifactId)
+  assert.equal(JSON.parse(restoredPdf.provenance).generatedDocumentSha256, generated.sha256)
+  const prepared = await preparePacket({ command: running.cmd, state }, order.id)
+  assert.equal(prepared.manifest.documents.find(d => d.artifactId === attachment.artifactId).sha256, attachment.sha256)
+  assert.deepEqual(prepared.manifest.fields.map(f => [f.kind, f.anchor]), blocks.map(b => [b.kind, b.anchor]))
   const restoredSearch = after.importJournal.find(j => j.batchId === search.batchId)
   assert.deepEqual(Buffer.from(restoredSearch.originals[0].original.base64, 'base64'), searchCsv)
   const reviewState = await (await running.request('/api/locket/state')).json()
@@ -718,7 +743,7 @@ try {
   assert.ok(!(await state()).renewals.some(r => r.agreement_id === renewalImport.id && r.deadline_at > 0))
   await running.cmd('term.decide', { agreementId: renewalImport.id, termId: type.id, decision: 'confirm' })
   const final = await (await running.request('/api/locket/state')).json()
-  assert.deepEqual(final.agreements.map(agreement => agreement.id).sort(), [a.id, amendment.id, reviewDraft.id, intake.id, scan.id, emailDraft.agreement_id, word.a.id, renewalImport.id, family.master.id, family.amendment.id, family.order.id, bakery.id, oldId, belowId, matchingId, restoredRequest].sort())
+  assert.deepEqual(final.agreements.map(agreement => agreement.id).sort(), [a.id, order.id, amendment.id, reviewDraft.id, intake.id, scan.id, emailDraft.agreement_id, word.a.id, renewalImport.id, family.master.id, family.amendment.id, family.order.id, bakery.id, oldId, belowId, matchingId, restoredRequest].sort())
   assert.equal(final.proposals.find(p => p.id === reviewFinding('term').id).status, 'rejected')
   assert.equal(final.renewals.find(r => r.agreement_id === a.id).deadline_date, '2028-07-18')
   assert.equal(final.renewals.find(r => r.agreement_id === renewalImport.id).deadline_date, '2031-11-01')

@@ -1,8 +1,116 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import { execFileSync } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
+import { mkdtemp,rm,writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { PDFDocument,clip,endPath,popGraphicsState,pushGraphicsState,rectangle } from 'pdf-lib'
+import { file,pdf } from './files.mjs'
 import { installation } from './harness.mjs'
-import { agreement,assertTemplatePlacements,approvePacket,configureConnection,configurePacket,digest,manualPacket,preparePacket,recipient,sendPacket,signatureEdge,signerRules,signingTemplate,templatePacket } from './signature-packet-fixture.mjs'
+import { agreement,assertTemplatePlacements,approvePacket,configureConnection,configurePacket,digest,manualPacket,preparePacket,pricedOrderForm,recipient,sendPacket,signatureEdge,signerRules,signingTemplate,templatePacket } from './signature-packet-fixture.mjs'
+import { exerciseScenarios } from './scenarios.mjs'
+
+async function generatesPricedOrderForm(t) {
+ const h=await installation()
+ t.after(()=>h.close())
+ const {template,blocks,lineItems,reviewedPdf}=await pricedOrderForm(h)
+ const coordinator=await h.invite('order-coordinator@example.test','approver')
+ const viewer=await h.invite('order-viewer@example.test','viewer')
+ const request=await h.owner.command('request.create',{
+  title:'Synthetic MSA with order form',type:'nda',party:{name:'Ridgeway Services',kind:'customer'},
+  file:file('msa.pdf',pdf('Synthetic MSA')),text:'Synthetic MSA',
+ })
+ const a=await agreement(coordinator,request.id)
+ const payload={agreementId:a.id,version:a.version,templateVersionId:template.versionId,fields:template.fields,clauseChoices:{processing:'omit'},lineItems}
+ await viewer.command('package.document.generate',payload,{error:'FORBIDDEN'})
+ await coordinator.command('package.document.generate',{...payload,lineItems:[{...lineItems[0],quantity:'0'}]},{error:'INVALID'})
+ const commandId=randomUUID()
+ const generated=await coordinator.command('package.document.generate',payload,{commandId})
+ assert.deepEqual(await coordinator.command('package.document.generate',payload,{commandId}),generated)
+ assert.equal(generated.totalCents,52600)
+
+ const download=await coordinator.request('/api/locket/files/'+generated.artifactId)
+ assert.equal(download.status,200)
+ assert.match(download.headers.get('content-disposition'),/order-form-v1\.docx/)
+ const docx=Buffer.from(await download.arrayBuffer())
+ assert.equal(digest(docx),generated.sha256)
+ const root=await mkdtemp(join(tmpdir(),'locket-packet-word-'))
+ t.after(()=>rm(root,{recursive:true,force:true}))
+ const path=join(root,'order-form.docx')
+ await writeFile(path,docx)
+ const xml=execFileSync('unzip',['-p',path,'word/document.xml'],{encoding:'utf8'})
+ const rows=[...xml.matchAll(/<w:tr>(.*?)<\/w:tr>/g)]
+  .map(row=>[...row[1].matchAll(/<w:t(?:\s[^>]*)?>(.*?)<\/w:t>/g)].map(cell=>cell[1]))
+ assert.deepEqual(rows,[['Service','Price USD'],['Support (1 x $125.50)','125.50'],['Training (2 x $200.25)','400.50'],['Total','526.00']])
+ assert.match(xml,/Ridgeway Services/)
+ assert.ok(!xml.includes('Data processing requires'))
+ for(const block of blocks)assert.ok(xml.includes(block.anchor))
+
+ const other=await manualPacket(h.owner)
+ const upload={generatedDocumentId:generated.artifactId,file:file('reviewed-order-form.pdf',reviewedPdf)}
+ await coordinator.command('package.document.add',{...upload,agreementId:other.id,version:(await agreement(coordinator,other.id)).version},{error:'PACKET_DOCUMENT'})
+ await coordinator.command('package.document.add',{...upload,agreementId:a.id,version:(await agreement(coordinator,a.id)).version,file:file('missing-anchors.pdf',pdf('Missing template anchors'))},{error:'ANCHOR'})
+ const clipped=await PDFDocument.create(),page=clipped.addPage()
+ page.pushOperators(pushGraphicsState(),rectangle(62,100,500,700),clip(),endPath())
+ for(const [i,block] of blocks.entries())page.drawText(block.anchor,{x:56,y:700-i*30,size:11})
+ page.pushOperators(popGraphicsState())
+ await coordinator.command('package.document.add',{...upload,agreementId:a.id,version:(await agreement(coordinator,a.id)).version,file:file('clipped-anchors.pdf',Buffer.from(await clipped.save()))},{error:'ANCHOR_GEOMETRY'})
+ const attachment=await coordinator.command('package.document.add',{...upload,agreementId:a.id,version:(await agreement(coordinator,a.id)).version})
+ assert.equal(attachment.sha256,digest(reviewedPdf))
+ const stored=(await h.owner.state()).artifacts.find(f=>f.id===attachment.artifactId)
+ assert.equal(JSON.parse(stored.provenance).generatedDocumentSha256,generated.sha256)
+ assert.deepEqual(Buffer.from(await(await coordinator.request('/api/locket/files/'+attachment.artifactId)).arrayBuffer()),reviewedPdf)
+
+ await configurePacket(coordinator,a.id,{documents:[{artifactId:attachment.artifactId,purpose:'sign'}]})
+ assert.equal((await approvePacket(h.owner,a.id)).status,'approved')
+ const decision=(await h.owner.state()).approvals.find(r=>r.agreement_id===a.id)
+ const [approvedDocument]=JSON.parse(decision.context).signaturePacket.documents
+ assert.equal(approvedDocument.sha256,digest(reviewedPdf))
+ assert.equal(approvedDocument.templateVersionId,template.versionId)
+ assert.deepEqual(approvedDocument.blocks.map(b=>b.anchor),blocks.map(b=>b.anchor))
+ const {manifest}=await preparePacket(coordinator,a.id)
+ assert.equal(manifest.documents.length,2)
+ assert.equal(manifest.documents[1].artifactId,attachment.artifactId)
+ assert.equal(manifest.documents[1].sha256,digest(reviewedPdf))
+ assert.deepEqual(manifest.fields.map(f=>[f.documentId,f.kind,f.anchor,f.page]),blocks.map(b=>[attachment.artifactId,b.kind,b.anchor,1]))
+}
+
+async function refusesOtherEntityOrderForm(t) {
+ const h=await installation();t.after(()=>h.close())
+ const saveEntity=legalName=>h.owner.command('entity.save',{
+  legalName,entityType:'Corporation',formation:'Delaware',registeredAddress:'Registered address',
+  noticeAddress:'Notice address',currency:'USD',timezone:'America/New_York',signatories:[],
+ })
+ const original=await saveEntity('Synthetic parent'),replacement=await saveEntity('Synthetic subsidiary')
+ const {template,lineItems,reviewedPdf}=await pricedOrderForm(h,{entityId:original.id})
+ const {id}=await h.owner.command('request.create',{
+  title:'Contracting entity correction',type:'nda',entityId:replacement.id,restricted:true,
+  party:{name:'Ridgeway Services',kind:'customer'},file:file('msa.pdf',pdf('Synthetic MSA')),
+ })
+ const outsider=await h.invite('unrelated-coordinator@example.test','approver')
+ const run=async(type,payload,error)=>h.owner.command(type,{agreementId:id,version:(await agreement(h.owner,id)).version,...payload},{error})
+ const generate={templateVersionId:template.versionId,fields:template.fields,lineItems}
+ await run('package.document.generate',generate,'ENTITY_SCOPE')
+ await run('agreement.entity',{entityId:original.id})
+ const {artifactId}=await run('package.document.generate',generate)
+ await outsider.command('package.document.generate',{agreementId:id,version:(await agreement(h.owner,id)).version,...generate},{error:'NOT_FOUND'})
+ assert.equal((await outsider.request('/api/locket/files/'+artifactId)).status,404)
+ const upload={generatedDocumentId:artifactId,file:file('order-form.pdf',reviewedPdf)}
+ const attachment=await run('package.document.add',upload)
+ const documents=[{artifactId:attachment.artifactId,purpose:'sign'}]
+ await configurePacket(h.owner,id,{documents})
+ await run('agreement.entity',{entityId:replacement.id})
+ await run('package.document.add',upload,'ENTITY_SCOPE')
+ const packet={revision:1,documents,recipients:[recipient],fields:[],reason:'Review after correcting the entity'}
+ await run('package.configure',packet,'ENTITY_SCOPE')
+ await run('agreement.submit',{})
+ const versionId=(await agreement(h.owner,id)).current_version_id
+ const approval={versionId,kind:'commercial',decision:'approved'}
+ await run('approval.decide',approval,'ENTITY_SCOPE')
+ await run('package.configure',{...packet,documents:[]})
+ assert.equal((await run('approval.decide',approval)).status,'approved')
+}
 
 test('Signer rules preview and freeze type, exact USD bounds, entity, department and unavailable fallback before packet approval',async t=>{
  const h=await installation();t.after(()=>h.close())
@@ -23,7 +131,13 @@ test('Signer rules preview and freeze type, exact USD bounds, entity, department
  await h.owner.command('signature.rules.publish',{version:2},{error:'PREVIEW'})
 })
 
-test('Signing adapters send template and page-seven packets with exact approved bytes; Inkwell prepares only drafts',async t=>{
+test('SIGN-005 prepares exact approved packets, including priced order forms and entity refusals', t => exerciseScenarios(t, [
+  ['Signing adapters send template and page-seven packets with exact approved bytes; Inkwell prepares only drafts', sendExactPacket],
+  ['SIGN-005 generates a two-item Word order form and approves its reviewed PDF digest and signature fields', generatesPricedOrderForm],
+  ['SIGN-005 refuses an order form from another contracting entity at generation, attachment and approval', refusesOtherEntityOrderForm],
+]))
+
+async function sendExactPacket(t) {
  const edge=signatureEdge(),h=await installation(edge);t.after(()=>h.close())
  const providers=['docusign','adobe-acrobat-sign','dropbox-sign','inkwell']
  // First send manually placed fields on incoming paper. Then reuse the same
@@ -81,7 +195,7 @@ test('Signing adapters send template and page-seven packets with exact approved 
  const fallback=await preparePacket(h.owner,frozen)
  assert.equal(fallback.manifest.signerRule.signerId,f.fallback.id)
  assert.equal(fallback.manifest.signerRule.fallback,true)
-})
+}
 
 test('Current coordinator group and requester relationship guard signer edits; edits withdraw exact packet approval and archives retain evidence',async t=>{
  const h=await installation();t.after(()=>h.close())

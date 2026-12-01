@@ -14,12 +14,16 @@ import { CustomFieldInputs, customFieldsFor, readCustomValues } from './custom-f
 import { zones } from './preferences'
 import { defaultRequirements as defaults } from '../locket/us-defaults'
 
-export function TemplateFields({ template, entityId = null }: { template: Row; entityId?: string | null }) {
+export function TemplateFields({ template, entityId = null, defaults = {}, automatic = {} }: {
+  template: Row; entityId?: string | null; defaults?: Record<string, string>; automatic?: Record<string, string>
+}) {
   const fields = parse<{ name: string; label: string; required: boolean }[]>(template.fields)
   const clauses = parse<{ key: string; title: string; variants: { id: string; label: string; entityId?: string | null }[] }[]>(template.clauses).map(c => ({ ...c, variants: c.variants.filter(v => !v.entityId || v.entityId === entityId) }))
   return (
     <>
-      {fields.map(f => <Field key={f.name} label={`${f.label}${f.required ? ' *' : ''}`}><input name={`field.${f.name}`} required={f.required} /></Field>)}
+      {fields.map(f => Object.hasOwn(automatic, f.name)
+        ? <Field key={f.name} label={f.label}><input value={automatic[f.name]} readOnly /></Field>
+        : <Field key={f.name} label={`${f.label}${f.required ? ' *' : ''}`}><input name={`field.${f.name}`} required={f.required} defaultValue={Object.hasOwn(defaults, f.name) ? defaults[f.name] : undefined} /></Field>)}
       {clauses.map(c => <Field key={c.key} label={`${c.title} wording`}><select name={`clause.${c.key}`}>{c.variants.map(v => <option key={v.id} value={v.id}>{v.label}</option>)}</select></Field>)}
     </>
   )
