@@ -8,8 +8,10 @@ import { CustomFieldInputs, customFieldsFor, readCustomValues } from './custom-f
 import { briefFindingAmount, briefFindingLabels, briefFindingPath, briefFindingStatus, type BriefFinding } from '../locket/renewal-brief-finding-display'
 
 export function RenewalBrief({state,a,locket}:{state:LocketState;a:Row;locket:Locket}) {
+ const [selectedId,setSelectedId]=useState<string|null>(null)
  const setting=state.renewalBriefSettings.find(s=>s.agreement_id===a.id),link=state.accountingLinks.find(l=>l.agreement_id===a.id)
- const briefs=state.renewalBriefs.filter(b=>b.agreement_id===a.id),latest=briefs[0]
+ const briefs=state.renewalBriefs.filter(b=>b.agreement_id===a.id),selected=briefs.find(b=>b.id===selectedId)??briefs[0]
+ const linkedRequestId=selected&&briefs.find(b=>b.renewal_id===selected.renewal_id&&b.deadline_at===selected.deadline_at&&b.request_id)?.request_id
  return <section className="lk-card" aria-label="Renewal brief" style={{minWidth:0,overflowWrap:'anywhere'}}>
   <h3>Renewal brief</h3>
   {setting?<p>{setting.lead_days} days before the notice deadline · for {personName(state,setting.decision_maker_id)}. {setting.last_error}</p>:<p>Choose a lead time and decision-maker to prepare a brief automatically.</p>}
@@ -29,12 +31,15 @@ export function RenewalBrief({state,a,locket}:{state:LocketState;a:Row;locket:Lo
     <Field label="Price-increase cap"><input name="cap" required/></Field><Field label="Exact cap passage"><textarea name="quote" required/></Field>
    </Form>
   </details>}
-  {setting&&can(state,'owner','approver')&&<button disabled={locket.busy} onClick={()=>void locket.run('renewal.brief.prepare',{agreementId:a.id})}>Prepare current brief</button>}
-  {!latest?<p>No brief prepared yet. Missing spend is never treated as zero.</p>:<Brief key={latest.id} state={state} a={a} record={latest} locket={locket}/>}
-  {briefs.length>1&&<details><summary>Earlier brief snapshots</summary>{briefs.slice(1).map(b=><p key={b.id}><a href={`/api/locket/files/${b.artifact_id}`}>Download earlier brief · {new Date(b.prepared_at).toISOString()}</a></p>)}</details>}
+  {setting&&can(state,'owner','approver')&&<button disabled={locket.busy} onClick={async()=>{
+   const brief=await locket.run('renewal.brief.prepare',{agreementId:a.id})
+   if(brief)setSelectedId(brief.id)
+  }}>Prepare current brief</button>}
+  {!selected?<p>No brief prepared yet. Missing spend is never treated as zero.</p>:<Brief key={selected.id} state={state} a={a} record={selected} linkedRequestId={linkedRequestId} locket={locket}/>}
+  {briefs.length>1&&<details><summary>Other brief snapshots</summary>{briefs.filter(b=>b.id!==selected?.id).map(b=><p key={b.id}><a href={`/api/locket/files/${b.artifact_id}`}>Download brief · {new Date(b.prepared_at).toISOString()}</a></p>)}</details>}
  </section>
 }
-function Brief({state,a,record,locket}:{state:LocketState;a:Row;record:Row;locket:Locket}) {
+function Brief({state,a,record,linkedRequestId,locket}:{state:LocketState;a:Row;record:Row;linkedRequestId?:string;locket:Locket}) {
  const b=parse<any>(record.content),sources=parse<any[]>(record.sources),stale=sources.some(s=>state.agreements.find(a=>a.id===s.id)?.version!==s.version)||state.renewalBriefSettings.find(s=>s.agreement_id===a.id)?.version!==b.settingsVersion
  const zone=b.timezone??a.timezone
  const findings:BriefFinding[]=b.findings??[]
@@ -63,7 +68,7 @@ function Brief({state,a,record,locket}:{state:LocketState;a:Row;record:Row;locke
    <a href={briefFindingPath(f)}>Review {f.kind==='invoice'?'invoice finding':'service credit claim'}</a>
   </article>) : <p>{b.findings ? 'No accessible findings or claims were recorded when this brief was prepared.' : 'Prepare a current brief to review retained findings and claims.'}</p>}
   <h4>Options and deadlines</h4><ul>{b.options.map((o:any)=><li key={o.decision}>{o.decision}: {deadline(o.deadline,zone)}</li>)}</ul>
-  {record.request_id?<p><a href={`#agreement/${record.request_id}`}>Open linked renewal request</a></p>:can(state,'owner','approver')&&!stale&&(state.actor.role==='owner'||state.actor.id===b.decisionMakerId)&&<Form busy={locket.busy} submit="Open renewal request" onSubmit={async data=>{
+  {linkedRequestId?<p><a href={`#agreement/${linkedRequestId}`}>Open linked renewal request</a></p>:can(state,'owner','approver')&&!stale&&(state.actor.role==='owner'||state.actor.id===b.decisionMakerId)&&<Form busy={locket.busy} submit="Open renewal request" onSubmit={async data=>{
    const result=await locket.run('renewal.workflow.open',{briefId:record.id,title:value(data,'title'),decision:value(data,'decision'),...(form?{formVersionId:form.id,formAnswers:await readIntakeFormAnswers(answers,fields)}:{}),customValues:readCustomValues(data,customFieldsFor(state,a.type))})
    if(result)window.location.hash=`agreement/${result.id}`
   }}>

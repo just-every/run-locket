@@ -81,9 +81,11 @@ export async function renewalFindingsFixture(h) {
   await h.owner.command('family.link',{agreementId:a.id,version:row.version,parentId,relation:'amends'})
   return a
  }
- const first=await amendment(agreementId,'Executed service amendment.')
+ const first=await amendment(agreementId,'Executed service amendment.',true)
  const privateSource=await amendment(first.id,creditQuote,true)
- for(const operatorId of [maker.id,f.counsel.id])await h.owner.command('access.set',{agreementId:privateSource.id,operatorId,grant:'grant'})
+ for(const agreementId of [first.id,privateSource.id]){
+  for(const operatorId of [maker.id,f.counsel.id])await h.owner.command('access.set',{agreementId,operatorId,grant:'grant'})
+ }
  for(const [key,value]of [['effective_date','2026-09-01'],['end_date','2026-12-31'],['notice_days','60'],['auto_renew','no']]){
   const term=await h.owner.command('term.propose',{agreementId,key,value,citation:{quote:capQuote}})
   await h.owner.command('term.decide',{agreementId,termId:term.id,decision:'confirm'})

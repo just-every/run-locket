@@ -13,6 +13,10 @@ test('RENEW-005 reviews cited invoice findings and service credits from the brie
     const f = await renewalFindingsFixture(product.h)
     const { finding, credit } = await f.prepareFindings()
     await f.prepare()
+    await page.context().addCookies(f.maker.cookie.split('; ').map(pair => {
+      const separator = pair.indexOf('=')
+      return { name: pair.slice(0, separator), value: pair.slice(separator + 1), url: product.origin, secure: true, httpOnly: true, sameSite: 'Lax' as const }
+    }))
     for (const width of [1440, 390]) {
       await page.setViewportSize({ width, height: 1000 })
       await page.goto(product.origin + '/app#renewals')
@@ -34,6 +38,11 @@ test('RENEW-005 reviews cited invoice findings and service credits from the brie
       await expect(page.locator(`#claim-${credit.claimId}`)).toBeFocused()
       await expect(page.locator(`#claim-${credit.claimId}`)).toContainText('Service credit claim')
     }
+    await product.command('access.set', { agreementId: f.privateSource.id, operatorId: f.maker.id, grant: 'revoke' })
+    await page.goto(product.origin + '/app#renewals')
+    await page.reload()
+    await expect(page.getByRole('region', { name: 'Renewal brief', exact: true })).toContainText('No brief prepared yet')
+    await expect(page.getByRole('link', { name: 'Download renewal brief PDF' })).toHaveCount(0)
   } finally { await product.close() }
 })
 
