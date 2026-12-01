@@ -164,7 +164,7 @@
       "executable": false
     },
     "docs/adapt-a-business.md": {
-      "sha256": "5d7eeb9c1ea6ceae0ab5bc33f174f7b6a0afca2276e75967abcb2685a2f14bce",
+      "sha256": "de7a2387c6196d73b475e72f5ef82c7589c7266426c840d2ab0d132902887e2c",
       "executable": false
     },
     "docs/agents-and-the-api.md": {
@@ -1844,7 +1844,7 @@
       "executable": false
     },
     "src/identity.ts": {
-      "sha256": "9872ee715981f02500ddf66dd5ef6e377c6127f6c36e7bafd88190457babc7d4",
+      "sha256": "abe8d9a625f2aa3da10d14cd7081b3bb9d29f4fa3bb62fb1597bccd002c8fe2d",
       "executable": false
     },
     "src/locket/access.ts": {
@@ -5176,7 +5176,7 @@
       "executable": false
     },
     "src/site/pages.tsx": {
-      "sha256": "5211d711e6a4a56b1b9344d24f8ed0ebb81e9fdc91bcc5bc924f499efae9453d",
+      "sha256": "11c0e124f1bf7ae7a32103ffe09b941bf68ed8df287e805560f2a5fa4e7ceb24",
       "executable": false
     },
     "src/site/repository.ts": {
@@ -6360,11 +6360,11 @@
       "executable": false
     },
     "tests/portable.mjs": {
-      "sha256": "bc93e06e37099ef98c0064d52c086e1e0d054656a87554c66b7ab42244413504",
+      "sha256": "e8e73abd078997879f9ce7ce05ce9980646b0730c8c0615d926a783df9a0c954",
       "executable": false
     },
     "tests/runtime.mjs": {
-      "sha256": "9d76d10834a8a4ef5db58adef9820550cdc5f5446a330ca187f5076295d00204",
+      "sha256": "5519554f403c77f60cd6ffcf0277e33aea6b5c6402ba4c33a94569abf9d4b2fb",
       "executable": false
     },
     "tsconfig.json": {

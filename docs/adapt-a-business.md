@@ -14,12 +14,14 @@ the workspace's primary buttons. The stock colour in the checkout keeps the
 default Locket button style. Add the optional `emptyAgreementsMessage`
 to tell users what to do on the empty Agreements page. Setup preserves this
 copy when it writes the name and colour. Keep the file public and free of
-credentials. Restart the local server after changing it. The public Locket
-run site and shared logo artwork have their own source files.
+credentials. Restart the local server after changing it. The public run site
+uses the seed identity in [`src/identity.ts`](../src/identity.ts). The shared
+logo is in [`public/brand`](../public/brand).
 
 Keep the customized source with your business's checkout. A `rer` data
 archive carries the stored fields, forms and saved views. To restore into
 another checkout with the same appearance, use your branded source there too.
+Before committing an adaptation, [regenerate and check the source lock](../RUN-LOCALLY.md#regenerate-the-edition-source-lock).
 
 ## Store, find and export a business field
 

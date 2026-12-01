@@ -42,7 +42,7 @@ try {
   assert.ok((await document.text()).includes(`data-rer-name>${brandName}</span>`))
   const missing = await fetch(`${origin}/missing`)
   assert.equal(missing.status, 404)
-  assert.ok((await missing.text()).includes(`<title>${brandName}</title>`))
+  assert.ok((await missing.text()).replaceAll('&#x27;', '&#39;').includes(`<title>${brandName}</title>`))
   for (const path of ['/health/extra', '/api', '/api/missing']) {
     assert.equal((await fetch(`${origin}${path}`)).status, 404, path)
   }
