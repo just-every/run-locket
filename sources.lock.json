@@ -232,7 +232,7 @@
       "executable": false
     },
     "management/integration/deployment-spec.json": {
-      "sha256": "84742e8f81c673bf08b1895484af6381a09aaf07df723249a307feae28b0c7f1",
+      "sha256": "a41f76fb87638e3f0accc202afabb34c8257269abf780812d0c6a5d1fa749c4e",
       "executable": false
     },
     "migrations/core/0001_owner.sql": {
@@ -617,6 +617,10 @@
     },
     "migrations/core/0099_business_retired.sql": {
       "sha256": "1bfc79bfe6432e03a4eba9843ab10fae6a501e7ac5b9fd98caf42054c9f36c0c",
+      "executable": false
+    },
+    "migrations/core/0100_family_analysis_mode.sql": {
+      "sha256": "a390a9147d617422106ac98ad5055fbcb265311ba061daff86e9a5a05de8e05a",
       "executable": false
     },
     "ONBOARDING.md": {
@@ -2136,7 +2140,7 @@
       "executable": false
     },
     "src/locket/family-analysis-facts.ts": {
-      "sha256": "a28e1d7320cae2cdabd08b6ae0a348a6c5964d8532f6d03f6010332010a20626",
+      "sha256": "4f223fc2f13451fab713a10a45a7dfc5db8e0c4de3ee01a07513b3c055955ef6",
       "executable": false
     },
     "src/locket/family-analysis-guard.ts": {
@@ -2156,11 +2160,11 @@
       "executable": false
     },
     "src/locket/family-analysis.ts": {
-      "sha256": "7da9ae4da16595647c63f2b3d897ffec34207a56e5e280acc6f7dfbc661885bc",
+      "sha256": "47c33550961f6b5035e0f1c4d9f4d3782d1f3a9b3fe93be58748e55ac7bfb510",
       "executable": false
     },
     "src/locket/family-conflicts.ts": {
-      "sha256": "408d164a1520c0d98dfbf2b6164c5a42640d1077f9f87acd1b68efc4dbcd12ec",
+      "sha256": "c78c58cfee2d5d129282c416dd38615f6ff8ca2af1c40fc4d239cd75c4abba05",
       "executable": false
     },
     "src/locket/family-evaluation-records.json": {
@@ -5364,11 +5368,11 @@
       "executable": false
     },
     "src/ui/family-analysis.tsx": {
-      "sha256": "af6c5d3f3f14661e47cdfed22686816577b3cad1db9d97dd333e6eb49b9e7283",
+      "sha256": "813e2ca7f33ca3ae982780879fdf40f67ebf84d253cacd03be578d3db52a5309",
       "executable": false
     },
     "src/ui/family.tsx": {
-      "sha256": "c6cc3d6b3a48699424431d73380793330538b01c6a25f083053c7243d29f7e2e",
+      "sha256": "c35980c9beb71ed74e169a4b1acc356d9a9ced57bdc3b39131114dfdd7726775",
       "executable": false
     },
     "src/ui/format.ts": {
@@ -5652,7 +5656,7 @@
       "executable": false
     },
     "src/ui/terms.tsx": {
-      "sha256": "7c3d905b5caacdec021e8ed7e1533575a1d517aa733b96a15e2fa93c650e52f9",
+      "sha256": "c0ea24e702741390901d6b0f14bedfcff6477d905ebfc6f27551dbaadf36aab3",
       "executable": false
     },
     "src/ui/tooltip.tsx": {
@@ -5804,7 +5808,7 @@
       "executable": false
     },
     "tests/api/families.test.mjs": {
-      "sha256": "5fc9b3d5aa44ebf76098d71aa0f82718d1f675e60a514119bb30bc8fbe9caad5",
+      "sha256": "8942fb46ad19158f9b79d13d384273126f6d54ee34fe88001e496afe83f3ef28",
       "executable": false
     },
     "tests/api/family-analysis-fixture.mjs": {
@@ -5812,7 +5816,7 @@
       "executable": false
     },
     "tests/api/family-conflict-fixture.mjs": {
-      "sha256": "69ca546c50033bf6632a992cb201d2f76053b9a83453c232ce545f359b1c513d",
+      "sha256": "d7c8eb1d220430b58b971e27df1f6329bd8ddf398d42e538a1fb8ecb14acd1fb",
       "executable": false
     },
     "tests/api/family-fixture.mjs": {
@@ -6108,7 +6112,7 @@
       "executable": false
     },
     "tests/browser/family-conflicts.spec.ts": {
-      "sha256": "ac835b82bdcfbd0d29df70f87ec35ddfbf32497a40fe157df80cb3da651dc391",
+      "sha256": "4bc3b08cbe1816d1e27316225b85e3760482ba380352c26c32332d8724ced276",
       "executable": false
     },
     "tests/browser/intake-form-journey.mjs": {

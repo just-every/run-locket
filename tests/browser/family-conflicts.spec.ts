@@ -96,3 +96,79 @@ test(`AGENT-005 keeps local family review blocked until a live provider evaluati
 
   }
 })
+
+test('AGENT-005 counsel confirms recorded notice periods locally and reviews changed sources at 1440px and 390px', async ({ page }) => {
+  test.setTimeout(240_000)
+  for (const width of [1440, 390]) {
+    const p = await productPage(page, { width })
+    try {
+      await p.h.setTime(Date.parse('2026-10-17T16:00:00Z'))
+      const f = await familyConflictFixture(p)
+      const counsel = await p.h.invite('family-counsel@example.test', 'counsel')
+      await page.context().clearCookies()
+      await page.context().addCookies(counsel.cookie.split('; ').map((pair: string) => {
+        const separator = pair.indexOf('=')
+        return { name: pair.slice(0, separator), value: pair.slice(separator + 1), url: p.origin, secure: true, httpOnly: true, sameSite: 'Lax' as const }
+      }))
+      const familyUrl = `${p.origin}/app#agreement/${f.master.id}/family`
+      await page.goto(familyUrl)
+      const panel = page.getByRole('region', { name: 'Governing family analysis' })
+      const deadline = panel.getByText('Parent’s current notice deadline').locator('time')
+      const review = panel.getByRole('button', { name: 'Review recorded notice periods' })
+      const choices = panel.getByLabel('Governing notice days', { exact: true })
+      const reason = panel.getByLabel('Precedence, effective terms and reason')
+      const confirm = panel.getByRole('button', { name: 'Confirm governing notice period' })
+      const confirmed = () => p.state().then(s => s.renewals.find(r => r.agreement_id === f.master.id))
+
+      expect((await p.state()).familyModel.enabled).toBe(false)
+      await expect(deadline).toContainText('Dec 30, 2026')
+      await review.click()
+      await expect(panel).toContainText('Derived actions blocked.')
+      for (const a of [f.master, f.amendment, f.order]) {
+        await expect(panel).toContainText(a.quote + ' (page 1)')
+      }
+      for (const date of ['Nov 30, 2026', 'Dec 30, 2026', 'Jan 29, 2027']) {
+        await expect(panel.getByText('Candidate notice deadline:').filter({ hasText: date })).toBeVisible()
+      }
+
+      await choices.selectOption({ label: '90 · Northwind notice amendment' })
+      await reason.fill('The amendment governs the parent’s renewal notice.')
+      await expect(deadline).toContainText('Dec 30, 2026')
+      expect((await confirmed()).notice_days).toBe(60)
+      await confirm.click()
+      await expect(panel).toContainText('Governing notice days: 90 days')
+      await expect(deadline).toContainText('Nov 30, 2026')
+      await expect(panel.getByText('Derived actions blocked.', { exact: true })).toHaveCount(0)
+      expect((await confirmed()).deadline_date).toBe('2026-11-30')
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true)
+
+      await panel.getByRole('link', { name: 'Executed source', exact: true }).click()
+      await expect(page.getByRole('heading', { name: 'Terms', exact: true })).toBeVisible()
+      await expect(page.locator('main')).toContainText(f.amendment.quote)
+
+      const amendment = (await p.state()).agreements.find(a => a.id === f.amendment.id)
+      await p.command('family.link', { agreementId: f.amendment.id, version: amendment.version, parentId: f.master.id, relation: 'supersedes' })
+      await page.goto(familyUrl)
+      await page.reload()
+      await expect(panel.getByRole('alert')).toContainText('Source family changed.')
+      await expect(panel).toContainText('Derived actions blocked.')
+      await expect(confirm).toHaveCount(0)
+      await expect(deadline).toContainText('Nov 30, 2026')
+
+      await review.click()
+      await expect(choices).toHaveValue('')
+      await expect(choices.locator('option')).toHaveCount(4)
+      await expect(choices.getByRole('option', { name: '60 · Northwind MSA' })).toBeAttached()
+      await expect(choices.getByRole('option', { name: '90 · Northwind notice amendment' })).toBeAttached()
+      await expect(choices.getByRole('option', { name: '30 · Northwind hosting order' })).toBeAttached()
+      await choices.selectOption({ label: '60 · Northwind MSA' })
+      await reason.fill('On review of the amended family, the master notice applies.')
+      await expect(deadline).toContainText('Nov 30, 2026')
+      await confirm.click()
+      await expect(deadline).toContainText('Dec 30, 2026')
+      await expect(panel.getByText('Derived actions blocked.', { exact: true })).toHaveCount(0)
+    } finally {
+      await p.close()
+    }
+  }
+})

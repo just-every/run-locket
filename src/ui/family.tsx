@@ -11,7 +11,7 @@ export function Family({ state, a, locket }: { state: LocketState; a: Row; locke
   const f = family(state, a.id)
   const edit = can(state, 'owner', 'counsel')
   return <div className="lk-tab-page lk-family">
-    <FamilyAnalysis state={state} root={f.root} locket={locket} />
+    <FamilyAnalysis state={state} root={f.root} hasNoticeConflict={f.conflicts.some(c=>c.key==='notice_days')} locket={locket} />
     <section className="lk-panel">
       <div className="lk-panel-head"><h2>Agreement family</h2></div>
       <p>Parent: <a href={`#agreement/${f.root.id}/family`}>{f.root.reference} · {f.root.title}</a></p>
