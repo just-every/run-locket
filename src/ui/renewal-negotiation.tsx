@@ -150,23 +150,24 @@ function NegotiationRound({state,brief,locket,mandate,round,template,reviewable,
   {round.status==='escalated'&&<ul>{parse<string[]>(round.escalation).map((reason,i)=><li key={i}>{reason}</li>)}</ul>}
   {response&&<><strong>{round.kind==='opening'?'Proposed opening offer':'Proposed response'}</strong><OfferTerms offer={response} clauses={clauses}/></>}
   {round.message_draft&&<><p>Draft message</p><blockquote className="lk-document">{round.message_draft}</blockquote></>}
+  {reviewable&&response&&!round.message_draft&&['pending','approved'].includes(round.status)&&<p>Record a new counteroffer to prepare a reviewable message. Reject any pending response first.</p>}
   {round.reviewed_at!==null&&<p>Reviewed by {personName(state,round.reviewed_by)} <When at={round.reviewed_at}/>{round.review_reason&&<> · {round.review_reason}</>}</p>}
   {reviewable&&round.status==='pending'&&<Form busy={locket.busy} submit="Record response decision" onSubmit={data=>void locket.run('renewal.response.review',{
    ...payload,decision:value(data,'decision'),reason:value(data,'reason'),
   })}>
    <Field label="Response decision"><select name="decision" required>
-    <option value="">Choose a decision</option>{templateApproved&&<option value="approve">Approve response</option>}
+    <option value="">Choose a decision</option>{templateApproved&&round.message_draft&&<option value="approve">Approve response</option>}
     <option value="reject">Reject response</option>
    </select></Field>
    <Field label="Decision reason" hint="Required when rejecting the response."><textarea name="reason" maxLength={2000}/></Field>
   </Form>}
   {round.sent_at&&<p>Manual sending recorded by {personName(state,round.sent_by)} <When at={round.sent_at}/> · {round.sent_reference}</p>}
-  {reviewable&&templateApproved&&round.status==='approved'&&!round.sent_at&&<Form busy={locket.busy} submit="Record manual sending" onSubmit={data=>void locket.run('renewal.response.sent',{
+  {reviewable&&templateApproved&&round.status==='approved'&&round.message_draft&&!round.sent_at&&<Form busy={locket.busy} submit="Record manual sending" onSubmit={data=>void locket.run('renewal.response.sent',{
    ...payload,sentReference:value(data,'sentReference'),
   })}>
    <Field label="Sending excerpt or reference" hint="Send the approved message outside Locket and record the sent item here."><textarea name="sentReference" required maxLength={4000}/></Field>
   </Form>}
-  {reviewable&&templateApproved&&round.status==='approved'&&response&&(counter||round.sent_at)&&
+  {reviewable&&templateApproved&&round.status==='approved'&&round.message_draft&&response&&(counter||round.sent_at)&&
    <AcceptanceForm key={round.id+'-'+Boolean(round.sent_at)} state={state} locket={locket} payload={payload} counter={counter} response={response} responseSent={Boolean(round.sent_at)}/>}
   {round.status==='accepted'&&<>
    <strong>Accepted {round.accepted_offer==='response'?'approved response':'counteroffer'}</strong>

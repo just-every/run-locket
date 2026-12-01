@@ -20,7 +20,7 @@ test('AGENT-004 approves and tracks sending for an opening offer and counter, es
   type:'amendment',name:'Supplier renewal amendment',
   body:'Amendment of {{agreement_reference}} with {{counterparty}}. The annual price is USD {{annual_price}} for {{term_months}} months. [[clause:sla]]',
   fields:[['agreement_reference','Parent agreement'],['annual_price','Annual price'],['term_months','Term in months']].map(([name,label])=>({name,label,required:true})),
-  clauses:[{key:'sla',title:'Availability',variants:[{id:'protected',label:'Keep 99.9%',text:wording},{id:'reduced',label:'Reduce to 99%',text:'Provider guarantees 99% monthly availability.'}]}],
+  clauses:[{key:'sla',title:'Availability',variants:[{id:'protected',label:'Keep 99.9%',text:`For {{counterparty}}: ${wording}`},{id:'reduced',label:'Reduce to 99%',text:'Provider guarantees 99% monthly availability.'}]}],
  })
  const limits={
   briefId:brief.id,revision:0,templateVersionId:template.versionId,targetPrice:'95000',maximumPrice:'98000',
@@ -49,7 +49,7 @@ test('AGENT-004 approves and tracks sending for an opening offer and counter, es
  assert.equal(openingRound.kind,'opening')
  assert.equal(openingRound.status,'pending')
  assert.match(openingRound.message_draft,/USD 95000\.00 per year for 24 months/)
- assert.ok(openingRound.message_draft.includes(wording))
+ assert.ok(openingRound.message_draft.includes(`For synthetic-locket supplier: ${wording}`), openingRound.message_draft)
  assert.equal(openingRound.sent_at,null)
  await maker.command('renewal.response.sent',openingSent,{error:'ROUND_STATUS'})
  await maker.command('renewal.response.review',openingReview)
@@ -111,7 +111,7 @@ test('AGENT-004 approves and tracks sending for an opening offer and counter, es
  assert.equal(version.template_version_id,template.versionId)
  assert.ok(version.text.includes(baseline.reference))
  assert.ok(version.text.includes('USD 96000.00 for 24 months'))
- assert.ok(version.text.includes(wording))
+ assert.ok(version.text.includes(`For synthetic-locket supplier: ${wording}`), version.text)
  assert.equal(state.renewalRounds.find(r=>r.id===final.id).amendment_id,draft.id)
  assert.equal(state.approvals.filter(a=>a.agreement_id===draft.id).length,0)
  assert.equal(state.packages.filter(a=>a.agreement_id===draft.id).length,0)

@@ -2492,7 +2492,7 @@
       "executable": false
     },
     "src/locket/renewal-negotiation.ts": {
-      "sha256": "454e48216ec17b8d93860f9b3d937f126442be9d293810f313a3c757b1882b8a",
+      "sha256": "7af7b8321e7f502261b48dc70fef1db5ca6e553eac732f7efc45855996f21ef2",
       "executable": false
     },
     "src/locket/renewal-notice-guard.ts": {
@@ -2500,7 +2500,7 @@
       "executable": false
     },
     "src/locket/renewal-template.ts": {
-      "sha256": "bf477396fd13f92a1183d7bb907899d9ef3ff6bc483366d10ee833584a1424f8",
+      "sha256": "adb53a00a7423acbeec1a7f4ec61d5a9b06aeabef9a95215f7c1fa51bbfc034b",
       "executable": false
     },
     "src/locket/report-dispatch.ts": {
@@ -2712,7 +2712,7 @@
       "executable": false
     },
     "src/locket/views.ts": {
-      "sha256": "933a2ed5efe1a576121f65be2c3fa5eb03c5fe61ebc0ebe293738c87b515943d",
+      "sha256": "87a1041e83deb2b709cc3bc46b2ded6a203725a1435e52336c6ffb386c161f6c",
       "executable": false
     },
     "src/locket/word-pricing.ts": {
@@ -5512,7 +5512,7 @@
       "executable": false
     },
     "src/ui/renewal-negotiation.tsx": {
-      "sha256": "d00c9a779a81b16e3672b171c5c6121a1a76f83b55174f154ef948299dd4cbf6",
+      "sha256": "9db610c04b79f2b73c7ebf707c843618f553955cac8f2d84cf9aee48f45f82a1",
       "executable": false
     },
     "src/ui/renewals.tsx": {
@@ -5944,7 +5944,7 @@
       "executable": false
     },
     "tests/api/renewal-negotiation.test.mjs": {
-      "sha256": "380d7a9bcd8093f2797cc213f3f841bdb5a94db2dce4af2ce72dee9d7be85215",
+      "sha256": "92c69ad0d2f5e8aaf181ace9baa6cfd042b5c6c7692cc0bcaad54cf445f7138f",
       "executable": false
     },
     "tests/api/report-fixture.mjs": {

@@ -1,15 +1,15 @@
 import { agreementAccessSql, may, newAgreementPolicySql, roleSql, visibleSetSql } from './access'
 import { agreementHandlers } from './agreements'
 import type { Ctx, Handler } from './commands'
-import { requireEntityScope } from './entities'
+import { entityById, entityValues, requireEntityScope } from './entities'
 import { refuseErasedAddress } from './erasure-addresses'
 import { requireFamilyClear } from './family-analysis-guard'
 import { installationSettings } from './installation'
 import { lifecycle } from './lifecycle'
 import { bool, fail, integer, json, money, object, oneOf, optionalText, parse, sql, text } from './model'
-import { visibleAgreement } from './records'
+import { visibleAgreement, type AgreementRow } from './records'
 import { decisionBrief, reviewBriefSources } from './renewal-briefs'
-import { renewalTemplateClauses, type RenewalClause, type RenewalOffer } from './renewal-template'
+import { renewalClauseText, renewalTemplateClauses, type RenewalOffer } from './renewal-template'
 import { fullFieldsCheck } from './repository-access'
 
 interface Mandate {
@@ -49,6 +49,10 @@ async function context(c:Ctx,p:Record<string,unknown>) {
  const {b,snapshot}=await decisionBrief(c,p.briefId)
  const a=await visibleAgreement(c,b.agreement_id)
  const {sources,checks}=await reviewBriefSources(c,b,snapshot.settingsVersion)
+ const latestBrief=sql('(SELECT id FROM lk_renewal_briefs WHERE agreement_id=? ORDER BY prepared_at DESC,id DESC LIMIT 1)=?',a.id,b.id)
+ if (!(await c.db.prepare(`SELECT (${latestBrief.sql}) AS current`).bind(...latestBrief.params).first<{current:number}>())?.current)
+  fail('STALE','Review the latest renewal brief before continuing the negotiation.',409)
+ checks.push(latestBrief)
  checks.push(await requireFamilyClear(c,a.id))
  const cycleOpen=sql("NOT EXISTS(SELECT 1 FROM lk_renewal_rounds WHERE renewal_id=? AND deadline_at=? AND status='accepted')",b.renewal_id,b.deadline_at)
  if (!(await c.db.prepare(`SELECT (${cycleOpen.sql}) AS open`).bind(...cycleOpen.params).first<{open:number}>())?.open)
@@ -91,7 +95,7 @@ async function templateFor(c:Ctx,id:string,entityId:string|null) {
  requireEntityScope(template.entity_id,{entity_id:entityId},'The amendment template')
  const clauses=renewalTemplateClauses(template,template.marks===null?null:{marks:template.marks,pricing:template.pricing},entityId)
  if (!clauses) fail('TEMPLATE_FIELDS','Choose an amendment template that places annual_price and term_months and can be filled from the renewal.',409)
- return {clauses,check:sql("(SELECT status FROM lk_template_versions WHERE id=?)='approved'",id)}
+ return {clauses,template,check:sql("(SELECT status FROM lk_template_versions WHERE id=?)='approved'",id)}
 }
 function price(p:Record<string,unknown>,key:string) {
  return money(p,key) ?? fail('INVALID',`${key} is required.`)
@@ -146,19 +150,31 @@ async function negotiation(c:Ctx,p:Record<string,unknown>) {
  base.checks.push(latest.check)
  return {...base,mandate,round:latest.round}
 }
-function responseDraft(reference:string,offer:RenewalOffer,clauses:RenewalClause[]) {
- const positions=clauses.map(clause=>{
-  const variant=clause.variants.find(variant=>variant.id===offer.clauseChoices[clause.key])
-  const fields:Record<string,string>={annual_price:(offer.annualPriceCents/100).toFixed(2),term_months:String(offer.termMonths),agreement_reference:reference}
-  const wording=variant?.text.replace(/\{\{([a-z0-9_]+)\}\}/gi,(placeholder,field)=>fields[field]??placeholder)
-  return `${clause.title} — ${wording&&!wording.includes('{{')?wording:variant?.label}`
- })
- const annualPrice=(offer.annualPriceCents/100).toFixed(2)
+const amendmentTitle=(a:AgreementRow)=>`Renewal amendment: ${a.title}`.slice(0,200)
+const offerFields=(a:AgreementRow,offer:RenewalOffer)=>({
+ annual_price:(offer.annualPriceCents/100).toFixed(2),term_months:String(offer.termMonths),agreement_reference:a.reference,
+})
+async function responseDraft(c:Ctx,a:AgreementRow,offer:RenewalOffer,source:Awaited<ReturnType<typeof templateFor>>,checks:ReturnType<typeof sql>[]) {
+ const party=await c.db.prepare('SELECT name,version FROM lk_parties WHERE id=?').bind(a.party_id).first<{name:string;version:number}>()
+ if (!party) fail('STALE','The counterparty changed. Review the current agreement.',409)
+ const entity=await entityById(c,a.entity_id)
+ checks.push(sql('(SELECT version FROM lk_parties WHERE id=?)=?',a.party_id,party.version))
+ if(entity)checks.push(sql('(SELECT version FROM lk_entities WHERE id=?)=?',entity.id,entity.version))
+ const {template,clauses}=source,fields=offerFields(a,offer)
+ const placeholders=parse<{name:string}[]>(template.fields).map(field=>'{{'+field.name+'}}').join(' ')
+ const values={...fields,title:amendmentTitle(a),counterparty:party.name,...entityValues(entity,template.body+' '+placeholders)}
+ const positions=clauses.map(clause=>`${clause.title} — ${renewalClauseText(clause,offer.clauseChoices[clause.key],values,template.marks)}`)
  return [
-  `For renewal of ${reference}, we propose USD ${annualPrice} per year for ${offer.termMonths} months.`,
+  `For renewal of ${a.reference}, we propose USD ${fields.annual_price} per year for ${offer.termMonths} months.`,
   ...positions,
   'These terms are subject to approval and execution of a written amendment.',
  ].join('\n\n')
+}
+
+async function requireCurrentDraft(c:Ctx,a:AgreementRow,round:Round,source:Awaited<ReturnType<typeof templateFor>>,checks:ReturnType<typeof sql>[]) {
+ if (!round.message_draft || !round.response) fail('DRAFT_REQUIRED','Record a new counteroffer to prepare a reviewable response.',409)
+ if (round.message_draft!==await responseDraft(c,a,parse<RenewalOffer>(round.response),source,checks))
+  fail('STALE','The proposed wording changed. Review a new response before continuing.',409)
 }
 
 const proposeOpening:Handler=async(c,p)=>{
@@ -173,7 +189,7 @@ const proposeOpening:Handler=async(c,p)=>{
   return [clause.key,choice]
  }))
  const offer:RenewalOffer={annualPriceCents:mandate.target_cents,termMonths:integer(p,'termMonths',mandate.minimum_months,mandate.maximum_months),clauseChoices}
- const id=c.commandId,draft=responseDraft(a.reference,offer,template.clauses)
+ const id=c.commandId,draft=await responseDraft(c,a,offer,template,checks)
  return {allowed:may.renewalDecision,result:{id,status:'pending'},
   checks:[...checks,template.check,...await refuseErasedAddress(c,'request.create',{draft})],
   writes:[sql(`INSERT INTO lk_renewal_rounds
@@ -209,7 +225,7 @@ const recordCounter:Handler=async(c,p)=>{
  const annualPriceCents=counter.annualPriceCents<=mandate.target_cents?counter.annualPriceCents:mandate.target_cents+Math.floor((counter.annualPriceCents-mandate.target_cents)/2)
  const response:RenewalOffer|null=escalation.length?null:{...counter,annualPriceCents}
  const number=(round?.number??0)+1,id=c.commandId,status=response?'pending':'escalated'
- const draft=response?responseDraft(a.reference,response,template.clauses):null
+ const draft=response?await responseDraft(c,a,response,template,checks):null
  if (draft) checks.push(...await refuseErasedAddress(c,'request.create',{draft}))
  return {allowed:may.renewalDecision,result:{id,status},checks:[...checks,template.check],
   writes:[sql(`INSERT INTO lk_renewal_rounds
@@ -228,7 +244,11 @@ const reviewResponse:Handler=async(c,p)=>{
  const decision=oneOf(p,'decision',['approve','reject'] as const),status=decision==='approve'?'approved':'rejected'
  const reason=decision==='reject'?text(p,'reason',2000):optionalText(p,'reason',2000)
  if (reason) checks.push(...await refuseErasedAddress(c,'request.create',{reason}))
- if (decision==='approve') checks.push((await templateFor(c,mandate.template_version_id,a.entity_id)).check)
+ if (decision==='approve') {
+  const template=await templateFor(c,mandate.template_version_id,a.entity_id)
+  await requireCurrentDraft(c,a,selected,template,checks)
+  checks.push(template.check)
+ }
  return {allowed:may.renewalDecision,result:{id:selected.id,status},
   checks:[...checks,sql("EXISTS(SELECT 1 FROM lk_renewal_rounds WHERE id=? AND status='pending' AND counter_reference=? AND message_draft IS ?)",selected.id,selected.counter_reference,selected.message_draft)],
   writes:[sql('UPDATE lk_renewal_rounds SET status=?,reviewed_by=?,reviewed_at=?,review_reason=? WHERE id=?',status,c.actor.id,c.now,reason,selected.id)],
@@ -240,6 +260,7 @@ const recordResponseSent:Handler=async(c,p)=>{
  if (selected.sent_at!==null) fail('ALREADY_SENT','Manual sending for this response is already recorded.',409)
  const reference=text(p,'sentReference',4000)
  const template=await templateFor(c,mandate.template_version_id,a.entity_id)
+ await requireCurrentDraft(c,a,selected,template,checks)
  return {allowed:may.renewalDecision,result:{id:selected.id,sentAt:c.now},
   checks:[...checks,template.check,...await refuseErasedAddress(c,'request.create',{reference}),
    sql("EXISTS(SELECT 1 FROM lk_renewal_rounds WHERE id=? AND status='approved' AND sent_at IS NULL AND message_draft IS ?)",selected.id,selected.message_draft)],
@@ -255,11 +276,12 @@ const acceptOffer:Handler=async(c,p)=>{
   fail('SENDING_REQUIRED','Record sending the approved response before recording its acceptance.',409)
  const offer=parse<RenewalOffer>(selected[choice]),reference=text(p,'acceptanceReference',4000)
  const template=await templateFor(c,mandate.template_version_id,a.entity_id)
- const annualPrice=(offer.annualPriceCents/100).toFixed(2)
+ await requireCurrentDraft(c,a,selected,template,checks)
+ const fields=offerFields(a,offer)
  const payload={
-  title:`Renewal amendment: ${a.title}`.slice(0,200),type:'amendment',parentId:a.id,partyId:a.party_id,entityId:a.entity_id,
-  timezone:a.timezone,restricted:true,ownerId:makerId,currency:'USD',value:annualPrice,templateVersionId:mandate.template_version_id,
-  fields:{annual_price:annualPrice,term_months:String(offer.termMonths),agreement_reference:a.reference},clauseChoices:offer.clauseChoices,
+  title:amendmentTitle(a),type:'amendment',parentId:a.id,partyId:a.party_id,entityId:a.entity_id,
+  timezone:a.timezone,restricted:true,ownerId:makerId,currency:'USD',value:fields.annual_price,templateVersionId:mandate.template_version_id,
+  fields,clauseChoices:offer.clauseChoices,
   formVersionId:p.formVersionId,formAnswers:p.formAnswers,customValues:p.customValues,
  }
  const erasureChecks=await refuseErasedAddress(c,'request.create',{...payload,counterReference:selected.counter_reference,acceptanceReference:reference,draft:selected.message_draft})
