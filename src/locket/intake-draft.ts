@@ -101,8 +101,8 @@ function labelled(line: string, labels: RegExp): string | undefined {
   const match = line.replace(sectionNumber, '').match(labels)
   return match?.[1]?.trim()
 }
-const partyLabels = /^(?:counterparty(?: legal name)?|supplier(?: legal name)?|vendor)\s*[:–—]\s*(.+)$/i
-const entityLabels = /^(?:our (?:contracting |signing )?entity|contracting entity|signing entity|customer|buyer|client)\s*[:–—]\s*(.+)$/i
+const partyLabels = /^(?:counterparty(?: legal name)?|supplier(?: legal name)?|vendor)\s*[:–—]\s*(.*)$/i
+const entityLabels = /^(?:our (?:contracting |signing )?entity|contracting entity|signing entity|customer|buyer|client)\s*[:–—]\s*(.*)$/i
 const termLabels = /^(?:(?:initial|agreement|contract)\s+)?term\s*[:–—]\s*(.+)$/i
 const termClause = /\b(?:the (?:initial term(?: of (?:this|the) agreement)?|term of (?:this|the) agreement) (?:shall be|is|will be|lasts)|this agreement (?:shall|will) (?:remain in (?:effect|force)|continue) for)\s+(.+)/i
 const lawLabels = /^(?:governing law|applicable law)\s*[:–—]\s*(.+)$/i
@@ -111,7 +111,7 @@ const lawQualifier = /,?\s+(?:without regard to|regardless of|excluding|without 
 const termCue = /\b(?:term|remain in|continue for)\b/i
 const lawCue = /\b(?:governed by|construed in accordance|governing law|applicable law)\b/i
 const clauseEnd = /[;!?]|(?<!\b[A-Z]|\b(?:Inc|Co|Corp|Ltd))\.(?=\s+[A-Z]|$)/i
-const newClause = /^(?:\d+(?:\.\d+)*[.)]\s+|(?:this agreement|the (?:initial )?term)\b|(?:governing law|applicable law|counterparty|supplier|vendor|customer|signing entity)\s*[:–—])/i
+const newClause = /^(?:\d+(?:\.\d+)*[.)]\s+|(?:this agreement|the (?:initial )?term)\b|[a-z][a-z ]{0,35}\s*[:–—])/i
 const firstClause = (value: string) => value.split(clauseEnd, 1)[0].trim()
 
 /** PDF line breaks can occur inside a name or duration. Never join across pages. */
@@ -122,8 +122,9 @@ function prosePassage(passages: Passage[], index: number): Passage | undefined {
   for (let offset = 1; ; offset++) {
     if (clauseEnd.test(normalize(quote))) return { ...start, quote }
     const next = passages[index + offset]
-    if (!next || newClause.test(next.quote)) return { ...start, quote }
+    if (!next) return { ...start, quote }
     if (next.page !== start.page) return undefined
+    if (newClause.test(next.quote)) return { ...start, quote }
     if (offset === 3 || quote.length + next.quote.length + 1 > maxPassage) return undefined
     quote += '\n' + next.quote
   }
@@ -148,22 +149,18 @@ function collect(passages: Passage[], entities: Entity[]) {
   }
   for (const [index, passage] of passages.entries()) {
     const line = normalize(passage.quote)
-    const counterparty = partyName(labelled(line, partyLabels))
-    if (!entityMatches(counterparty).length) add('counterparty', passage, counterparty)
-    const [own] = entityMatches(partyName(labelled(line, entityLabels)))
-    if (own) add('entity', passage, own[1])
-    const labelledTerm = labelled(line, termLabels)
-    const labelledLaw = labelled(line, lawLabels)
-    add('term', passage, labelledTerm)
-    add('governingLaw', passage, labelledLaw?.replace(lawQualifier, ''))
     const preamble = /\bbetween\b/i.test(line)
-    const term = !labelledTerm && termCue.test(line), law = !labelledLaw && lawCue.test(line)
-    if (!preamble && !term && !law) continue
+    const term = termCue.test(line), law = lawCue.test(line)
+    if (!preamble && !term && !law && !partyLabels.test(line) && !entityLabels.test(line)) continue
     const candidate = prosePassage(passages, index)
     if (!candidate) continue
     const sentence = normalize(candidate.quote)
-    if (term) add('term', candidate, sentence.match(termClause)?.[1] ?? labelled(sentence, termLabels))
-    if (law) add('governingLaw', candidate, (sentence.match(lawClause)?.[1] ?? labelled(sentence, lawLabels))?.replace(lawQualifier, ''))
+    const counterparty = partyName(labelled(sentence, partyLabels))
+    if (!entityMatches(counterparty).length) add('counterparty', candidate, counterparty)
+    const [own] = entityMatches(partyName(labelled(sentence, entityLabels)))
+    if (own) add('entity', candidate, own[1])
+    if (term) add('term', candidate, labelled(sentence, termLabels) ?? sentence.match(termClause)?.[1])
+    if (law) add('governingLaw', candidate, (labelled(sentence, lawLabels) ?? sentence.match(lawClause)?.[1])?.replace(lawQualifier, ''))
 
     // A two-party preamble needs an exact match to one of this installation's own entities.
     if (!preamble) continue

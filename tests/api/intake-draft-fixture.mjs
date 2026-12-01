@@ -16,7 +16,7 @@ export const wrappedTerm = 'The initial term of this agreement shall be 2.5\nyea
 export const wrappedLaw = 'This agreement is governed by the laws of the State of\nNew York.'
 export const supplierDocx = () => docx(['MASTER SERVICES AGREEMENT', preamble, term, law])
 
-export async function supplierPdf({ imageOnly = false, wrapped = false } = {}) {
+export async function supplierPdf({ imageOnly = false, wrapped = false, labelled = false } = {}) {
   const document = await PDFDocument.create()
   const first = document.addPage()
   if (imageOnly) {
@@ -25,11 +25,13 @@ export async function supplierPdf({ imageOnly = false, wrapped = false } = {}) {
   } else {
     const font = await document.embedFont(StandardFonts.Helvetica)
     first.drawText('MASTER SERVICES AGREEMENT', { x: 50, y: 740, font, size: 12 })
-    const parties = wrapped ? wrappedParty : `This agreement is made between ${entity.legalName} and\n${counterparty} ("Supplier").`
+    const parties = labelled
+      ? 'Supplier:\nBeacon Services LLC\nSigning entity: Alder\nLabs Limited.'
+      : wrapped ? wrappedParty : `This agreement is made between ${entity.legalName} and\n${counterparty} ("Supplier").`
     first.drawText(parties, { x: 50, y: 710, font, size: 12, lineHeight: 14 })
     const second = document.addPage()
-    second.drawText(wrapped ? wrappedTerm : term, { x: 50, y: 740, font, size: 12, lineHeight: 14 })
-    second.drawText(wrapped ? wrappedLaw : pdfLaw, { x: 50, y: 710, font, size: 12, lineHeight: 14 })
+    second.drawText(labelled ? 'Term: 2.5\nyears' : wrapped ? wrappedTerm : term, { x: 50, y: 740, font, size: 12, lineHeight: 14 })
+    second.drawText(labelled ? 'Governing law: the State of\nNew York.' : wrapped ? wrappedLaw : pdfLaw, { x: 50, y: 710, font, size: 12, lineHeight: 14 })
   }
   return Buffer.from(await document.save({ useObjectStreams: true }))
 }

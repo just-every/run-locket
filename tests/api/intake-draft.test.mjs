@@ -54,6 +54,13 @@ test('INTAKE-007 previews and confirms only cited, source-bound details in a sco
       term: { value: '2.5 years', quote: wrappedTerm, page: 2 },
       governingLaw: { value: 'the State of New York', quote: wrappedLaw, page: 2 },
     })
+    const labelled = await (await preview(requester, file('labelled.pdf', await supplierPdf({ labelled: true })))).json()
+    assert.deepEqual(labelled.suggestions, {
+      counterparty: { value: counterparty, quote: 'Supplier:\nBeacon Services LLC', page: 1 },
+      entity: { value: entity.legalName, quote: 'Signing entity: Alder\nLabs Limited.', page: 1 },
+      term: { value: '2.5 years', quote: 'Term: 2.5\nyears', page: 2 },
+      governingLaw: { value: 'the State of New York', quote: 'Governing law: the State of\nNew York.', page: 2 },
+    })
     const decimal = await (await preview(requester, file('decimal.docx', docx(['The initial term is 2.5 years. This starts on signature.'])))).json()
     assert.equal(decimal.suggestions.term.value, '2.5 years')
     const imageOnly = await (await preview(requester, file('scan.pdf', await supplierPdf({ imageOnly: true })))).json()
