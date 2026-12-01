@@ -198,20 +198,20 @@ const addObligation: Handler = async (c, p) => {
 
 const evidenceKinds = ['none', 'file', 'link', 'note'] as const
 
+type SignedObligationSource = { id: string; sha256: string; imported: number; execution_id: string | null }
+
 /** The recorded return, or an original explicitly identified as signed on import. */
 async function signedObligationSource(c: Ctx, a: AgreementRow) {
-  return c.db.prepare(`SELECT f.id, f.sha256, f.imported,
-    (SELECT e.id FROM lk_executions e WHERE e.agreement_id=f.agreement_id AND e.signed_artifact_id=f.id
-      ORDER BY e.recorded_at DESC, e.id DESC LIMIT 1) AS execution_id
-    FROM lk_artifacts f WHERE f.agreement_id=? AND (
-      f.id=(SELECT e.signed_artifact_id FROM lk_executions e WHERE e.agreement_id=f.agreement_id
-        AND ((?='executed' AND e.imported=0 AND e.status IN ('reconciled','accepted')) OR (?='imported' AND e.imported=1))
-        ORDER BY e.recorded_at DESC, e.id DESC LIMIT 1)
-      OR (?='imported' AND f.imported=1 AND f.version_id=? AND f.role='original'
-        AND json_extract(f.provenance,'$.signedStatus')='stated signed by importer')
-    ) ORDER BY execution_id IS NULL, f.id LIMIT 1`)
-    .bind(a.id, a.status, a.status, a.status, a.current_version_id)
-    .first<{ id: string; sha256: string; imported: number; execution_id: string | null }>()
+  const imported = a.status === 'imported'
+  const recorded = await c.db.prepare(`SELECT f.id, f.sha256, f.imported, e.id AS execution_id
+    FROM lk_executions e JOIN lk_artifacts f ON f.id=e.signed_artifact_id AND f.agreement_id=e.agreement_id
+    WHERE e.agreement_id=? AND e.imported=? AND (e.imported=1 OR e.status IN ('reconciled','accepted'))
+    ORDER BY e.recorded_at DESC, e.id DESC LIMIT 1`).bind(a.id, Number(imported)).first<SignedObligationSource>()
+  if (recorded || !imported) return recorded
+  return c.db.prepare(`SELECT id, sha256, imported, NULL AS execution_id FROM lk_artifacts
+    WHERE agreement_id=? AND version_id=? AND imported=1 AND role='original'
+      AND json_extract(provenance,'$.signedStatus')='stated signed by importer'
+    ORDER BY id LIMIT 1`).bind(a.id, a.current_version_id).first<SignedObligationSource>()
 }
 
 const extractObligations: Handler = async (c, p) => {

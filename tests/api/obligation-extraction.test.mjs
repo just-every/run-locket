@@ -71,7 +71,13 @@ test('OBL-001 extracts signed passages locally and schedules only the obligation
     assert.equal(citation.artifactId, state.executions.find(e => e.id === execution.executionId).signed_artifact_id)
     assert.equal(citation.sourceSha256, state.artifacts.find(f => f.id === citation.artifactId).sha256)
   }
-  for (const person of [owner, requester, counsel, approver]) assert.deepEqual((await person.state()).ownerObligations, [])
+  const assignments = state => state.notifications.items.filter(item => item.event_key.startsWith('obligation-assignment:'))
+    .map(item => item.event_key.slice('obligation-assignment:'.length)).sort()
+  for (const person of [owner, requester, counsel, approver]) {
+    const proposed = await person.state()
+    assert.deepEqual(proposed.ownerObligations, [])
+    assert.deepEqual(assignments(proposed), [])
+  }
 
   const change = async (person, quote, action, ownerId, error) => person.command('obligation.update', {
     ...await extractionInput(), obligationId: byQuote.get(quote).id, action, ownerId,
@@ -91,6 +97,8 @@ test('OBL-001 extracts signed passages locally and schedules only the obligation
   assert.deepEqual(await own(approver), [[byQuote.get(insurance).id, '2026-01-31', 'none']])
   assert.deepEqual(await own(counsel), [])
   assert.deepEqual(await own(stranger), [])
+  assert.deepEqual(assignments(await requester.state()), [byQuote.get(delivery).id, byQuote.get(report).id].sort())
+  assert.deepEqual(assignments(await approver.state()), [byQuote.get(insurance).id])
 
   await h.scheduled(Date.parse('2026-02-01T14:00:00Z'))
   const reminderIds = (await owner.state()).deadlineReminders.sent.filter(r => r.agreement_id === id).map(r => r.subject_id)
