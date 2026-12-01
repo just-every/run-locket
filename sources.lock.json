@@ -128,7 +128,7 @@
       "executable": false
     },
     "AGENTS.md": {
-      "sha256": "6484c3e830da335c6532af78e642cacd27149fa0771cce19c5cb9371419d18b8",
+      "sha256": "eb461fa843d9b64f261916764dfc2a0e07ee64d4d6e3192e7228ae8fb15b3b96",
       "executable": false
     },
     "API.md": {
@@ -161,6 +161,10 @@
     },
     "deploy.json": {
       "sha256": "4c8093964cdb16b5f0791ae3b2a7373ac769f0894781bc1e893165da4f059cf0",
+      "executable": false
+    },
+    "docs/adapt-a-business.md": {
+      "sha256": "46c7466e9a8e89453297f1ae6ae04ed145b9eb14a73a73cc583862dcae8b893d",
       "executable": false
     },
     "docs/agents-and-the-api.md": {
@@ -217,6 +221,22 @@
     },
     "edition.json": {
       "sha256": "4bfddec9e8f52cb1d0a9a1aed600622a13d86b297c8ee82160a717136efb2d54",
+      "executable": false
+    },
+    "examples/kettle-and-crumb/branding.json": {
+      "sha256": "37df88aafb738a261487f05e7e09859526c5a0b6c668f4ed0d69800023710bf5",
+      "executable": false
+    },
+    "examples/kettle-and-crumb/delivery-route.json": {
+      "sha256": "1bddd1a3e4ee57b214f19621eb9e96179657cb180d198fd64d1c6089a008d859",
+      "executable": false
+    },
+    "examples/kettle-and-crumb/README.md": {
+      "sha256": "c1904c78d3c885ae5630d217279621287faa42f7a5a0f001a89a805783bad5ba",
+      "executable": false
+    },
+    "examples/kettle-and-crumb/wholesale-form.json": {
+      "sha256": "f2f78e59cbe10d8a2e3dba6a45f5509266c7127f41d7063611785e49fc63a259",
       "executable": false
     },
     "HOMEPAGE-VARIANTS.md": {
@@ -740,7 +760,7 @@
       "executable": false
     },
     "README.md": {
-      "sha256": "59eab7ffdbb80fc0aec85e43fb45bc42544840dea6b306f33d19cbcdb0bf7679",
+      "sha256": "dd305cb541261f63c33dcb74766fb5817af28b3adc20457e5b8b6bca3e7faa91",
       "executable": false
     },
     "release-history/0.1.0.json": {
@@ -772,7 +792,7 @@
       "executable": false
     },
     "RUN-LOCALLY.md": {
-      "sha256": "ddfdf5abea284660c34056dc910a836702d37969f3b2fb841726980f0ab400f4",
+      "sha256": "625826c46717b1170e7c3c2efda2cf1d5e93db93375d3b15535b6192ceba55a3",
       "executable": false
     },
     "scripts/build-deployment-spec.mjs": {
@@ -5749,6 +5769,10 @@
     },
     "tests/api/bulk-reminders.test.mjs": {
       "sha256": "e59356107c5edde9cbff11ac8813b563745493b0d87936a2e8cd3bc7d28be41b",
+      "executable": false
+    },
+    "tests/api/business-adoption.test.mjs": {
+      "sha256": "d96cc88672dff25f6f9efdd4d477c9dc1b4821ed71e8132133b1349ee933c333",
       "executable": false
     },
     "tests/api/chat-fixture.mjs": {

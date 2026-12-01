@@ -47,6 +47,44 @@ with exit 3 and a message naming the field.
   `rer deploy --site --dry-run` prints the site Worker, custom domains and www
   redirect it would create, with no provider request.
 
+## Recover a first launch
+
+If the launcher cannot fetch pinned Node or pnpm and npm can reach its
+registry, install the exact versions into a private directory and put them
+on PATH for this shell. The pins come from `.node-version` and the
+`packageManager` in `package.json`.
+
+```sh
+locket_runtime_dir="$HOME/.rer/locket-runtime"
+npm install --prefix "$locket_runtime_dir" --no-save node@22.20.0 pnpm@10.12.4
+export PATH="$HOME/.local/bin:$locket_runtime_dir/node_modules/.bin:$PATH"
+node --version
+pnpm --version
+rer dev
+```
+
+The first launch also checks the signed-in flow with headless Chromium. In
+containers that set `NODE_PATH` to a global Playwright install, clear it in
+your current shell so the runner resolves the checkout's Playwright. If the
+dependencies are already present and readiness still stops at “Your
+application is running locally failed”, provision the browser from the
+checkout and repeat the launch. The existing owner and data are kept.
+
+```sh
+unset NODE_PATH
+pnpm exec playwright install chromium
+rer dev
+```
+
+If setup claims the owner and fails while stopping its temporary Worker in
+a Linux container, check whether the container reaps exited child processes.
+On a container without a reaping init, install Tini and run the launch under
+it. The same setup resumes with the saved owner and database.
+
+```sh
+tini -s -- rer dev --foreground
+```
+
 ## Install for a real owner
 
 To install with a real owner mailbox, run the verbs yourself from the runnable
