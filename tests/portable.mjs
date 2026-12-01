@@ -316,6 +316,8 @@ try {
   const after = await (await running.request('/api/locket/export')).json()
   checkAppArchive(before, after)
   await checkSaltmarsh(running, adapted)
+  // The saved-view CSV records an audit event, so snapshot again before upgrading.
+  const beforeUpgrade = await (await running.request('/api/locket/export')).json()
   await running.close()
   running = null
   // Rehearse a forward-only schema change on the restored copy.
@@ -328,7 +330,7 @@ try {
     assert.equal(portability_probe, 1, 'The forward migration backfills the new column')
     return field
   })
-  checkAppArchive(after, upgraded)
+  checkAppArchive(beforeUpgrade, upgraded)
   await checkSaltmarsh(running, adapted)
   const { id: restoredRequest } = await addSaltmarshRequest(running, fieldId, templateVersionId, 'New purchase after restore', '25000', 'Direct to customer')
   assert.equal((await state()).routes[restoredRequest][0].label, saltmarsh.approvalRule.name, 'New requests use the restored publication')
