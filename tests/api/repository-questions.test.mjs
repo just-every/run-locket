@@ -2,8 +2,91 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { randomUUID,createHash } from 'node:crypto'
 import { installation } from './harness.mjs'
+import { file,pdf } from './setup.mjs'
 import { modelBindings,configureModel } from './model-settings-fixture.mjs'
 import { questionFake,questionFixture,readAnswer,selectionQuestion,liabilityQuestion,proposedQuestion,liabilityQuote } from './repository-questions-fixture.mjs'
+
+test('REVIEW-004 answers renewal and liability questions locally with exact, access-scoped passages',async t=>{
+ const now=Date.parse('2026-10-29T12:00:00Z'),outbound=[]
+ const h=await installation({bindings:{TEST_NOW:String(now)},outboundResponse:request=>{
+  outbound.push(request.url)
+  return new Response('Unexpected network request',{status:503})
+ }})
+ t.after(()=>h.close())
+ const ask=async(person,question)=>readAnswer(person,(await person.command('question.askLocal',{question})).id)
+ const empty=await ask(h.owner,selectionQuestion)
+ assert.deepEqual(empty.content.matches,[])
+ const pdfQuote='Liability shall not exceed USD 750,000.'
+ const native=await h.owner.command('legacy.import',{title:'Text PDF supplier',type:'supplier',party:{name:'Native PDF LLC',kind:'supplier'},sourceSystem:'Shared drive',sourceId:'questions-native-pdf',signed:true,file:file('native.pdf',pdf(pdfQuote))})
+ await h.scheduled(now)
+ const f=await questionFixture(h,{model:false})
+ const viewer=await h.invite('synthetic-locket-local-viewer@example.test','viewer')
+ const agent=await h.invite('synthetic-locket-local-agent@example.test','agent')
+ const workspace=(await h.owner.state()).questions
+ assert.equal(workspace.localAvailable,true)
+ assert.equal(workspace.available,false)
+ assert.equal(workspace.simulationAvailable,false)
+ assert.equal((await readAnswer(h.owner,empty.id)).stale,true)
+ await agent.command('question.askLocal',{question:liabilityQuestion},{error:'FORBIDDEN'})
+ await h.owner.command('question.askLocal',{question:'Summarize the supplier agreements'},{error:'QUESTION_UNSUPPORTED'})
+
+ const renewal=await ask(h.owner,selectionQuestion)
+ assert.equal(renewal.provider,'local')
+ assert.equal(renewal.stale,false)
+ assert.equal(renewal.estimated_usd_micros,null)
+ assert.deepEqual(renewal.content.matches.map(m=>m.agreementId).sort(),[f.acme.id,f.restricted.id,f.proposed.id].sort())
+ for(const match of renewal.content.matches){
+  const source=f.records.find(r=>r.id===match.agreementId)
+  assert.deepEqual(match.citations.map(c=>c.key),['auto_renew','notice_days','end_date'])
+  for(const cite of match.citations){
+   assert.equal(cite.versionId,source.versionId)
+   assert.equal(cite.quote,source.quotes[cite.key])
+   assert.equal(source.source.slice(cite.start,cite.end),cite.quote)
+   assert.ok(cite.termId)
+  }
+  const proposed=match.agreementId===f.proposed.id
+  assert.equal(match.reliesOnProposed,proposed)
+  assert.equal(match.citations.find(c=>c.key==='notice_days').status,proposed?'proposed':'confirmed')
+ }
+ assert.equal(renewal.content.matches.find(m=>m.agreementId===f.acme.id).value,'Auto-renews 2027-02-16 · 90 days’ notice')
+ const inclusive=await ask(h.owner,"Which supplier agreements automatically renew next quarter and require 60+ days’ notice?")
+ assert.deepEqual(inclusive.content.matches.map(m=>m.agreementId).sort(),[f.acme.id,f.restricted.id,f.proposed.id,f.records[2].id].sort())
+
+ const cap=await ask(h.owner,liabilityQuestion)
+ assert.deepEqual(cap.content.matches.map(m=>m.agreementId),[f.acme.id])
+ const [match]=cap.content.matches,[cite]=match.citations
+ assert.equal(match.value,'USD 250000')
+ assert.equal(match.reliesOnProposed,true)
+ assert.equal(cite.status,'proposed')
+ assert.equal(cite.versionId,f.acme.versionId)
+ assert.equal(cite.quote,liabilityQuote)
+ assert.equal(f.acme.source.slice(cite.start,cite.end),liabilityQuote)
+
+ const visible=await ask(viewer,selectionQuestion)
+ assert.deepEqual(visible.content.matches.map(m=>m.agreementId).sort(),[f.acme.id,f.proposed.id].sort())
+ assert.equal(JSON.stringify(visible).includes(f.restricted.id),false)
+ assert.deepEqual((await ask(viewer,'What is our liability cap with Restricted Supplier?')).content.matches,[])
+ await readAnswer(viewer,renewal.id,404)
+ await h.owner.command('access.set',{agreementId:f.restricted.id,operatorId:viewer.id,grant:'grant'})
+ const granted=await ask(viewer,'What is our liability cap with Restricted Supplier?')
+ assert.deepEqual(granted.content.matches.map(m=>m.agreementId),[f.restricted.id])
+ await h.owner.command('access.set',{agreementId:f.restricted.id,operatorId:viewer.id,grant:'revoke'})
+ await readAnswer(viewer,granted.id,404)
+ await h.owner.command('repository.access',{version:0,enabled:false,grants:[],hiddenFields:[{role:'viewer',fields:['value']}]})
+ await viewer.command('question.askLocal',{question:selectionQuestion},{error:'FIELD_ACCESS'})
+ await readAnswer(viewer,visible.id,403)
+
+ const nativeAnswer=await ask(h.owner,"What's the liability cap for Native PDF?")
+ assert.deepEqual(nativeAnswer.content.matches.map(m=>m.agreementId),[native.id])
+ const [nativeMatch]=nativeAnswer.content.matches,[nativeCitation]=nativeMatch.citations
+ assert.equal(nativeMatch.value,'USD 750,000')
+ assert.equal(nativeCitation.quote,pdfQuote)
+ assert.equal(nativeCitation.versionId,native.versionId)
+ const rendition=(await h.owner.state()).pdfRenditions.find(r=>r.id===nativeCitation.renditionId)
+ assert.equal(rendition.text.slice(nativeCitation.start,nativeCitation.end),pdfQuote)
+ assert.equal((await h.owner.state()).terms.find(term=>term.agreement_id===f.proposed.id&&term.key==='notice_days').status,'proposed')
+ assert.deepEqual(outbound,[])
+})
 
 test('REVIEW-004 asks both repository questions with exact cited matches, current asker custody, proposed values and guarded model records',async t=>{
  const calls=[],control={mode:'ok'},h=await installation({bindings:{...modelBindings,TEST_NOW:String(Date.parse('2026-10-29T12:00:00Z'))},outboundResponse:questionFake(calls,control)})

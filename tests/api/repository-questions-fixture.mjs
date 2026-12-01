@@ -5,7 +5,7 @@ export const selectionQuestion="Which supplier agreements auto-renew next quarte
 export const liabilityQuestion='What is our liability cap with Acme?'
 export const proposedQuestion='What notice period is proposed for Proposed Supplier?'
 export const liabilityQuote='Liability is capped at USD 250000.'
-export async function questionFixture(h) {
+export async function questionFixture(h,{model=true}={}) {
  const records=[]
  for(const [title,type,end,notice,auto,restricted,proposed] of [
   ['Acme supplier','supplier','2027-02-15','90','yes',false,false],
@@ -26,7 +26,7 @@ export async function questionFixture(h) {
   }
   records.push({...a,title,source,quotes})
  }
- await configureModel(h,{disabledTypes:['nda']})
+ if(model)await configureModel(h,{disabledTypes:['nda']})
  return {records,acme:records[0],restricted:records[1],proposed:records[6]}
 }
 export function questionFake(calls,control={mode:'ok'}) {
