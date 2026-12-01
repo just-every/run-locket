@@ -8,6 +8,7 @@
     "pause",
     "audit",
     "idempotency",
+    "resources",
     "prompts"
   ],
   "tools": [
@@ -156,7 +157,10 @@
       "reason": "installation"
     }
   ],
-  "resources": [],
+  "resources": [
+    "locket://agreements/{id}",
+    "locket://versions/{id}"
+  ],
   "journey": [
     {
       "id": "count",
@@ -215,6 +219,18 @@
           "kind": "supplier"
         },
         "restricted": true
+      },
+      "resource": {
+        "uriTemplate": "locket://agreements/{id}",
+        "state": {
+          "id": {
+            "$from": "create",
+            "pointer": "/id"
+          },
+          "title": "Northwind supply request",
+          "status": "draft",
+          "restricted": 1
+        }
       },
       "expect": [
         {

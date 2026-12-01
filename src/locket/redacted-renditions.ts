@@ -33,12 +33,17 @@ export const redactedRenditionHandlers:Record<string,Handler>={'rendition.upload
 
 /** The caller intersects these rows with current agreement visibility. A new
  * version withholds every rendition until the current version is approved. */
-export async function approvedRenditions(db:D1Database,actor:Actor){
- return (await db.prepare(`SELECT r.* FROM lk_redacted_renditions r JOIN lk_agreements a ON a.id=r.agreement_id
+export function approvedRenditionsQuery(db: D1Database, actor: Actor, versionId?: string) {
+ return db.prepare(`SELECT r.* FROM lk_redacted_renditions r JOIN lk_agreements a ON a.id=r.agreement_id
  WHERE r.approved_by IS NOT NULL AND r.policy_version=COALESCE((SELECT version FROM lk_repository_policy WHERE id='installation'),0)
  AND EXISTS(SELECT 1 FROM json_each(r.roles) WHERE value=?)
  AND EXISTS(SELECT 1 FROM lk_redacted_renditions current WHERE current.version_id=a.current_version_id
  AND current.approved_by IS NOT NULL AND current.policy_version=r.policy_version
  AND EXISTS(SELECT 1 FROM json_each(current.roles) WHERE value=?))
- ORDER BY r.approved_at DESC,r.id`).bind(actor.role,actor.role).all<any>()).results
+ ${versionId === undefined ? '' : 'AND r.version_id=?'}
+ ORDER BY r.approved_at DESC,r.id`).bind(actor.role, actor.role, ...(versionId === undefined ? [] : [versionId]))
+}
+
+export async function approvedRenditions(db:D1Database,actor:Actor){
+ return (await approvedRenditionsQuery(db, actor).all<any>()).results
 }

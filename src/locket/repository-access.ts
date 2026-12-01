@@ -13,11 +13,17 @@ export async function repositoryPolicy(db:D1Database):Promise<RepositoryPolicy>{
  const r=await db.prepare("SELECT * FROM lk_repository_policy WHERE id='installation'").first<any>()
  return r?{enabled:!!r.enabled,grants:JSON.parse(r.grants),hiddenFields:JSON.parse(r.hidden_fields),version:r.version}:{enabled:false,grants:[],hiddenFields:[],version:0}
 }
+export function hiddenFieldsQuery(db: D1Database, actor: Actor) {
+ return db.prepare(`WITH current(role) AS (SELECT COALESCE(${roleSql}, ?))
+ SELECT field.value AS field FROM current, lk_repository_policy p, json_each(p.hidden_fields) rule, json_each(rule.value, '$.fields') field
+ WHERE p.id='installation' AND current.role NOT IN ('owner','counsel')
+ AND (json_extract(rule.value,'$.role')=current.role OR EXISTS(
+   SELECT 1 FROM lk_intake_members WHERE operator_id=? AND audience_id=json_extract(rule.value,'$.audienceId')))
+ ORDER BY rule.key, field.key`).bind(actor.id, actor.role, actor.id)
+}
 export async function hiddenFields(db:D1Database,actor:Actor):Promise<string[]>{
- const role=(await db.prepare(`SELECT ${roleSql} AS role`).bind(actor.id).first<{role:string}>())?.role??actor.role
- if(['owner','counsel'].includes(role))return []
- const memberships=(await db.prepare('SELECT audience_id FROM lk_intake_members WHERE operator_id=?').bind(actor.id).all<{audience_id:string}>()).results.map(m=>m.audience_id)
- return [...new Set((await repositoryPolicy(db)).hiddenFields.filter(h=>h.role===role||!!h.audienceId&&memberships.includes(h.audienceId)).flatMap(h=>h.fields))]
+ const { results } = await hiddenFieldsQuery(db, actor).all<{ field: string }>()
+ return [...new Set(results.map(row => row.field))]
 }
 export const policyVersionCheck=(version:number)=>sql("COALESCE((SELECT version FROM lk_repository_policy WHERE id='installation'),0)=?",version)
 const configure:Handler=async(c,p)=>{
@@ -96,21 +102,28 @@ export const repositoryAccessHandlers:Record<string,Handler>={'repository.access
 export async function requireFullFields(db:D1Database,actor:Actor){
  if((await hiddenFields(db,actor)).length)fail('FIELD_ACCESS','This role has hidden fields. Unredacted documents, comparisons and business commands require a role with full field access.',403)
 }
+export function redactAgreement<T extends object>(agreement: T, hidden: string[]): T {
+ if (!hidden.includes('value')) return agreement
+ const row = { ...agreement } as Record<string, unknown>
+ for (const key of ['value_cents','currency','original_cents','usd_rate','rate_recorded_by','rate_recorded_at']) delete row[key]
+ return row as T
+}
+
+export function redactVersion<T extends object>(version: T, hidden: string[], approvedText?: string): T {
+ return hidden.length ? { ...version, text: approvedText ?? null, fields: null, label: 'Document version' } : version
+}
+
 export function redactWorkspace<T extends Record<string,any>>(workspace:T,hidden:string[],renditions:any[]=[]):T{
  if(!hidden.length)return {...workspace,fieldAccess:{hidden,documentsWithheld:false}}
  const w:any={...workspace,fieldAccess:{hidden,documentsWithheld:true}}
- const moneyKeys=['value_cents','currency','original_cents','usd_rate','rate_recorded_by','rate_recorded_at']
- w.agreements=workspace.agreements.map((a:any)=>{
-  const row={...a};if(hidden.includes('value'))for(const key of moneyKeys)delete row[key]
-  return row
- })
+ w.agreements=workspace.agreements.map((a:any)=>redactAgreement(a,hidden))
  w.customValues=workspace.customValues.filter((v:any)=>!hidden.includes('custom:'+v.field_id))
  w.terms=workspace.terms.filter((t:any)=>!hidden.includes(t.key))
  // Any arbitrary text or immutable file may repeat a hidden value. Do not guess
  // at redaction, mutate originals or reveal it through labels, quotes or history;
  // obligation wording, citations and evidence notes are withheld with them.
  w.redactedRenditions=[]
- w.versions=workspace.versions.map((v:any)=>({...v,text:null,fields:null,label:'Document version'}))
+ w.versions=workspace.versions.map((v:any)=>redactVersion(v,hidden,approved.find(r=>r.version_id===v.id)?.text))
  for(const key of ['pdfRenditions','summaries','proposalSources','billingProposals','executionFollowups','executionRetrievals','renewalGenerations','renewalHistory','renewalTerminations','calendarEvents','familyAnalyses','renewalBriefs','renewalMandates','renewalRounds','accountingLinks','accountingSchedules','accountingReads','accountingAllocations','versionAudiences','commentAudiences','legalHolds','artifacts','comments','deviations','approvals','packages','executions','requestForms','proposals','noticeSources','noticePlans','noticeLetters','noticeDispatches','noticeEvents','noticeTracking','notices','audit','familyTerms','obligations','ownerObligations'])w[key]=[]
  if(workspace.emailIntake)w.emailIntake={address:null,messages:[],held:[]}
  if(workspace.signature)w.signature={...workspace.signature,packets:[],renditions:[],dispatches:[],canCoordinate:[]}
@@ -123,7 +136,7 @@ export function redactWorkspace<T extends Record<string,any>>(workspace:T,hidden
  // State summaries contain derived dollar totals and are recalculated downstream.
  // Expose only an approved rendition's text and metadata, never its original.
  const approved=renditions.filter(r=>workspace.agreements.some((a:any)=>a.id===r.agreement_id))
- w.versions=w.versions.map((v:any)=>({...v,text:approved.find(r=>r.version_id===v.id)?.text??null}))
+ w.versions=workspace.versions.map((v:any)=>redactVersion(v,hidden,approved.find(r=>r.version_id===v.id)?.text))
  w.artifacts=workspace.artifacts.filter((f:any)=>approved.some(r=>r.artifact_id===f.id)).map((f:any)=>({...f,role:'redacted',filename:'Approved redacted rendition',provenance:'{}'}))
  w.counterparties={}
  return w

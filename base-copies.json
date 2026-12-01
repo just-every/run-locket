@@ -2028,7 +2028,31 @@
         "modules/agent-door/transport.ts",
         "modules/agent-door/types.ts",
         "modules/agent-door/wire.ts"
-      ]
+      ],
+      "adapted": {
+        "src/modules/agent-door/approval-execution.ts": "c2efb501cbc148c2aee4d5e1107ebdba81469006",
+        "src/modules/agent-door/pipeline.ts": "c2efb501cbc148c2aee4d5e1107ebdba81469006",
+        "src/modules/agent-door/resource-tool.ts": "c2efb501cbc148c2aee4d5e1107ebdba81469006",
+        "src/modules/agent-door/types.ts": "c2efb501cbc148c2aee4d5e1107ebdba81469006"
+      },
+      "acknowledged": {
+        "src/modules/agent-door/approval-execution.ts": {
+          "sha256": "4252789a9b5f008199f45b6a496ca1497a05ac2aaaa732bae66993948476690a",
+          "mode": "100644"
+        },
+        "src/modules/agent-door/pipeline.ts": {
+          "sha256": "2f5ad0c8cc2aa5296c2c79564a0d81d56aa16678ee50f8f0436e3f47e9470807",
+          "mode": "100644"
+        },
+        "src/modules/agent-door/resource-tool.ts": {
+          "sha256": "d3e54e8cadd4f3274d03945b78b42f388268f90806aa1c87ac55712236153577",
+          "mode": "100644"
+        },
+        "src/modules/agent-door/types.ts": {
+          "sha256": "acb3ba7cfe2fb14550b7ec26c8e8c605a90da9fa7a006ccd786a7e32cc11707b",
+          "mode": "100644"
+        }
+      }
     },
     {
       "path": "src/modules/ai",

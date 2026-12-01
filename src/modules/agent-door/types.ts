@@ -82,7 +82,11 @@ export type ResourceContext = Principal & { db: D1Database }
 export interface ResourceDefinition {
   uriTemplate: string; name: string; description?: string; mimeType?: string; scope?: string; classes: ClassId[]
   classify(record: { json?: unknown; text?: string }, ctx: ResourceContext): ClassAndFacts[] | Promise<ClassAndFacts[]>
-  read(uri: string, ctx: ResourceContext): Promise<{ json?: unknown; text?: string; untrusted?: boolean } | null>
+  read(uri: string, ctx: ResourceContext): Promise<{
+    json?: unknown; text?: string; untrusted?: boolean
+    /** Record a native read after policy allows delivery of the classified projection. */
+    recordRead?(): Promise<void>
+  } | null>
 }
 export type CompanyPolicyDecision =
   | { decision: 'allow'; rule: string; revision: string }

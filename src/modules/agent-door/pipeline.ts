@@ -3,7 +3,7 @@ import { offers } from './capabilities.mjs'
 import type { CallResult, DecisionMeta, Principal, Runtime, ToolContext } from './types.ts'
 import { audit, newAudit, recordDecision, outcomeRow, recoverAudit, usage, usageToday, type Evidence, type AuditRow } from './audit.ts'
 import { policyRefusal, policyState, setupUrl } from './policy-store.ts'
-import { classify, context, digest, runTool, saveCall, selfEscalation, summary, revoked, livePrincipal } from './execution.ts'
+import { classify, context, digest, runTool, sameFacts, saveCall, selfEscalation, summary, revoked, livePrincipal } from './execution.ts'
 import { decide } from './policy/decide.ts'
 import { companyDecision, restrictDecision } from './company-policy.ts'
 import { canonical } from './policy/document.ts'
@@ -209,6 +209,12 @@ export async function callTool(rt: Runtime, name: string, input: unknown, princi
       // A newly required review or approval cannot be satisfied by an older receipt.
       if (decision.result === 'approval' && (cached.decision?.disposition !== 'approval' || cached.decision.revision !== state.revision || canonical(cached.decision.company_policy ?? null) !== canonical(company ?? null))) return refuse('approval_required')
       if (decision.result === 'review' && cached.decision?.disposition !== 'review') return refuse('review_required')
+      if (name === 'resources/read' && cached.outcome === 'done' && cached.decision?.disposition === 'approval') {
+        const approved = cached.decision.classes
+        const facts = approved.map(item => ({ class: item.class, facts: item.facts })) as typeof classes
+        const rules = approved.map(({ class: cls, rule, do: disposition }) => ({ class: cls, rule, do: disposition }))
+        if (!sameFacts(facts, classes) || canonical(rules) !== canonical(decision.classes)) return refuse('approval_evidence_changed')
+      }
       if (cached.outcome === 'done' && cached.receipt) cached.receipt = { ...cached.receipt, decision: cached.decision,
         ...(cached.review ? { review: cached.review } : {}) }
       await recoverAudit(rt, previous.decision_id, JSON.parse(previous.outcome))

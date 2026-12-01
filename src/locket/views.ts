@@ -8,7 +8,7 @@ import { pantryServerMatches } from './accounting-destinations'
 import { agreementSummaries } from './agreement-summaries'
 import { draftingWorkspace } from './playbook-drafting'
 import { modelSwitchAllows, modelWorkspace } from './model-settings'
-import { approvedRenditions } from './redacted-renditions'
+import { approvedRenditions, approvedRenditionsQuery } from './redacted-renditions'
 import { chatState, chatTables } from './chat-notifications'
 import { connectionRegistry } from './connection-health'
 import { lifecycleWebhookView } from './lifecycle-webhooks'
@@ -26,7 +26,7 @@ import { canReadServiceSources,serviceLevelState } from './service-level-records
 import { familyAnalysisState } from './family-analysis-state'
 import { canReadBrief } from './renewal-briefs'
 import { ruleDraft } from './approval-rules'
-import { hiddenFields, repositoryPolicy, redactWorkspace, requireFullFields } from './repository-access'
+import { hiddenFields, hiddenFieldsQuery, repositoryPolicy, redactAgreement, redactVersion, redactWorkspace, requireFullFields } from './repository-access'
 import { requestQueue } from './request-queue'
 import { intakeForms } from './intake-forms'
 import { intakeAudiences } from './intake-audiences'
@@ -36,7 +36,7 @@ import { reports } from './reports'
 // Read endpoints. Every read starts from the current session and filters
 // restricted agreements (and everything hanging off them) before returning.
 import type { Bindings } from '../auth.server'
-import { agreementAccessSql, canSee, fullReaders, grantsFor, may, requireRole, roleSql, visibleSetSql } from './access'
+import { agreementAccessSql, authority, canSee, fullReaders, grantsFor, may, requireRole, roleSql, visibleSetSql } from './access'
 import { encodeBase64, isPdf, PDF, readArtifactBytes } from './artifacts'
 import { diffLines } from './diff'
 import { fail, parse, unconfirmedEmailPartyId, type Actor } from './model'
@@ -53,6 +53,7 @@ import { obligationWorkspace } from './owner-obligations'
 import { counterpartySummaries } from './counterparty-summary'
 import { customFields } from './custom-fields'
 import { roleRevision } from './people'
+import type { AgreementRow, VersionRow } from './records'
 import { familyClearExpression } from './family-analysis-guard'
 
 const all = async <T = any>(db: D1Database, query: string, ...params: unknown[]) => (await db.prepare(query).bind(...params).all<T>()).results
@@ -110,14 +111,16 @@ export async function personalCalendarFeed(env: Bindings, key: string) {
   return personalCalendarText(events, env.AUTH_ORIGIN, now)
 }
 
-async function visibleIds(env: Bindings, actor: Actor) {
-  const grants = await grantsFor(env, actor)
-  const every = await all(env.DB, `SELECT a.*,
+const agreementColumns = `a.*,
     (SELECT audience.name FROM lk_intake_audiences audience WHERE audience.kind='department'
       AND audience.id=COALESCE(
         (SELECT d.department_id FROM lk_agreement_departments d WHERE d.agreement_id=a.id),
-        (SELECT json_extract(f.answers,'$.department') FROM lk_request_forms f WHERE f.agreement_id=a.id))) AS department
-    FROM lk_agreements a ORDER BY a.updated_at DESC`)
+        (SELECT json_extract(f.answers,'$.department') FROM lk_request_forms f WHERE f.agreement_id=a.id))) AS department`
+const versionColumns = ['id', 'agreement_id', 'number', 'kind', 'label', 'template_version_id', 'fields', 'text', 'text_source', 'digest', 'created_by', 'created_at']
+
+async function visibleIds(env: Bindings, actor: Actor) {
+  const grants = await grantsFor(env, actor)
+  const every = await all(env.DB, `SELECT ${agreementColumns} FROM lk_agreements a ORDER BY a.updated_at DESC`)
   const agreements = every.filter(a => canSee(actor, a, grants))
   const shown = new Set<string>(agreements.map(a => a.party_id))
   // A counterparty known only through agreements this person cannot see is hidden with them.
@@ -129,6 +132,42 @@ const mine = <T extends { agreement_id: string | null }>(rows: T[], ids: Set<str
 const ownerOnlyArtifact = (file: { source_system: string | null; agreement_id: string | null }) =>
   file.source_system === 'ironclad-api' || (file.agreement_id === null && file.source_system === heldEmailSource)
 
+/** Classifying a resource does not read or audit the rest of the workspace. */
+export async function agreementResource(env: Bindings, actor: Actor, kind: 'agreements' | 'versions', id: string) {
+  requireRole(actor, may.read, 'read agreements')
+  const db = env.DB
+  const access = agreementAccessSql(actor.id)
+  const current = authority(actor, [actor.role])
+  const guard = `AND ${current.sql} AND ${access.sql}`
+  const fields = hiddenFieldsQuery(db, actor)
+  if (kind === 'agreements') {
+    const query = db.prepare(`SELECT ${agreementColumns} FROM lk_agreements a WHERE a.id=? ${guard}`)
+      .bind(id, ...current.params, ...access.params)
+    const [record, hidden] = await db.batch<AgreementRow | { field: string }>([query, fields])
+    const row = record.results[0] as AgreementRow | undefined
+    if (!row) return null
+    return {
+      json: redactAgreement(row, (hidden.results as { field: string }[]).map(field => field.field)),
+      restrictedAgreementId: row.restricted ? row.id : null,
+    }
+  }
+  type VersionResourceRow = VersionRow & { restricted: number }
+  const query = db.prepare(`SELECT ${versionColumns.map(column => `v.${column}`).join(', ')}, a.restricted
+    FROM lk_versions v JOIN lk_agreements a ON a.id=v.agreement_id WHERE v.id=? ${guard}`)
+    .bind(id, ...current.params, ...access.params)
+  const [record, hidden, renditions] = await db.batch<VersionResourceRow | { field: string } | { text: string }>([
+    query, fields, approvedRenditionsQuery(db, actor, id),
+  ])
+  const row = record.results[0] as VersionResourceRow | undefined
+  if (!row) return null
+  const { restricted, ...version } = row
+  const approved = renditions.results[0] as { text: string } | undefined
+  return {
+    json: redactVersion(version, (hidden.results as { field: string }[]).map(field => field.field), approved?.text),
+    restrictedAgreementId: restricted ? version.agreement_id : null,
+  }
+}
+
 /** An intake proposal for a restricted request names no agreement yet: only its preparer, the owner and counsel see it. */
 export function seesIntake(actor: Actor, p: { kind: string; payload: string; prepared_by: string }) {
   return p.kind !== 'intake' || parse<{ restricted?: unknown }>(p.payload).restricted !== true || fullReaders.includes(actor.role) || p.prepared_by === actor.id
@@ -139,7 +178,7 @@ export async function state(env: Bindings, actor: Actor, scheduledReport?: Sched
   requireRole(actor, may.read, 'read agreements')
   const db = env.DB
   const { agreements, ids, hiddenParties } = await visibleIds(env, actor)
-  const versions = mine(await all(db, 'SELECT id, agreement_id, number, kind, label, template_version_id, fields, text, text_source, digest, created_by, created_at FROM lk_versions ORDER BY number'), ids)
+  const versions = mine(await all(db, `SELECT ${versionColumns.join(', ')} FROM lk_versions ORDER BY number`), ids)
   const candidateArtifacts = mine(await all(db, 'SELECT id, agreement_id, version_id, role, filename, media_type, size, sha256, source_system, source_id, provenance, imported, uploaded_by, uploaded_at FROM lk_artifacts ORDER BY uploaded_at'), ids).filter(f => actor.role === 'owner' || !ownerOnlyArtifact(f))
   const artifacts=[]
   for(const artifact of candidateArtifacts){const provenance=JSON.parse(artifact.provenance);if(provenance.kind==='service_level_evidence'&&!await canReadServiceSources(db,actor,JSON.stringify(provenance.sources)))continue;if(provenance.kind!=='renewal_brief'||await canReadBrief(db,actor,{sources:JSON.stringify(provenance.sources)}))artifacts.push(artifact)}
