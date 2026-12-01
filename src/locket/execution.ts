@@ -4,11 +4,12 @@
 import { may, requireRole } from './access'
 import { fileInput, isPdf, PDF, readArtifactBytes, storeArtifact } from './artifacts'
 import type { Ctx, Handler } from './commands'
-import { bool, date, fail, json, list, object, oneOf, optionalText, sha256, sql, text, type Sql } from './model'
+import { bool, date, fail, integer, json, list, object, oneOf, optionalText, sha256, sql, text, type Sql } from './model'
 import { textPdf } from './pdf'
 import { buildPacket, packetRecipients } from './signature-packets'
 import { requireCoordinator } from './signature-rules'
 import { confirmSignaturePackage } from './signature-send'
+import { effectiveRecipients, type SignerCorrection } from './signature-corrections'
 import { compareExecutionPdf, comparisonCheck } from './execution-comparison'
 import { executionFieldsCheck, inspectExecutionFields } from './execution-fields'
 import { day, plural, providerName } from './display'
@@ -95,7 +96,8 @@ const preparePackage: Handler = async (c, p) => {
   const stored = await storeArtifact({ filename: `${a.reference}-v${v.number}-routing.json`, mediaType: 'application/json', bytes: manifestBytes }, { agreementId: a.id, versionId: v.id, role: 'manifest', provenance: { package: packageId }, actorId: c.actor.id, at: c.now })
   writes.push(...stored.writes)
   writes.push(sql("UPDATE lk_packages SET status='voided', void_reason='Replaced by a newer package' WHERE agreement_id=? AND status='prepared'", a.id))
-  writes.push(sql('INSERT INTO lk_packages VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)', packageId, a.id, v.id, v.digest, pdf.id, stored.id, json(manifest), provider, 'prepared', null, null, null, null, c.actor.id, c.now))
+  writes.push(sql(`INSERT INTO lk_packages (id,agreement_id,version_id,version_digest,pdf_artifact_id,manifest_artifact_id,manifest,provider,status,created_by,created_at)
+    VALUES(?,?,?,?,?,?,?,?,'prepared',?,?)`, packageId, a.id, v.id, v.digest, pdf.id, stored.id, json(manifest), provider, c.actor.id, c.now))
   writes.push(bump(c, a))
   return { allowed: may.signature, result: { packageId, pdfArtifactId: pdf.id, manifestArtifactId: stored.id, documentSha256: pdf.sha256, packetDigest: packet.packetDigest, recipients }, writes, checks: [...agreementGuards(c, a, p), coordinator, ...packet.checks, sql('(SELECT digest FROM lk_versions WHERE id=?)=?', v.id, v.digest), ...(entity ? [sql('(SELECT version FROM lk_entities WHERE id=?)=?', entity.id, entity.version)] : [])], audit: [{ action: 'package.prepare', agreementId: a.id, summary: `Prepared v${v.number} for ${providerName(provider)} with ${plural(recipients.length, 'recipient')}` }] }
 }
@@ -123,6 +125,59 @@ const markSent: Handler = async (c, p) => {
     writes: [sql("UPDATE lk_packages SET status='sent', envelope_id=?, sent_by=?, sent_at=? WHERE id=?", envelopeId, c.actor.id, c.now, pkg.id), bump(c, a, "status='out_for_signature'")],
     checks: [...agreementGuards(c, a, p), coordinator, ...approved.checks, sql("(SELECT status FROM lk_packages WHERE id=?)='prepared'", pkg.id)],
     audit: [{ action: 'package.sent', agreementId: a.id, summary: `Recorded handoff to ${providerName(pkg.provider)}, envelope ${envelopeId}` }],
+  }
+}
+
+const recordSignerCorrection: Handler = async (c, p) => {
+  const a = await visibleAgreement(c, p.agreementId)
+  const coordinator = await requireCoordinator(c, a)
+  const guards = agreementGuards(c, a, p)
+  requireStatus(a, ['out_for_signature'], 'record a signer correction')
+  const pkg = await packageOf(c, a, text(p, 'packageId', 100))
+  const envelopeId = text(p, 'envelopeId', 200)
+  if (pkg.status !== 'sent' || pkg.version_id !== a.current_version_id || pkg.envelope_id !== envelopeId)
+    fail('STATUS', 'Choose the current sent package and its recorded envelope.', 409)
+  if (await c.db.prepare('SELECT 1 FROM lk_executions WHERE package_id=?').bind(pkg.id).first())
+    fail('STATUS', 'A return is already recorded. Review its execution evidence.', 409)
+  if (!bool(p, 'confirmed')) fail('CONFIRMATION', 'Confirm the signing service recorded the change on this envelope before the signer signed.')
+
+  const corrections: SignerCorrection[] = JSON.parse(pkg.signer_corrections)
+  const recipients = effectiveRecipients(JSON.parse(pkg.manifest).recipients, corrections)
+  const order = integer(p, 'order', 1)
+  const prior = recipients.find(r => r.order === order && r.action === 'sign')
+  if (!prior) fail('INVALID', 'Choose a signer on this envelope.')
+  const [replacement] = packetRecipients([{ name: p.name, email: p.email, action: 'sign' }])
+  const { name, email } = replacement
+  if (name === prior.name && email === prior.email) fail('INVALID', 'Change the signer name or email.')
+  if (recipients.some(r => r.order !== order && r.email === email)) fail('INVALID', 'Each packet recipient appears once.')
+  const reason = text(p, 'reason', 2000)
+  const evidence = fileInput(p.evidence, 'evidence')
+  if (!isPdf(evidence)) fail('FILE_TYPE', 'Upload a PDF record of the signer change.', 415)
+  const stored = await storeArtifact({ ...evidence, mediaType: PDF }, {
+    agreementId: a.id, role: 'attachment', sourceSystem: pkg.provider, sourceId: envelopeId,
+    provenance: { kind: 'signer_correction', packageId: pkg.id, order }, actorId: c.actor.id, at: c.now,
+  })
+  const change: SignerCorrection = {
+    order, before: { name: prior.name, email: prior.email }, after: { name, email }, reason,
+    evidenceArtifactId: stored.id, recordedBy: c.actor.id, recordedAt: c.now,
+  }
+  return {
+    allowed: may.signature,
+    result: { packageId: pkg.id, envelopeId, evidenceArtifactId: stored.id },
+    writes: [
+      ...stored.writes,
+      sql('UPDATE lk_packages SET signer_corrections=? WHERE id=?', json([...corrections, change]), pkg.id),
+      sql(`UPDATE lk_execution_retrievals SET status='cancelled',lease_until=NULL,last_error='signer_changed',
+        outcomes=json_insert(outcomes,'$[#]',json(?)),updated_at=? WHERE package_id=? AND status IN ('waiting','retrying','retrieving')`,
+        json({ status: 'cancelled', code: 'signer_changed', actorId: c.actor.id, at: c.now }), c.now, pkg.id),
+      sql(`UPDATE lk_execution_followups SET status='cancelled',outcome=?,updated_at=? WHERE package_id=? AND status='waiting'`,
+        json({ code: 'signer_changed', actorId: c.actor.id, at: c.now }), c.now, pkg.id),
+      bump(c, a),
+    ],
+    checks: [...guards, coordinator,
+      sql("EXISTS(SELECT 1 FROM lk_packages WHERE id=? AND status='sent' AND envelope_id=? AND signer_corrections=?)", pkg.id, envelopeId, pkg.signer_corrections),
+      sql('NOT EXISTS(SELECT 1 FROM lk_executions WHERE package_id=?)', pkg.id)],
+    audit: [{ action: 'package.signer.correct', agreementId: a.id, summary: `Recorded external signer change at position ${order} on envelope ${envelopeId}. Evidence file ${stored.id}.` }],
   }
 }
 
@@ -162,8 +217,14 @@ const recordExecution: Handler = async (c, p) => {
   if (duplicate) fail('DUPLICATE_EXECUTION', 'This signed file or envelope is already recorded as executed.', 409)
   // Reconciliation: each check names what was compared; mismatches need a person's resolution.
   const manifest = JSON.parse(pkg.manifest)
-  const expectedSigners = new Set<string>(manifest.recipients.filter((r: any) => r.action === 'sign').map((r: any) => r.email))
+  const corrections: SignerCorrection[] = JSON.parse(pkg.signer_corrections)
+  const expected = effectiveRecipients(manifest.recipients, corrections).filter(r => r.action === 'sign')
+  const expectedSigners = new Set(expected.map(r => r.email))
   const actualSigners = new Set(signers.map(s => s.email))
+  const normalizeName = (name: string) => name.trim().replace(/\s+/g, ' ').toLowerCase()
+  const correctedOrders = new Set(corrections.map(change => change.order))
+  const nameMismatches = expected.filter(r => correctedOrders.has(r.order) &&
+    signers.some(s => s.email === r.email && normalizeName(s.name) !== normalizeName(r.name)))
   const packagePdf = await readArtifactBytes(c.db, pkg.pdf_artifact_id)
   const comparison = await compareExecutionPdf(packagePdf, signed.bytes)
   const expectedPages = comparison.approvedPages, actualPages = comparison.signedPages
@@ -171,7 +232,8 @@ const recordExecution: Handler = async (c, p) => {
   const checks = [
     ...(packetDocuments.filter((d: any) => d.purpose === 'sign').length > 1 ? [{ check: 'packet_documents', ok: false, detail: 'This packet contains multiple signable documents. Review all returned document evidence before accepting execution; a single uploaded file is not automatic proof of every document.' }] : []),
     { check: 'envelope', ok: envelopeId === pkg.envelope_id, detail: envelopeId === pkg.envelope_id ? `Envelope ${envelopeId} matches the recorded handoff.` : `Envelope ${envelopeId} differs from the handoff's ${pkg.envelope_id}.` },
-    { check: 'signers', ok: expectedSigners.size === actualSigners.size && [...expectedSigners].every(e => actualSigners.has(e)), detail: `Package signers: ${[...expectedSigners].join(', ')}. Signed by: ${[...actualSigners].join(', ') || 'nobody listed'}.` },
+    { check: 'signers', ok: expectedSigners.size === actualSigners.size && [...expectedSigners].every(e => actualSigners.has(e)) && nameMismatches.length === 0,
+      detail: `Package signers: ${[...expectedSigners].join(', ')}. Signed by: ${[...actualSigners].join(', ') || 'nobody listed'}.${nameMismatches.length ? ` Return does not list corrected signer(s): ${nameMismatches.map(r => `${r.name} <${r.email}>`).join(', ')}.` : ''}` },
     { check: 'document', ok: bool(p, 'documentConfirmed') && (expectedPages === null || actualPages === null || actualPages >= expectedPages), detail: `${bool(p, 'documentConfirmed') ? 'Recorder confirmed' : 'Recorder did not confirm'} the signed file is the packaged document${pagesNote(expectedPages, actualPages)}.` },
     comparisonCheck(comparison),
     executionFieldsCheck(await inspectExecutionFields(packagePdf, signed.bytes)),
@@ -192,7 +254,7 @@ const recordExecution: Handler = async (c, p) => {
     allowed: may.signature,
     result: { executionId, status: reconciled ? 'reconciled' : 'needs_review', checks },
     writes,
-    checks: [...agreementGuards(c, a, p), sql("(SELECT status FROM lk_packages WHERE id=?)='sent'", pkg.id), sql('NOT EXISTS(SELECT 1 FROM lk_artifacts WHERE sha256=? AND role=\'signed\')', signedSha)],
+    checks: [...agreementGuards(c, a, p), sql("EXISTS(SELECT 1 FROM lk_packages WHERE id=? AND status='sent' AND signer_corrections=?)", pkg.id, pkg.signer_corrections), sql('NOT EXISTS(SELECT 1 FROM lk_artifacts WHERE sha256=? AND role=\'signed\')', signedSha)],
     audit: [{ action: 'execution.record', agreementId: a.id, summary: reconciled ? `Executed ${day(executedOn)}; envelope, signers, document and certificate reconciled` : `Signed file recorded; needs review: ${checks.filter(x => !x.ok).map(x => x.check).join(', ')}` }],
   }
 }
@@ -221,6 +283,7 @@ function pagesNote(packaged: number | null, signed: number | null) {
 export const executionHandlers: Record<string, Handler> = {
   'package.prepare': preparePackage,
   'package.sent': markSent,
+  'package.signer.correct': recordSignerCorrection,
   'package.void': voidPackage,
   'execution.record': recordExecution,
   'execution.resolve': resolveExecution,

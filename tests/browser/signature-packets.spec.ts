@@ -3,8 +3,40 @@ import { mkdir } from 'node:fs/promises'
 import { join } from 'node:path'
 import { productPage } from './product-harness.mjs'
 import { file,pdf } from '../api/files.mjs'
-import { agreement,approvePacket,configureConnection,preparePacket,signatureEdge,signerRules,signingTemplate,templatePacket } from '../api/signature-packet-fixture.mjs'
+import { agreement,approvePacket,configureConnection,manualPacket,preparePacket,signatureEdge,signerRules,signingTemplate,templatePacket } from '../api/signature-packet-fixture.mjs'
 test.use({ignoreHTTPSErrors:true,locale:'en-US',timezoneId:'America/New_York'})
+
+test('SIGN-002 records the provider signer change and prefills the replacement for execution', async ({ page }) => {
+  const { owner, origin, close } = await productPage(page, { width: 390 })
+  try {
+    const { id } = await manualPacket(owner)
+    const { packageId } = await preparePacket(owner, id)
+    const current = await agreement(owner, id)
+    await owner.command('package.sent', { agreementId: id, version: current.version, packageId, envelopeId: 'SYNTHETIC-SAME-ENVELOPE' })
+    await page.goto(origin + `/app#agreement/${id}/signature`)
+    const packages = page.getByRole('heading', { name: 'Signature packages', exact: true }).locator('..')
+    await packages.getByText('Record signer correction or reassignment', { exact: true }).click()
+    await expect(packages.getByLabel('Signer to change').locator('option')).toHaveCount(1)
+    await packages.getByLabel('Corrected or replacement name').fill('Robin Delegate')
+    await packages.getByLabel('Corrected or replacement email').fill('robin@example.test')
+    await packages.getByLabel('Reason for signer change').fill('The original signer delegated in the signing service.')
+    await packages.getByLabel('Signer change evidence (PDF)').setInputFiles({
+      name: 'provider-change.pdf', mimeType: 'application/pdf', buffer: pdf('Synthetic signer delegation confirmation'),
+    })
+    await packages.getByRole('checkbox', { name: /I confirmed the signing service/ }).check()
+    await packages.getByRole('button', { name: 'Record signer change', exact: true }).click()
+    await expect(packages.getByRole('heading', { name: 'Signer change history' })).toBeVisible()
+    await expect(packages.getByText('Robin Delegate <robin@example.test> · signer', { exact: true })).toBeVisible()
+    await expect(packages.getByTitle('SYNTHETIC-SAME-ENVELOPE', { exact: true })).toBeVisible()
+    await expect(packages.getByRole('link', { name: 'Signer change evidence' })).toBeVisible()
+    await page.goto(origin + `/app#agreement/${id}/execution`)
+    await expect(page.getByLabel('Signed by (Name <email>, one per line)')).toHaveValue('Robin Delegate <robin@example.test>')
+    await expect(page.getByLabel('Envelope ID')).toHaveValue('SYNTHETIC-SAME-ENVELOPE')
+  } finally {
+    await close()
+  }
+})
+
 test(`Signature coordinator reviews template packet, previews signer rules and places page seven fields with CC at 1440px/390px`,async({page})=>{
  for(const width of [1440,390]){
  const edge=signatureEdge(),product=await productPage(page,{width,...edge}),{h,origin}=product

@@ -21,6 +21,7 @@ async function packageBinding(c: Ctx, pkg: any, connection: SignatureConnection,
     versionDigest: pkg.version_digest, provider: pkg.provider, envelopeId: pkg.envelope_id,
     pdfArtifactId: pkg.pdf_artifact_id, manifestArtifactId: pkg.manifest_artifact_id,
     manifestDigest: await sha256(pkg.manifest), artifacts,
+    ...(pkg.signer_corrections !== '[]' ? { signerCorrections: pkg.signer_corrections } : {}),
     connection: { provider: connection.provider, baseUrl: connection.base_url, accountId: connection.account_id, version: connection.version }, ...(providerFiles?{providerFiles}:{}) })
 }
 
@@ -28,12 +29,12 @@ function bindingCheck(binding: string, manifest: string) {
   const b = JSON.parse(binding)
   return sql(`EXISTS(SELECT 1 FROM lk_packages p JOIN lk_signature_connections c ON c.provider=p.provider
     WHERE p.id=? AND p.agreement_id=? AND p.version_id=? AND p.version_digest=? AND p.provider=? AND p.envelope_id=?
-    AND p.pdf_artifact_id=? AND p.manifest_artifact_id=? AND p.manifest=? AND p.status='sent'
+    AND p.pdf_artifact_id=? AND p.manifest_artifact_id=? AND p.manifest=? AND p.signer_corrections=? AND p.status='sent'
     AND c.base_url=? AND c.account_id=? AND c.version=?
     AND NOT EXISTS(SELECT 1 FROM json_each(?) expected LEFT JOIN lk_artifacts a ON a.id=json_extract(expected.value,'$.id')
       WHERE a.id IS NULL OR a.sha256<>json_extract(expected.value,'$.sha256')))`,
     b.packageId, b.agreementId, b.versionId, b.versionDigest, b.provider, b.envelopeId,
-    b.pdfArtifactId, b.manifestArtifactId, manifest, b.connection.baseUrl, b.connection.accountId, b.connection.version, json(b.artifacts))
+    b.pdfArtifactId, b.manifestArtifactId, manifest, b.signerCorrections ?? '[]', b.connection.baseUrl, b.connection.accountId, b.connection.version, json(b.artifacts))
 }
 
 const enable: Handler = async (c, p) => {

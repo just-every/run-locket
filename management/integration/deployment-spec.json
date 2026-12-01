@@ -609,6 +609,12 @@
     },
     {
       "binding": "DB",
+      "name": "0100_signer_corrections.sql",
+      "sha256": "16b7e333187261bacc279f64eb20b67aa630f0108533aa831e0088a89ef654fc",
+      "sql": "-- The approved routing manifest is immutable. Record provider-side changes beside it.\nALTER TABLE lk_packages ADD COLUMN signer_corrections TEXT NOT NULL DEFAULT '[]';\n"
+    },
+    {
+      "binding": "DB",
       "name": "0101_renewal_opening_offers.sql",
       "sha256": "7d127f1744a078bc9fceb0175c6a398a5224947c26a3d351668221ba1355194c",
       "sql": "ALTER TABLE lk_renewal_rounds ADD COLUMN kind TEXT NOT NULL DEFAULT 'counter' CHECK(kind IN ('counter','opening'));\nALTER TABLE lk_renewal_rounds ADD COLUMN message_draft TEXT;\nALTER TABLE lk_renewal_rounds ADD COLUMN sent_reference TEXT;\nALTER TABLE lk_renewal_rounds ADD COLUMN sent_by TEXT;\nALTER TABLE lk_renewal_rounds ADD COLUMN sent_at INTEGER;\n\nCREATE TABLE lk_renewal_amendment_sources (\n agreement_id TEXT NOT NULL REFERENCES lk_agreements(id),\n source_id TEXT NOT NULL,\n PRIMARY KEY(agreement_id,source_id)\n);\n\n-- Retain access to the same source set for amendments generated before this migration.\nWITH RECURSIVE sources(agreement_id,source_id) AS (\n SELECT r.amendment_id,json_extract(member.value,'$.id')\n FROM lk_renewal_rounds r JOIN lk_agreements a ON a.id=r.amendment_id\n JOIN lk_renewal_mandates m ON m.id=r.mandate_id JOIN lk_renewal_briefs b ON b.id=m.brief_id\n JOIN json_each(b.sources) member\n UNION\n SELECT prior.agreement_id,json_extract(member.value,'$.id')\n FROM sources prior JOIN lk_renewal_rounds r ON r.amendment_id=prior.source_id\n JOIN lk_renewal_mandates m ON m.id=r.mandate_id JOIN lk_renewal_briefs b ON b.id=m.brief_id\n JOIN json_each(b.sources) member\n)\nINSERT INTO lk_renewal_amendment_sources SELECT agreement_id,source_id FROM sources;\n"
