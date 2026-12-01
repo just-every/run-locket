@@ -20,13 +20,15 @@ test('REPO-003 reviews and imports a local PDF and Word ZIP with exact originals
     'vendors/Supply.pdf': pdf(quote),
     'NDA.docx': docx(['Synthetic Word archive NDA']),
   }
-  const archive = zip([
+  const members = [
     ...Object.entries(sourceFiles),
     ['copies/Supply copy.pdf', sourceFiles['vendors/Supply.pdf']],
     ['broken.pdf', Buffer.from('%PDF-1.4\nNo PDF objects or pages')],
     ['broken.docx', zip([['word/document.xml', '<broken>']])],
     ['readme.txt', Buffer.from('Unsupported member')],
-  ])
+    ['empty.pdf', Buffer.alloc(0)],
+  ]
+  const archive = zip(members)
   const manifest = Buffer.from([
     'path,title,type,counterparty,effective_date,end_date,renewal_type,renewal_term_months,renewals_allowed,notice_days',
     'vendors/Supply.pdf,"Supply, Inc. master agreement",supplier,Supply Inc.,2022-03-01,2023-02-28,auto_renew,12,unlimited,60',
@@ -38,7 +40,7 @@ test('REPO-003 reviews and imports a local PDF and Word ZIP with exact originals
   await viewer.command('import.preview', payload, { error: 'FORBIDDEN' })
   await owner.command('import.preview', { ...payload, archive: file('bad.zip', zip([['../escape.pdf', sourceFiles['vendors/Supply.pdf']]])) }, { error: 'IMPORT_ZIP' })
   const dry = await owner.command('import.preview', payload)
-  assert.deepEqual(dry.counts, { files: 6, import: 2, duplicate: 1, unreadable: 3, needsReview: 2 })
+  assert.deepEqual(dry.counts, { files: 7, import: 2, duplicate: 1, unreadable: 4, needsReview: 2 })
   let state = await owner.state()
   assert.equal(state.agreements.length, 0)
   assert.equal(state.artifacts.length, 0)
@@ -46,7 +48,7 @@ test('REPO-003 reviews and imports a local PDF and Word ZIP with exact originals
   const report = JSON.parse(reviewed.preview)
   assert.deepEqual(report.rows.map(row => [row.path, row.outcome]), [
     ['vendors/Supply.pdf', 'import'], ['NDA.docx', 'import'], ['copies/Supply copy.pdf', 'duplicate'],
-    ['broken.pdf', 'unreadable'], ['broken.docx', 'unreadable'], ['readme.txt', 'unreadable'],
+    ['broken.pdf', 'unreadable'], ['broken.docx', 'unreadable'], ['readme.txt', 'unreadable'], ['empty.pdf', 'unreadable'],
   ])
   assert.deepEqual(report.unmatchedPaths, ['missing.pdf'])
   assert.match(report.rows.find(row => row.path === 'NDA.docx').notes.join(' '), /invalid CSV value for notice days/)
@@ -58,7 +60,7 @@ test('REPO-003 reviews and imports a local PDF and Word ZIP with exact originals
   assert.equal((await owner.command('import.apply', applyPayload(reviewed))).status, 'applied')
   await owner.command('import.apply', applyPayload(batch(await owner.state(), competing)), { error: 'IMPORT_STALE' })
   const repeated = await owner.command('import.preview', { ...payload, label: 'Already held' })
-  assert.deepEqual(repeated.counts, { files: 6, import: 0, duplicate: 3, unreadable: 3, needsReview: 0 })
+  assert.deepEqual(repeated.counts, { files: 7, import: 0, duplicate: 3, unreadable: 4, needsReview: 0 })
 
   state = await owner.state()
   assert.equal(state.agreements.length, 2)
@@ -87,11 +89,19 @@ test('REPO-003 reviews and imports a local PDF and Word ZIP with exact originals
   })
   assert.ok(pending.every(row => row.status === 'proposed'))
   assert.equal(state.renewals.length, 0)
+  const notice = pending.find(row => row.key === 'notice_days')
+  const effective = pending.find(row => row.key === 'effective_date')
+  const decide = { agreementId: supply.id, termId: effective.id, decision: 'confirm' }
+  await counsel.command('term.decide', { ...decide, citation: { quote, page: 2 } }, { error: 'CITATION' })
+  await counsel.command('term.decide', { ...decide, citation: { quote: 'Words missing from the PDF', page: 1 } }, { error: 'CITATION' })
+  await counsel.command('term.decide', { ...decide, citation: { quote: 'The term starts 2022-03-01', page: 1 } })
+  const citation = JSON.parse((await owner.state()).terms.find(row => row.id === effective.id).citation)
+  assert.equal(citation.sourceSha256, sha(sourceFiles['vendors/Supply.pdf']))
+  assert.equal(citation.checkedText, true)
   await h.scheduled(clock)
   assert.ok((await owner.state()).pdfRenditions.some(row => row.agreement_id === supply.id && row.status === 'ready'))
-  const notice = pending.find(row => row.key === 'notice_days')
   await counsel.command('term.decide', { agreementId: supply.id, termId: notice.id, decision: 'confirm' }, { error: 'INVALID' })
-  for (const term of pending.filter(row => row.key !== 'notice_days')) {
+  for (const term of pending.filter(row => row.id !== effective.id && row.id !== notice.id)) {
     await counsel.command('term.decide', { agreementId: supply.id, termId: term.id, decision: 'confirm', citation: { quote, page: 1 } })
   }
   assert.ok((await owner.state()).renewals.every(row => !row.deadline_date))
@@ -108,15 +118,24 @@ test('REPO-003 reviews and imports a local PDF and Word ZIP with exact originals
   assert.equal((await owner.command('import.apply', applyPayload(batch(await owner.state(), unused)))).status, 'applied')
   state = await owner.state()
   const trialOriginal = state.artifacts.find(row => row.filename === 'Trial.pdf')
-  assert.equal(state.agreements.find(row => row.id === trialOriginal.agreement_id).title, 'Trial')
+  const trial = state.agreements.find(row => row.id === trialOriginal.agreement_id)
+  assert.equal(trial.title, 'Trial')
+  const other = await owner.command('import.preview', {
+    kit: payload.kit, label: 'Other archive without metadata',
+    archive: file('other.zip', zip([['Other.pdf', pdf('Another independently imported agreement')]])),
+  })
+  assert.equal((await owner.command('import.apply', applyPayload(batch(await owner.state(), other)))).status, 'applied')
+  state = await owner.state()
+  assert.notEqual(state.agreements.find(row => row.title === 'Other').party_id, trial.party_id)
   assert.equal((await owner.command('import.undo', { batchId: unused.batchId, version: batch(state, unused).version, reason: 'Unused trial' })).status, 'undone')
   state = await owner.state()
   assert.equal(batch(state, unused).status, 'undone')
-  assert.equal(state.agreements.length, 2)
-  assert.equal(state.artifacts.length, 2)
+  assert.equal(batch(state, other).status, 'applied')
+  assert.equal(state.agreements.length, 3)
+  assert.equal(state.artifacts.length, 3)
   assert.equal((await owner.request('/api/locket/files/' + trialOriginal.id)).status, 404)
   const exported = await (await owner.request('/api/locket/export')).json()
-  for (const [result, filename, bytes] of [[dry, 'legacy.zip', archive], [dry, 'metadata.csv', manifest], [unused, 'trial.zip', unusedZip]]) {
+  for (const [result, filename, bytes] of [[dry, 'legacy.zip', archive], [dry, 'metadata.csv', manifest], ...members.map(([name, bytes]) => [dry, name, bytes]), [unused, 'trial.zip', unusedZip], [unused, 'Trial.pdf', unusedPdf]]) {
     const journal = exported.importJournal.find(row => row.batchId === result.batchId)
     const retained = journal.originals.find(row => row.kind === 'artifact' && row.name === filename)
     assert.equal(retained.sha256, sha(bytes))

@@ -237,7 +237,8 @@ const applyImport: Handler = async (c, p) => {
   for(const check of checks)if(!await c.db.prepare(`SELECT 1 WHERE ${check.sql}`).bind(...check.params).first())fail('STALE',batch.kit===REPOSITORY_ZIP?'The entity, installation settings or counterparty changed since this dry run. Review a new dry run before applying.':'Our entity or custom field definitions changed since this dry run. Review a new dry run before applying.',409)
   const originals=await readD1ImportOriginals(batch.job_id,importContext(c,batch.id,batch.kit,checks))
   const expanded = batch.kit === REPOSITORY_ZIP ? async () => {
-    const archive = originals.find(source => source.kind === 'artifact' && source.name === (reviewed as RepositoryZipReport).source.filename)
+    const source = (reviewed as RepositoryZipReport).source
+    const archive = originals.find(original => original.kind === 'artifact' && original.name === source.filename && original.sha256 === source.sha256)
     return archive?.original.status === 'retained' ? repositoryZipPrivacyInput(await unzip(decodeBase64(archive.original.base64))) : []
   } : undefined
   c.erasureChecks=[...await refuseErasedAddress(c,'import.apply',{originals},expanded),sql('EXISTS(SELECT 1 FROM lk_import_batches WHERE id=? AND version=? AND status=?)',batch.id,batch.version,'previewed')]

@@ -1,14 +1,16 @@
 # Moving in: PDF and Word ZIP
 
 In **Imports**, choose **PDF and Word ZIP**. An owner can review a local archive
-of up to 100 files, with up to 5 MiB compressed and 6 MiB expanded. This kit
+of up to 100 files, with up to 5 MiB compressed, 6 MiB expanded and 5 MiB
+per document. This kit
 accepts PDF and DOCX documents in nested folders. Split larger archives into
 separate batches.
 
 An optional UTF-8 metadata CSV of up to 256 KiB uses `path` to match the exact
 relative ZIP entry, such as `suppliers/Agreement.pdf`. Add `title`, `counterparty`,
 or `type` (`customer`, `supplier`, `nda`, `amendment`, `order_form`, or `other`).
-Without those values, Locket uses the filename, Unknown counterparty and Other.
+Without those values, Locket uses the filename, a placeholder counterparty
+for the batch and the Other agreement type.
 Optional renewal columns are `effective_date`, `end_date`,
 `initial_term_months`, `auto_renew`, `renewal_type`, `renewal_term_months`,
 `renewals_allowed` and `notice_days`. Use YYYY-MM-DD dates, `yes` or `no` for
@@ -28,8 +30,9 @@ bytes and provenance. DOCX text and embedded PDF text are searchable through
 the normal repository. The batch creates no execution record. Confirm each
 proposed renewal term against the original through **Terms**. Locket calculates
 deadlines from confirmed terms, including rolling older auto-renewing contracts
-forward. An unused batch can be undone. The journal retains the submitted ZIP
-and optional CSV, including after undo.
+forward. An unused batch can be undone. The owner archive lists the exact
+bytes and digest of the ZIP, optional CSV and each member, including unreadable
+and duplicate files. The originals remain available after undo.
 
 For command payloads and resume status, see [API.md](API.md#pdf-and-word-zip-move-in-repo-003).
 

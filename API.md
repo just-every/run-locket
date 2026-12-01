@@ -773,8 +773,8 @@ same fingerprint. A selected digest already added by another import requires a
 new dry run (`IMPORT_STALE`). Use `term.decide` with an original-document
 `citation` to confirm a CSV proposal. Use `import.undo` with
 `{batchId,version,reason}` for an unused batch. If the response is `undoing`,
-repeat with the returned version. The owner export retains the inputs in
-`importJournal`.
+repeat with the returned version. The owner export retains the archive, CSV
+and individual member bytes and digests in `importJournal`.
 
 ## Ironclad repository move-in
 

@@ -9,8 +9,8 @@ import { notificationWrites } from './notifications'
 // proposes drives a deadline until a person confirms it against the signed text.
 // Preparing or approving a notice is never evidence that it was sent.
 import { may, requireRole } from './access'
-import { fileInput, readArtifactBytes, storeArtifact } from './artifacts'
-import { quotedPage, readablePages } from './execution-comparison'
+import { fileInput, PDF, readArtifactBytes, storeArtifact } from './artifacts'
+import { originalPdfPage, quotedPage, readablePages } from './execution-comparison'
 import type { Ctx, Handler } from './commands'
 import { frozenLetter } from './notice-letters'
 import { initialTracking } from './notice-tracking'
@@ -147,6 +147,45 @@ export async function confirmTermsWrites(c: Ctx, a: AgreementRow, terms: { id: s
   return { writes: [...writes, ...renewal.writes], checks:[...checks,...renewal.checks], summary: renewal.summary, superseded }
 }
 
+async function repositoryCitation(c: Ctx, a: AgreementRow, source: Record<string, unknown>, input: unknown) {
+  const original = await c.db.prepare(`SELECT id, version_id, sha256, media_type FROM lk_artifacts
+    WHERE agreement_id=? AND version_id=? AND role='original' AND source_system='repository-zip'
+      AND json_extract(provenance,'$.batch')=? AND json_extract(provenance,'$.path')=?`)
+    .bind(a.id, a.current_version_id, source.batch, source.path)
+    .first<{ id: string; version_id: string; sha256: string; media_type: string }>()
+  if (!original || (source.artifactId && (source.artifactId !== original.id || source.sourceSha256 !== original.sha256)))
+    fail('STALE', 'The original for this proposal changed. Review a new term against the current document.', 409)
+  c.renditionChecks ??= []
+  c.renditionChecks.push(sql('EXISTS(SELECT 1 FROM lk_artifacts WHERE id=? AND version_id=? AND sha256=?)', original.id, original.version_id, original.sha256))
+
+  const supplied = object(input, 'citation')
+  const quote = text(supplied, 'quote', 4000)
+  const page = supplied.page == null ? null : integer(supplied, 'page', 1, 5000)
+  if (original.media_type !== PDF) return citation(c, a, supplied)
+
+  const rendition = (await pdfRenditions(c.db, new Set([a.id]))).find(row => row.artifact_id === original.id)
+  if (rendition && usablePdfText(rendition) && (page === null || rendition.pages.some(row => row.page === page && row.status === 'available')))
+    return citation(c, a, { ...supplied, renditionId: rendition.id })
+
+  // A queued rendition must not turn a readable PDF into an unchecked citation.
+  const bytes = await readArtifactBytes(c.db, original.id)
+  let found: number | null
+  if (page === null) {
+    const originalPages = await readablePages(bytes)
+    if (!originalPages) fail('CITATION', 'Enter a page number from the original PDF for the visual citation.')
+    found = quotedPage(originalPages, quote, null)
+    if (found === null) fail('CITATION', 'The quoted words are not in the original PDF text.')
+  } else {
+    const body = await originalPdfPage(bytes, page)
+    if (body === undefined) fail('CITATION', 'That page does not exist in the original PDF.')
+    found = body?.trim() ? quotedPage([body], quote, null) : null
+    if (body?.trim() && found === null) fail('CITATION', 'The quoted words are not on the cited original PDF page.')
+    if (found !== null) found = page
+  }
+  return { source: 'repository-zip-original', versionId: original.version_id, artifactId: original.id,
+    sourceSha256: original.sha256, quote, page: found ?? page, checkedText: found !== null }
+}
+
 const decideTerm: Handler = async (c, p) => {
   requireRole(c.actor, may.confirmTerms, 'confirm terms')
   const a = await visibleAgreement(c, p.agreementId)
@@ -157,10 +196,11 @@ const decideTerm: Handler = async (c, p) => {
   if (decision === 'reject')
     return { allowed: may.confirmTerms, result: { id: term.id, status: 'rejected' }, writes: [sql("UPDATE lk_terms SET status='rejected', confirmed_by=?, confirmed_at=?, reason=? WHERE id=?", c.actor.id, c.now, optionalText(p, 'reason', 1000), term.id), bump(c, a)], checks: [...agreementGuards(c, a), sql("(SELECT status FROM lk_terms WHERE id=?)='proposed'", term.id)], audit: [{ action: 'term.reject', agreementId: a.id, summary: `Rejected proposed ${(termLabel[term.key] ?? term.key.replaceAll('_',' ')).toLowerCase()}` }] }
   if (term.key.startsWith('import:') || term.key.startsWith('custom:') && ['icertis','agiloft'].includes(parse<any>(term.citation).kit)) fail('IMPORT_CONFIRMATION','Use the cited imported-value confirmation door for this metadata.',409)
-  const imported = ['ironclad-records','icertis','agiloft','repository-zip'].includes(parse<any>(term.citation).kit)
-  const evidence = imported ? await citation(c, a, p.citation) : null
-  const customId=parse<any>(term.citation).kit==='ironclad-records'&&term.key.startsWith('custom:')?term.key.slice(7):null
-  const sourceCitation=parse<any>(term.citation)
+  const sourceCitation = parse<any>(term.citation)
+  const imported = ['ironclad-records','icertis','agiloft'].includes(sourceCitation.kit)
+  const evidence = sourceCitation.kit === 'repository-zip' ? await repositoryCitation(c, a, sourceCitation, p.citation)
+    : imported ? await citation(c, a, p.citation) : null
+  const customId=sourceCitation.kit==='ironclad-records'&&term.key.startsWith('custom:')?term.key.slice(7):null
   let custom = null
   if(customId){
     const field=await c.db.prepare('SELECT version,kind FROM lk_custom_fields WHERE id=?').bind(customId).first<{version:number;kind:string}>()

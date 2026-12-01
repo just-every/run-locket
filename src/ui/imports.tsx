@@ -113,7 +113,7 @@ function RepositoryZipForm({ state, locket, onPreview }: { state: LocketState; l
   }}>
     <Field label="Batch name"><input name="label" required /></Field>
     {state.entities.length > 0 && <EntitySelect state={state} />}
-    <Field label="PDF and Word archive (ZIP)" hint="Up to 100 files, 5 MiB compressed and 6 MiB expanded. Word documents must use .docx.">
+    <Field label="PDF and Word archive (ZIP)" hint="Up to 100 files and 6 MiB expanded. The ZIP and each document can be up to 5 MiB. Use .docx for Word files.">
       <input name="archive" type="file" accept=".zip" required />
     </Field>
     <Field label="Metadata (CSV, optional)" hint="Use one row per file with a path matching its ZIP entry. Dates use YYYY-MM-DD.">
@@ -141,7 +141,9 @@ function RepositoryZipPreview({ report, batch, locket }: { report: RepositoryZip
     <div className="lk-table-wrap"><table className="lk-table">
       <thead><tr><th>ZIP path</th><th>Agreement</th><th>Outcome</th></tr></thead>
       <tbody>{report.rows.map(row => <tr key={row.path}>
-        <td data-label="ZIP path" title={`SHA-256 ${row.sha256}`}>{row.path}</td>
+        <td data-label="ZIP path">{row.path}
+          <details><summary>SHA-256</summary><code style={{ overflowWrap: 'anywhere' }}>{row.sha256}</code></details>
+        </td>
         <td data-label="Agreement">{row.title ?? '—'}{row.counterparty && <small>{row.counterparty}{row.type && ` · ${words(row.type)}`}</small>}
           {!!row.terms?.length && <details><summary>Proposed terms ({row.terms.length})</summary>
             <dl>{row.terms.map(term => <div key={term.key}><dt>{termLabel[term.key]}</dt><dd>{termValue(term.key, term.value)}</dd></div>)}</dl>

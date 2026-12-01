@@ -63,8 +63,8 @@ export function reviewedMetadata(filename: string, row: Record<string, string>) 
   if (row.title && row.title.length > 200) notes.push('The CSV title exceeds 200 characters. Review the title taken from the filename.')
   const type = agreementTypes.find(type => type === row.type) ?? 'other'
   if (row.type && type !== row.type) notes.push('The CSV agreement type is unknown. Review the Other type.')
-  const counterparty = row.counterparty && row.counterparty.length <= 200 ? row.counterparty : 'Unknown counterparty'
-  if (counterparty === 'Unknown counterparty') notes.push('Identify or confirm the counterparty.')
+  const counterparty = row.counterparty && row.counterparty.length <= 200 ? row.counterparty : null
+  if (!counterparty) notes.push('Identify or confirm the counterparty.')
   const terms = []
   for (const key of termColumns) {
     const raw = row[key]

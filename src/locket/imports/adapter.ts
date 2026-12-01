@@ -139,7 +139,9 @@ export function locketTargets(kit = 'docusign-archive'): D1TargetAdapter {
       if (row.targetKind === 'artifact') {
         const bytes = decodeBase64(row.attachment!.base64)
         const value = row.value as Row
-        const insertion = ['icertis','agiloft'].includes(String(value.source_system)) && value.role==='signed'
+        const deduplicate = (kit === REPOSITORY_ZIP && value.role === 'original') ||
+          (['icertis','agiloft'].includes(String(value.source_system)) && value.role==='signed')
+        const insertion = deduplicate
           ? q(`INSERT INTO lk_artifacts (${columns.lk_artifacts.join(',')}) SELECT ${columns.lk_artifacts.map(()=>'?').join(',')} WHERE NOT EXISTS(SELECT 1 FROM lk_artifacts WHERE sha256=? AND role IN ('original','signed'))`, ...columns.lk_artifacts.map(c=>value[c]??null),value.sha256)
           : insert('lk_artifacts', value)
         const out = [insertion, mark]

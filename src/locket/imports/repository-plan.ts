@@ -1,6 +1,6 @@
 import { canonicalJson, sha256 as kitSha256, type SourceBundle, type TargetEffect } from '../../modules/import-kit/src/d1/index'
 import { agreementTypes } from '../agreements'
-import { encodeBase64, fileInput } from '../artifacts'
+import { encodeBase64, fileInput, MAX_FILE_BYTES } from '../artifacts'
 import type { Ctx } from '../commands'
 import { entityForNewAgreement } from '../entities'
 import { installationSettings } from '../installation'
@@ -57,15 +57,24 @@ export async function planRepositoryZip(c: Ctx, p: Record<string, unknown>, batc
     JOIN lk_artifacts f ON f.sha256=source.value WHERE ${hasOriginal}`)
     .bind(json(documents.map(file => file.digest))).all<{ sha256: string }>()).results.map(row => row.sha256))
   const seen = new Set<string>()
+  const retained = new Set(originals.map(original => json([original.name, original.sha256])))
   const parties = new Map((await c.db.prepare('SELECT id,name,version FROM lk_parties').all<{ id: string; name: string; version: number }>()).results.map(row => [row.name.toLowerCase(), row]))
   const reviewedParties = new Map<string, number>()
   const planned = new Map<string, TargetEffect[]>()
   for (const { path, bytes, digest } of documents) {
+    const member = json([path, digest])
+    if (!retained.has(member)) {
+      retained.add(member)
+      source.artifacts.push({ name: path, sha256: digest, size: bytes.length,
+        original: { status: 'available', base64: encodeBase64(bytes) } })
+    }
     const filename = path.split('/').pop()!
     const row: RepositoryZipRow = { path, sha256: digest, outcome: 'unreadable', notes: [] }
     let effects: TargetEffect[] | undefined
     if (path.length > 400 || filename.length > 255) {
       row.notes.push('The ZIP path or filename is too long.')
+    } else if (bytes.length > MAX_FILE_BYTES) {
+      row.notes.push('The document exceeds the 5 MiB file limit.')
     } else if (!/\.(pdf|docx)$/i.test(filename)) {
       row.notes.push('Use a PDF or DOCX document.')
     } else if (held.has(digest) || seen.has(digest)) {
@@ -81,14 +90,15 @@ export async function planRepositoryZip(c: Ctx, p: Record<string, unknown>, batc
         row.outcome = 'import'
         row.title = info.title
         row.type = info.type
-        row.counterparty = info.counterparty
+        row.counterparty = info.counterparty ?? 'Unknown counterparty'
         row.terms = info.terms
         row.notes = info.notes
         effects = []
-        const partyKey = info.counterparty.toLowerCase()
+        const name = info.counterparty ?? `Unknown counterparty (${batchId})`
+        const partyKey = name.toLowerCase()
         let party = parties.get(partyKey)
         if (!party) {
-          party = { id: crypto.randomUUID(), name: info.counterparty, version: 0 }
+          party = { id: crypto.randomUUID(), name, version: 0 }
           parties.set(partyKey, party)
           effects.push({ targetKind: 'party', targetId: party.id, value: {
             id: party.id, name: party.name, kind: 'other', tax_id: null, tax_id_kind: null, email: null,
@@ -117,7 +127,7 @@ export async function planRepositoryZip(c: Ctx, p: Record<string, unknown>, batc
             execution: null,
             terms: info.terms.map(term => ({
               id: crypto.randomUUID(), agreement_id: agreementId, ...term,
-              citation: json({ ...provenance, source: 'import-manifest', manifest: manifest?.filename }),
+              citation: json({ ...provenance, source: 'import-manifest', manifest: manifest?.filename, artifactId, sourceSha256: digest }),
               status: 'proposed', proposed_by: c.actor.id, proposal_id: null, confirmed_by: null, confirmed_at: null, supersedes_id: null,
               reason: 'Imported CSV value. Confirm against the original.', created_at: c.now,
             })).sort((left, right) => left.id.localeCompare(right.id)),

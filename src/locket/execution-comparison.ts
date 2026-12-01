@@ -10,14 +10,15 @@ export interface PdfComparison {
   reason?: string
 }
 
-async function pages(bytes: Uint8Array): Promise<string[]> {
+async function pages(bytes: Uint8Array, requestedPage?: number): Promise<string[]> {
   const pdf = await getDocumentProxy(bytes.slice(), {
     useWasm: false, useSystemFonts: false,
     disableFontFace: true, stopAtErrors: true, verbosity: 0,
   })
   try {
     const result: string[] = []
-    for (let page = 1; page <= pdf.numPages; page++) {
+    const lastPage = Math.min(requestedPage ?? pdf.numPages, pdf.numPages)
+    for (let page = requestedPage ?? 1; page <= lastPage; page++) {
       const content = await (await pdf.getPage(page)).getTextContent({ disableNormalization: true })
       result.push(content.items.flatMap(item => 'str' in item ? [item.str + (item.hasEOL ? '\n' : '')] : []).join(''))
     }
@@ -46,6 +47,12 @@ export async function compareExecutionPdf(approved: Uint8Array, signed: Uint8Arr
 /** The signed PDF's page texts, or null when any page has no readable text (OCR is not available). */
 export async function readablePages(bytes: Uint8Array): Promise<string[] | null> {
   try { const result = await pages(bytes); return result.length && result.every(page => normalized(page)) ? result : null }
+  catch { return null }
+}
+
+/** The selected page's text, null when unreadable, or undefined when the page does not exist. */
+export async function originalPdfPage(bytes: Uint8Array, page: number): Promise<string | null | undefined> {
+  try { return (await pages(bytes, page))[0] }
   catch { return null }
 }
 
