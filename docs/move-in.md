@@ -31,6 +31,24 @@ A batch holds at most 6 MB of files, and each file at most 5 MB. Split a larger 
 
 Locket never re-signs an imported agreement or makes a certificate in DocuSign's name.
 
+## Icertis Search Results CSV
+
+In Icertis Contract Intelligence, run an **Agreement** search. Use **Select
+Columns** to include **Agreement Code**, the agreement name, contract type and
+counterparty. Include **System ID**, **Status**, **Effective Date**, **Expiry
+Date**, **Contract Value** and **Currency** where available. Choose **Export →
+CSV**. Export up to 100 records per Locket batch. [Icertis export instructions](https://iciwikiapac.icertis.com/ICIHelp8.2/index.php?title=Export_Search_Results)
+
+In Locket, open **Imports → Move from Icertis or Agiloft**, choose **Icertis
+Contract Intelligence** and set **Read from** to **Search Results CSV only**.
+Upload the CSV, select its date order and choose **Review source**. Review
+contract types and tenant columns, map or skip any unmapped columns, then
+apply the dry run. Each eligible row becomes a restricted imported agreement.
+The source status stays in its history, and dates and amounts stay proposed
+pending original evidence. The original CSV stays in the owner’s journal.
+Use the documents-folder option below if signed originals are ready to import
+together with the metadata.
+
 ## Icertis and Agiloft
 
 Under **Imports**, choose **Move from Icertis or Agiloft**, supply the metadata

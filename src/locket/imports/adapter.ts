@@ -38,7 +38,7 @@ const downstream = ['lk_custom_values', 'lk_requirements', 'lk_comments', 'lk_de
 export interface AgreementValue {
   agreement: Row
   version: Row
-  execution: Row
+  execution: Row | null
   terms: Row[]
   customValues?: Row[]
   versions?: Row[]
@@ -113,14 +113,14 @@ export function locketTargets(kit = 'docusign-archive'): D1TargetAdapter {
         exact('lk_agreements', v.agreement),
         applied(kind, id, row.revision),
         exact('lk_versions', v.version),
-        exact('lk_executions', v.execution),
+        ...(v.execution ? [exact('lk_executions', v.execution)] : []),
         q(`(SELECT COUNT(*) FROM lk_versions WHERE agreement_id=?)=?`, id, 1+(v.versions?.length??0)),
         ...(v.versions??[]).map(version=>exact('lk_versions',version)),
-        q(`(SELECT COUNT(*) FROM lk_executions WHERE agreement_id=?)=1`, id),
+        q(`(SELECT COUNT(*) FROM lk_executions WHERE agreement_id=?)=?`, id, v.execution ? 1 : 0),
         q(`(SELECT json_group_array(json(t)) FROM (SELECT ${objectSql('lk_terms')} AS t FROM lk_terms WHERE agreement_id=? ORDER BY id))=?`, id, JSON.stringify(v.terms.map(t => JSON.parse(ordered('lk_terms', t))))),
         // Files added in Locket after import (imported=0) mean the agreement is in use.
         q('NOT EXISTS(SELECT 1 FROM lk_artifacts WHERE agreement_id=? AND imported=0)', id),
-        q("NOT EXISTS(SELECT 1 FROM lk_agreements a WHERE parent_id=? AND NOT EXISTS(SELECT 1 FROM lk_artifacts f WHERE f.agreement_id=a.id AND json_extract(f.provenance,'$.batch')=json_extract(?,'$.enterpriseImport.batch')))", id, v.version.fields??'{}'),
+        q("NOT EXISTS(SELECT 1 FROM lk_agreements a WHERE parent_id=? AND NOT EXISTS(SELECT 1 FROM lk_versions child WHERE child.agreement_id=a.id AND child.number=1 AND json_extract(child.fields,'$.enterpriseImport.batch')=json_extract(?,'$.enterpriseImport.batch')))", id, v.version.fields??'{}'),
         q('NOT EXISTS(SELECT 1 FROM lk_proposals WHERE agreement_id=?)', id),
         ...downstream.filter(t => t !== 'lk_custom_values' || !v.customValues).map(t => q(`NOT EXISTS(SELECT 1 FROM ${t} WHERE agreement_id=?)`, id)),
         ...(v.customValues ? [q(`(SELECT json_group_array(json(v)) FROM (SELECT ${objectSql('lk_custom_values')} AS v FROM lk_custom_values WHERE agreement_id=? ORDER BY field_id))=?`, id, JSON.stringify(v.customValues.map(t=>JSON.parse(ordered('lk_custom_values',t)))))] : []),
@@ -145,7 +145,7 @@ export function locketTargets(kit = 'docusign-archive'): D1TargetAdapter {
         return out
       }
       const v = row.value as unknown as AgreementValue
-      return [insert('lk_agreements', v.agreement), insert('lk_versions', v.version), ...(v.versions??[]).map(version=>insert('lk_versions',version)), insert('lk_executions', v.execution), ...v.terms.map(t => insert('lk_terms', t)), ...(v.customValues??[]).sort((a,b)=>String(a.field_id).localeCompare(String(b.field_id))).map(t=>insert('lk_custom_values',t)), mark]
+      return [insert('lk_agreements', v.agreement), insert('lk_versions', v.version), ...(v.versions??[]).map(version=>insert('lk_versions',version)), ...(v.execution ? [insert('lk_executions', v.execution)] : []), ...v.terms.map(t => insert('lk_terms', t)), ...(v.customValues??[]).sort((a,b)=>String(a.field_id).localeCompare(String(b.field_id))).map(t=>insert('lk_custom_values',t)), mark]
     },
     remove(_destination, kind, id) {
       const unmark = q('DELETE FROM lk_import_targets WHERE kind=? AND id=?', kind, id)
@@ -156,7 +156,8 @@ export function locketTargets(kit = 'docusign-archive'): D1TargetAdapter {
     },
     async list(db, destination) {
       const d = db as unknown as D1Database
-      const ids = (await d.prepare("SELECT DISTINCT a.id FROM lk_agreements a JOIN lk_artifacts f ON f.agreement_id=a.id WHERE f.source_system=? AND f.imported=1").bind(kit === 'docusign-archive' ? 'docusign' : kit).all<{ id: string }>()).results
+      const sourceIds = sourceAgreements(kit)
+      const ids = (await d.prepare(sourceIds.sql).bind(...(sourceIds.params ?? [])).all<{ id: string }>()).results
       const rows: TargetRow[] = []
       for (const { id } of ids) {
         const row = await adapter.read(db, destination, 'agreement', id)
@@ -165,8 +166,15 @@ export function locketTargets(kit = 'docusign-archive'): D1TargetAdapter {
       return rows
     },
     matchesCount(count) {
-      return q("(SELECT COUNT(DISTINCT agreement_id) FROM lk_artifacts WHERE source_system=? AND imported=1)=?", kit === 'docusign-archive' ? 'docusign' : kit, count)
+      const sourceIds = sourceAgreements(kit)
+      return q(`(SELECT COUNT(*) FROM (${sourceIds.sql}))=?`, ...(sourceIds.params ?? []), count)
     },
   }
   return adapter
+}
+
+function sourceAgreements(kit: string) {
+  const withFiles = 'SELECT DISTINCT a.id FROM lk_agreements a JOIN lk_artifacts f ON f.agreement_id=a.id WHERE f.source_system=? AND f.imported=1'
+  const searchExport = "SELECT agreement_id AS id FROM lk_versions WHERE number=1 AND kind='imported' AND json_extract(fields,'$.enterpriseImport.kit')='icertis' AND json_extract(fields,'$.enterpriseImport.source')='search-export'"
+  return q(kit === 'icertis' ? `${withFiles} UNION ${searchExport}` : withFiles, kit === 'docusign-archive' ? 'docusign' : kit)
 }

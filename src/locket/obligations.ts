@@ -56,6 +56,10 @@ export async function citation(c: Ctx, a: AgreementRow, value: unknown) {
   const page = cite.page === undefined || cite.page === null ? null : integer(cite, 'page', 1, 5000)
   const nativeBinding=cite.source==='pdf-text-rendition'||['renditionId','artifactId','sourceSha256','versionDigest'].some(key=>cite[key]!==undefined)
   const signed = await signedDocument(c, a)
+  if (!signed && a.status === 'imported' && await c.db.prepare(`SELECT 1 FROM lk_versions v
+    WHERE v.id=? AND json_extract(v.fields,'$.enterpriseImport.source')='search-export'
+      AND NOT EXISTS(SELECT 1 FROM lk_artifacts f WHERE f.version_id=v.id AND f.role IN ('original','signed'))`).bind(a.current_version_id).first())
+    fail('CITATION', 'This Icertis agreement has metadata only. Confirm terms against an original document.', 409)
   if(signed&&nativeBinding)fail('STALE','Signed execution evidence now takes precedence. Select a signed-document citation.',409)
   if (signed?.pages) {
     const found = quotedPage(signed.pages, quote, page)

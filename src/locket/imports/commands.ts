@@ -12,6 +12,7 @@ import { entityForNewAgreement, type EntityRow } from '../entities'
 import { KIT, MAPPING_VERSION, preview, readKitInput, type PreviewRow } from './docusign'
 import { previewEnterprise, confirmImportValue, remapEnterprise } from './enterprise'
 import { enterpriseKits } from './enterprise-source'
+import { freshIcertisIdentities } from './icertis-search'
 import { IRONCLAD, IRONCLAD_MAPPING, readIroncladInput, mappingCatalogue } from './ironclad'
 import { planIronclad } from './ironclad-plan'
 import type { Sql } from '../model'
@@ -210,7 +211,14 @@ const applyImport: Handler = async (c, p) => {
     const current = await c.db.prepare(`SELECT 1 WHERE ${guards.map(g=>`(${g.sql})`).join(' AND ')}`).bind(...guards.flatMap(g=>g.params)).first()
     if (!current) fail('IMPORT_STALE', 'A reviewed entity, field definition or counterparty changed. Run a new dry run.', 409)
     c.erasureChecks.push(...guards)
-    const selected = reviewed.rows.filter((r:any)=>r.outcome==='import').map((r:any)=>({id:r.sourceId,sha:r.documents.find((d:any)=>d.role==='signed').sha256}))
+    const rows = reviewed.rows.filter((r: any) => r.outcome === 'import')
+    if (batch.kit === 'icertis') {
+      const identities = freshIcertisIdentities(rows, batch.id)
+      if (!await c.db.prepare(`SELECT 1 WHERE ${identities.sql}`).bind(...identities.params).first())
+        fail('IMPORT_STALE', 'An Icertis source identity was imported after this review. Run a new dry run.', 409)
+      c.erasureChecks.push(identities)
+    }
+    const selected = rows.map((r:any)=>({id:r.sourceId,sha:r.documents.find((d:any)=>d.role==='signed')?.sha256 ?? null}))
     const fresh = sql("NOT EXISTS(SELECT 1 FROM lk_artifacts f JOIN json_each(?) source ON (f.source_system=? AND f.source_id=json_extract(source.value,'$.id')) OR (f.sha256=json_extract(source.value,'$.sha') AND f.role IN ('original','signed')) WHERE COALESCE(json_extract(f.provenance,'$.batch'),'')<>?)",json(selected),batch.kit,batch.id)
     if(!await c.db.prepare(`SELECT 1 WHERE ${fresh.sql}`).bind(...fresh.params).first())fail('IMPORT_STALE','A source identity or signed file was imported after this review. Run a new dry run; the journal retains any progress.',409)
     c.erasureChecks.push(fresh)
@@ -230,7 +238,7 @@ const applyImport: Handler = async (c, p) => {
     result: { batchId: batch.id, status: 'applied', job: { state: job.state, checkpoint: job.checkpoint, total: job.total } },
     writes: [sql("UPDATE lk_import_batches SET status='applied', applied_by=?, applied_at=?, version=version+1 WHERE id=?", c.actor.id, c.now, batch.id)],
     checks: [...checks, sql("EXISTS(SELECT 1 FROM lk_import_batches WHERE id=? AND status='previewed' AND version=?)", batch.id,batch.version)],
-    audit: [{ action: 'import.apply', summary: `Applied ${batch.source_label}: ${plural(summary.counts.import, 'agreement')} imported with original files and ${batch.kit===IRONCLAD?'labelled imported execution history':'certificates'}` },
+    audit: [{ action: 'import.apply', summary: `Applied ${batch.source_label}: ${plural(summary.counts.import, 'agreement')} imported${summary.source==='search-export'?' from Icertis search metadata':batch.kit===IRONCLAD?' with original files and labelled imported execution history':' with original files and certificates'}` },
       ...(batch.kit===IRONCLAD?(await c.db.prepare("SELECT DISTINCT agreement_id FROM lk_artifacts WHERE source_system='ironclad' AND json_extract(provenance,'$.batch')=? AND agreement_id IS NOT NULL").bind(batch.id).all<{agreement_id:string}>()).results.map(row=>({action:'import.agreement',agreementId:row.agreement_id,summary:`Imported Ironclad agreement from reviewed batch ${batch.id}; originals retained, signature evidence requires human review.`})):[])],
   }
 }

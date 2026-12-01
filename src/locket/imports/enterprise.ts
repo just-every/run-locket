@@ -6,13 +6,14 @@ import { entityForNewAgreement } from '../entities'
 import { customFields, customFieldChecks, fieldApplies } from '../custom-fields'
 import { normalizedValue } from '../custom-values'
 import { citation } from '../obligations'
-import { agreementGuards, bump, visibleAgreement } from '../records'
+import { agreementGuards, bump, versionDigest, visibleAgreement } from '../records'
 import { agreementReference, date, fail, integer, json, money, object, parse, sql, text, type Sql, type Role } from '../model'
 import { refuseErasedAddress } from '../erasure-addresses'
 import { relations } from '../family-relations'
 import { importContext } from './commands'
 import { enterpriseInput, type EnterpriseKit } from './enterprise-source'
 import { readTable } from './spreadsheet'
+import { freshIcertisIdentities, icertisSearchColumns, icertisSearchDate } from './icertis-search'
 
 export const destinations = ['id', 'code', 'title', 'type', 'status', 'counterparty', 'parent', 'relation', 'documents', 'effective_date', 'end_date', 'auto_renew', 'renewal_type', 'initial_term_months', 'renewal_term_months', 'renewals_allowed', 'notice_days', 'governing_law', 'payment_terms', 'value', 'currency', 'skip']
 const aliases: Record<string, string[]> = {
@@ -28,7 +29,12 @@ type Row = Record<string, any>
 export const previewEnterprise: Handler = async (c, p) => {
   requireRole(c.actor, may.imports, 'move archives in')
   const kit = p.kit as EnterpriseKit
+  const searchExport = p.source === 'search-export'
+  if (searchExport && kit !== 'icertis') fail('IMPORT_SOURCE', 'Search Results CSV is an Icertis source.')
   const input = await enterpriseInput(c, p, kit), entity = await entityForNewAgreement(c, p)
+  if (searchExport && (!/\.csv$/i.test(input.manifest.filename) || input.files.length))
+    fail('IMPORT_SOURCE', 'Choose the Icertis Search Results CSV by itself.')
+  const restricted = searchExport || p.restricted === true
   if (input.files.some(f=>f.bytes.length>5*1024*1024 || /[\x00-\x1f]/.test(f.path) || f.path.split('/').some(s=>s==='.' || s==='..'))) fail('IMPORT_FILES','Use plain relative paths and files no larger than 5 MB.',413)
   c.erasureChecks=[...(c.erasureChecks??[]),...await refuseErasedAddress(c,'import.preview',{manifest:{base64:encodeBase64(input.manifest.bytes)},files:input.files.map(f=>({path:f.path,base64:encodeBase64(f.bytes)}))})]
   const table = readTable(input.manifest.filename, input.manifest.bytes)
@@ -40,14 +46,19 @@ export const previewEnterprise: Handler = async (c, p) => {
     : sql('NOT EXISTS(SELECT 1 FROM lk_entities)')]
   const supplied = p.mapping === undefined ? {} : object(p.mapping, 'mapping'), mapping: Record<string, string> = {}
   for (const column of table.header) {
-    const target = supplied[column] ?? Object.entries(aliases).find(([, names]) => names.some(n => n.toLowerCase() === column.toLowerCase()))?.[0] ?? 'unmapped'
+    const defaultTarget = (searchExport ? icertisSearchColumns.get(column.toLowerCase()) : undefined)
+      ?? Object.entries(aliases).find(([, names]) => names.some(n => n.toLowerCase() === column.toLowerCase()))?.[0]
+    const suggested = searchExport && defaultTarget && Object.values(mapping).includes(defaultTarget) ? undefined : defaultTarget
+    const target = Object.hasOwn(supplied, column) ? supplied[column] : suggested ?? 'unmapped'
     if (typeof target !== 'string' || ![...destinations, 'unmapped'].includes(target) && !fields.some(f => `custom:${f.id}` === target)) fail('IMPORT_MAPPING', `Choose a known field or skip for ${column}.`)
     mapping[column] = target
   }
   if (Object.keys(supplied).some(k => !table.header.includes(k))) fail('IMPORT_MAPPING', 'The mapping names a column absent from this source.')
   const targets = Object.values(mapping).filter(v => !['unmapped', 'skip'].includes(v))
   if (new Set(targets).size !== targets.length) fail('IMPORT_MAPPING', 'Map each destination only once.')
-  const missingMappings = ['id','title','type','status','counterparty'].filter(required=>!targets.includes(required))
+  const requiredMappings = searchExport ? ['title', 'type', 'counterparty'] : ['id', 'title', 'type', 'status', 'counterparty']
+  const missingMappings = requiredMappings.filter(required => !targets.includes(required))
+  if (searchExport && !targets.includes('code') && !targets.includes('id')) missingMappings.push('code or id')
   const typeMapping = p.typeMapping === undefined ? {} : object(p.typeMapping, 'typeMapping')
   const fileRoles = { ...input.sourceRoles, ...(p.fileRoles === undefined ? {} : object(p.fileRoles, 'fileRoles')) }
   if (Object.values(fileRoles).some(v => !['signed', 'version', 'attachment', 'certificate'].includes(String(v)))) fail('IMPORT_MAPPING', 'Choose signed, version, attachment or certificate for each file field.')
@@ -60,7 +71,8 @@ export const previewEnterprise: Handler = async (c, p) => {
   const parties = new Map<string,string>(), partySnapshots = new Map<string,unknown>()
   for (const [index, raw] of table.rows.entries()) {
     const values = Object.fromEntries(Object.entries(mapping).filter(([, target]) => !['unmapped', 'skip'].includes(target)).map(([column, target]) => [target, raw[column] ?? '']))
-    const id = values.id?.trim() ?? '', type = String(typeMapping[values.type] ?? (types.includes(values.type?.toLowerCase()) ? values.type.toLowerCase() : ''))
+    const id = values.id || (searchExport ? values.code : '') || ''
+    const type = String(typeMapping[values.type] ?? (types.includes(values.type?.toLowerCase()) ? values.type.toLowerCase() : searchExport && values.type?.toLowerCase() === 'order form' ? 'order_form' : ''))
     if (id && !ids.has(id)) ids.set(id, crypto.randomUUID())
     const notes: string[] = []
     let outcome = 'import'
@@ -69,31 +81,45 @@ export const previewEnterprise: Handler = async (c, p) => {
     const role = (path: string) => String(fileRoles[path] ?? fileRoles[path.split('/')[1]] ?? (path.toLowerCase().endsWith('.pdf') && !/certificate|summary/i.test(path) ? 'version' : /certificate|summary/i.test(path) ? 'certificate' : 'attachment'))
     const primary = matched.find(f => role(f.path) === 'signed')
     if (missingMappings.length || !id || !values.title || !values.counterparty) { outcome = 'missing'; notes.push('Identity, title and counterparty are required.') }
-    else if (seen.has(id)) { outcome = 'duplicate'; notes.push('Repeated source identity.') }
-    else if (!signedStatuses.some(s => s.toLowerCase() === values.status?.toLowerCase())) { outcome = 'skip'; notes.push('This source status was not declared signed; no execution will be invented.') }
+    else if (seen.has(id) || searchExport && seen.has(values.code)) { outcome = 'duplicate'; notes.push('Repeated source identity.') }
+    else if (!searchExport && !signedStatuses.some(s => s.toLowerCase() === values.status?.toLowerCase())) { outcome = 'skip'; notes.push('This source status was not declared signed; no execution will be invented.') }
     else if (/[\/\x00-\x1f]/.test(id) || id==='.' || id==='..') { outcome='missing'; notes.push('Use a plain source identity without path separators.') }
     else if (!types.includes(type)) { outcome = 'missing'; notes.push('Map this source contract type to a Locket agreement type.') }
-    else if (!primary || !isPdf(primary)) { outcome = 'missing'; notes.push('No signed PDF was explicitly identified. Map the executed copy as signed; source versions are never promoted automatically.') }
     else {
-      const held = await c.db.prepare('SELECT 1 FROM lk_artifacts WHERE (source_system=? AND source_id=?) OR (sha256=? AND role IN (\'original\',\'signed\')) LIMIT 1').bind(kit, id, primary.sha256).first()
-      if (held || digests.has(primary.sha256)) { outcome = 'duplicate'; notes.push('The source identity or signed bytes are already held.') }
-      else digests.add(primary.sha256)
+      const identity = kit === 'icertis' ? freshIcertisIdentities([{ sourceId: id, code: values.code }], batchId) : null
+      const alreadyImported = identity && !await c.db.prepare(`SELECT 1 WHERE ${identity.sql}`).bind(...identity.params).first()
+      if (alreadyImported) { outcome = 'duplicate'; notes.push('The Icertis source identity is already held.') }
+      else if (searchExport) notes.push('No original supplied. Agreement metadata only.')
+      else if (!primary || !isPdf(primary)) { outcome = 'missing'; notes.push('No signed PDF was explicitly identified. Map the executed copy as signed; source versions are never promoted automatically.') }
+      else {
+        const held = await c.db.prepare("SELECT 1 FROM lk_artifacts WHERE (source_system=? AND source_id=?) OR (sha256=? AND role IN ('original','signed')) LIMIT 1").bind(kit, id, primary.sha256).first()
+        if (held || digests.has(primary.sha256)) { outcome = 'duplicate'; notes.push('The source identity or signed bytes are already held.') }
+        else digests.add(primary.sha256)
+      }
     }
     if(matched.filter(f=>role(f.path)==='signed').length>1){outcome='missing';notes.push('Multiple files were mapped as the signed agreement. Choose one exact signed path and map the others as source versions or supporting files.')}
-    if (id) seen.add(id)
-    if(values.value && !values.currency){outcome='missing';notes.push('Map a currency for the source amount; no currency will be assumed.')}
+    if (id && !searchExport) seen.add(id)
+    const duplicateSearchRow = searchExport && outcome === 'duplicate'
+    if (!duplicateSearchRow && values.value && !values.currency){outcome='missing';notes.push('Map a currency for the source amount; no currency will be assumed.')}
     const proposed: { key: string; value: string; column: string }[] = []
     for (const [key, rawValue] of Object.entries(values)) {
+      if (duplicateSearchRow) break
       if (!rawValue || !['effective_date', 'end_date', 'auto_renew', 'renewal_type', 'initial_term_months', 'renewal_term_months', 'renewals_allowed', 'notice_days', 'governing_law', 'payment_terms', 'value', 'currency'].includes(key) && !key.startsWith('custom:')) continue
       let value = rawValue
       try {
         if (key.endsWith('_date')) {
-          if (/^\d+(\.\d+)?$/.test(value)) value = new Date(Date.UTC(1899, 11, 30) + Number(value) * 86400000).toISOString().slice(0, 10)
-          value = date({ value }, 'value')
+          if (searchExport) value = icertisSearchDate(value, input.dateFormat)
+          else {
+            if (/^\d+(\.\d+)?$/.test(value)) value = new Date(Date.UTC(1899, 11, 30) + Number(value) * 86400000).toISOString().slice(0, 10)
+            value = date({ value }, 'value')
+          }
         } else if (['initial_term_months', 'renewal_term_months', 'renewals_allowed', 'notice_days'].includes(key)) value = String(integer({ value: Number(value) }, 'value', key.endsWith('months') ? 1 : 0, key === 'notice_days' ? 730 : key === 'initial_term_months' ? 1200 : key === 'renewal_term_months' ? 120 : 100000))
         else if (key === 'auto_renew') { value = value.toLowerCase(); if (!['yes', 'no'].includes(value)) throw Error() }
         else if (key === 'renewal_type' && !['fixed', 'auto_renew', 'evergreen', 'optional'].includes(value)) throw Error()
-        else if (key === 'value') money({ value }, 'value')
+        else if (key === 'value') {
+          if (searchExport && /^\d{1,3}(,\d{3})+(\.\d{1,2})?$/.test(value)) value = value.replaceAll(',', '')
+          money({ value }, 'value')
+        }
         else if (key === 'currency' && !/^[A-Z]{3}$/.test(value)) throw Error()
         else if (key.startsWith('custom:')) {
           const field = fields.find(f => 'custom:' + f.id === key)!
@@ -103,6 +129,10 @@ export const previewEnterprise: Handler = async (c, p) => {
         }
         proposed.push({ key: ['value', 'currency'].includes(key) ? 'import:' + key : key, value, column: Object.keys(mapping).find(k => mapping[k] === key)! })
       } catch { outcome = 'missing'; notes.push(`Invalid ${key}; correct the source or mapping before applying.`) }
+    }
+    if (searchExport && outcome === 'import') {
+      seen.add(id)
+      if (values.code) seen.add(values.code)
     }
     rows.push({ row: index + 2, sourceId: id, code: values.code ?? null, subject: values.title, counterparty: values.counterparty, type, status: values.status, parentSourceId: values.parent ?? null, relation: values.relation || (type === 'amendment' ? 'amends' : 'order_under'), outcome, notes, documents: matched.map(f => ({ path: f.path, sha256: f.sha256, size: f.bytes.length, role: f === primary ? 'signed' : role(f.path) })), proposed, values })
   }
@@ -114,9 +144,11 @@ export const previewEnterprise: Handler = async (c, p) => {
     if (visiting.has(r.sourceId)) fail('IMPORT_FAMILY', 'The source contains a family cycle; correct it before applying.')
     visiting.add(r.sourceId)
     if (r.outcome === 'import' && r.parentSourceId) {
-      const parent = rows.find(p => p.sourceId === r.parentSourceId)
+      const parent = searchExport
+        ? rows.find(p => p.outcome === 'import' && (p.sourceId === r.parentSourceId || p.code === r.parentSourceId))
+        : rows.find(p => p.sourceId === r.parentSourceId)
       if (!parent || parent.outcome !== 'import' || !relations.includes(r.relation)) { r.outcome = 'missing'; r.notes.push('The parent and relation must be importable in the same reviewed batch.') }
-      else visit(parent)
+      else { visit(parent); r.parentSourceId = parent.sourceId }
       if (parent?.outcome !== 'import') r.outcome = 'missing'
     }
     visiting.delete(r.sourceId); visited.add(r); ordered.push(r)
@@ -147,7 +179,7 @@ export const previewEnterprise: Handler = async (c, p) => {
       }
       parties.set(partyName, partyId)
     }
-    const docs = r.documents as Row[], signed = docs.find(d => d.role === 'signed')!, certificate = docs.find(d => d.role === 'certificate'), versions: Row[] = []
+    const docs = r.documents as Row[], signed = docs.find(d => d.role === 'signed'), certificate = docs.find(d => d.role === 'certificate'), versions: Row[] = []
     const artifactEffects: TargetEffect[] = []
     for (const d of docs) {
       const artifactId = crypto.randomUUID(); d.artifactId = artifactId
@@ -162,10 +194,12 @@ export const previewEnterprise: Handler = async (c, p) => {
       artifactEffects.push({ targetKind: 'artifact', targetId: artifactId, value: { id: artifactId, agreement_id: id, version_id: vId, role: d.role === 'version' ? 'original' : d.role, filename: d.path.split('/').pop(), media_type: mediaType, size: f.bytes.length, sha256: f.sha256, source_system: kit, source_id: r.sourceId, provenance: json({ kit, batch: batchId, path: d.path, sourceId: r.sourceId, code: r.code, manifestRow: r.row, imported: true }), imported: 1, uploaded_by: c.actor.id, uploaded_at: c.now }, attachment: { base64: encodeBase64(f.bytes), sha256: f.sha256, mediaType } })
     }
     const terms = r.proposed.map((t: any) => ({ id: crypto.randomUUID(), agreement_id: id, key: t.key, value: t.value, citation: json({ source: 'import-manifest', kit, sourceId: r.sourceId, code: r.code, row: r.row, column: t.column, ...(t.key.startsWith('custom:') ? {definitionVersion: fields.find(f=>'custom:'+f.id===t.key)?.version} : {}), note: 'Imported metadata, not checked against the signed document.' }), status: 'proposed', proposed_by: c.actor.id, proposal_id: null, confirmed_by: null, confirmed_at: null, supersedes_id: null, reason: 'Confirm against the original signed document before use.', created_at: c.now })).sort((a: any, b: any) => a.id.localeCompare(b.id))
+    const versionFields = { enterpriseImport: { kit, sourceId: r.sourceId, code: r.code, batch: batchId,
+      ...(searchExport ? { source: 'search-export', status: r.status || null, row: r.row, manifestSha256: input.manifest.sha256 } : {}) } }
     effects.push({ targetKind: 'agreement', targetId: id, value: {
-      agreement: { id, reference: agreementReference(id), title: r.subject, type: r.type, party_id: partyId, value_cents: null, currency: 'USD', owner_id: c.actor.id, requester_id: c.actor.id, status: 'imported', restricted: p.restricted === true ? 1 : 0, needed_by: null, start_date: null, timezone: entity?.timezone ?? 'America/New_York', entity_id: entity?.id ?? null, parent_id: r.parentSourceId ? ids.get(r.parentSourceId) : null, relation: r.parentSourceId ? r.relation : null, origin: 'legacy', current_version_id: versionId, created_at: c.now, updated_at: c.now, version: 1 },
-      version: { id: versionId, agreement_id: id, number: 1, kind: 'imported', label: `Imported ${kit} ${r.sourceId}${r.code ? ' / ' + r.code : ''}`, template_version_id: null, fields: json({ enterpriseImport: { kit, sourceId: r.sourceId, code: r.code, batch: batchId } }), text: null, text_source: 'none', digest: signed.sha256, created_by: c.actor.id, created_at: c.now }, versions,
-      execution: { id: crypto.randomUUID(), agreement_id: id, package_id: null, provider: kit, envelope_id: r.sourceId, signed_artifact_id: signed.artifactId, certificate_artifact_id: certificate?.artifactId ?? null, signers: '[]', executed_on: '', imported: 1, checks: json([{ check: 'imported', ok: true, detail: 'Source marked signed; imported history only. Signers and legal validity remain unverified.' }]), status: 'needs_review', resolution: null, resolved_by: null, recorded_by: c.actor.id, recorded_at: c.now }, terms,
+      agreement: { id, reference: agreementReference(id), title: r.subject, type: r.type, party_id: partyId, value_cents: null, currency: 'USD', owner_id: c.actor.id, requester_id: c.actor.id, status: 'imported', restricted: restricted ? 1 : 0, needed_by: null, start_date: null, timezone: entity?.timezone ?? 'America/New_York', entity_id: entity?.id ?? null, parent_id: r.parentSourceId ? ids.get(r.parentSourceId) : null, relation: r.parentSourceId ? r.relation : null, origin: 'legacy', current_version_id: versionId, created_at: c.now, updated_at: c.now, version: 1 },
+      version: { id: versionId, agreement_id: id, number: 1, kind: 'imported', label: `Imported ${kit} ${r.sourceId}${r.code && r.code !== r.sourceId ? ' / ' + r.code : ''}`, template_version_id: null, fields: json(versionFields), text: null, text_source: 'none', digest: signed?.sha256 ?? await versionDigest({ agreementId: id, number: 1, files: [], text: null, fields: versionFields }), created_by: c.actor.id, created_at: c.now }, versions,
+      execution: signed ? { id: crypto.randomUUID(), agreement_id: id, package_id: null, provider: kit, envelope_id: r.sourceId, signed_artifact_id: signed.artifactId, certificate_artifact_id: certificate?.artifactId ?? null, signers: '[]', executed_on: '', imported: 1, checks: json([{ check: 'imported', ok: true, detail: 'Source marked signed; imported history only. Signers and legal validity remain unverified.' }]), status: 'needs_review', resolution: null, resolved_by: null, recorded_by: c.actor.id, recorded_at: c.now } : null, terms,
     } as any }, ...artifactEffects)
     planned.set(sourceId, effects)
   }
@@ -186,8 +220,8 @@ export const previewEnterprise: Handler = async (c, p) => {
   context.reviewedFingerprint = plan.fingerprint
   const job = await createD1ImportJob(plan, context)
   const orphans = input.files.filter(f => !used.has(f.path) && !f.path.startsWith('_api/') && !f.path.startsWith('_source/')).map(f => f.path)
-  const counts = { rows: rows.length, import: rows.filter(r => r.outcome === 'import').length, skip: rows.filter(r => r.outcome === 'skip').length, duplicate: rows.filter(r => r.outcome === 'duplicate').length, missing: rows.filter(r => r.outcome === 'missing').length, orphanFiles: orphans.length, withoutCertificate: rows.filter(r => r.outcome === 'import' && !r.documents.some((d: Row) => d.role === 'certificate')).length }
-  const summary = { rows, orphans, counts, mapping, unmapped, missingMappings, typeMapping: Object.fromEntries([...new Set(table.rows.map(r => r[Object.keys(mapping).find(k => mapping[k] === 'type')!] ?? ''))].map(t => [t, typeMapping[t] ?? (types.includes(t.toLowerCase()) ? t.toLowerCase() : '')])), fileRoles, signedStatuses, entityId: entity?.id, restricted: p.restricted === true, guards: checks, api: input.api ?? null, fields: fields.map(f => ({ id: f.id, version: f.version })), fingerprint: plan.fingerprint, jobId: job.id, manifest: { filename: input.manifest.filename, sha256: input.manifest.sha256, columns: table.header } }
+  const counts = { rows: rows.length, import: rows.filter(r => r.outcome === 'import').length, skip: rows.filter(r => r.outcome === 'skip').length, duplicate: rows.filter(r => r.outcome === 'duplicate').length, missing: rows.filter(r => r.outcome === 'missing').length, orphanFiles: orphans.length, withoutCertificate: rows.filter(r => r.outcome === 'import' && r.documents.some((d: Row) => d.role === 'signed') && !r.documents.some((d: Row) => d.role === 'certificate')).length }
+  const summary = { rows, orphans, counts, mapping, unmapped, missingMappings, typeMapping: Object.fromEntries(rows.map(r => [r.values.type ?? '', r.type])), fileRoles, signedStatuses, entityId: entity?.id, restricted, ...(searchExport ? { source: 'search-export', dateFormat: input.dateFormat } : {}), guards: checks, api: input.api ?? null, fields: fields.map(f => ({ id: f.id, version: f.version })), fingerprint: plan.fingerprint, jobId: job.id, manifest: { filename: input.manifest.filename, sha256: input.manifest.sha256, columns: table.header } }
   return { allowed: may.imports, result: { batchId, counts, fingerprint: plan.fingerprint }, checks, writes: [sql('INSERT INTO lk_import_batches VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,1)', batchId, kit, 'previewed', input.label, json(summary), plan.fingerprint, job.id, c.actor.id, c.now, null, null, null, null, null)], audit: [{ action: 'import.preview', summary: `Reviewed ${kit} ${input.label}: ${counts.import} importable, ${unmapped.length} unmapped fields. Originals retained; no agreements written.` }] }
 }
 
@@ -234,5 +268,5 @@ export const remapEnterprise: Handler = async (c, p) => {
   const summary = parse<any>(batch.preview), originals = await readD1ImportOriginals(batch.job_id,importContext(c,batch.id,batch.kit))
   const manifest = originals.find(o=>o.name===summary.manifest.filename && o.original.status==='retained')
   if (!manifest || manifest.original.status!=='retained') fail('IMPORT_SOURCE','The retained source is unavailable.',409)
-  return previewEnterprise(c,{...p,kit:batch.kit,label:batch.source_label+' (revised mapping)',entityId:summary.entityId,restricted:summary.restricted,source:'export',dateFormat:'iso',manifest:{filename:manifest.name,base64:manifest.original.base64},files:originals.filter(o=>o!==manifest&&o.kind==='artifact'&&o.original.status==='retained').map(o=>({path:o.name,base64:o.original.status==='retained'?o.original.base64:''})),fileRoles:p.fileRoles??summary.fileRoles,typeMapping:p.typeMapping??summary.typeMapping,signedStatuses:p.signedStatuses??summary.signedStatuses})
+  return previewEnterprise(c,{...p,kit:batch.kit,label:batch.source_label+' (revised mapping)',entityId:summary.entityId,restricted:summary.restricted,source:summary.source ?? 'export',dateFormat:summary.dateFormat ?? 'iso',manifest:{filename:manifest.name,base64:manifest.original.base64},files:originals.filter(o=>o!==manifest&&o.kind==='artifact'&&o.original.status==='retained').map(o=>({path:o.name,base64:o.original.status==='retained'?o.original.base64:''})),fileRoles:p.fileRoles??summary.fileRoles,typeMapping:p.typeMapping??summary.typeMapping,signedStatuses:p.signedStatuses??summary.signedStatuses})
 }

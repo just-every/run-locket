@@ -1,0 +1,112 @@
+import assert from 'node:assert/strict'
+import { readFile } from 'node:fs/promises'
+import test from 'node:test'
+import { file } from './files.mjs'
+import { installation } from './harness.mjs'
+
+const fixture = await readFile(new URL('../fixtures/icertis-search-results/Agreements.csv', import.meta.url))
+const payload = {
+  kit: 'icertis',
+  source: 'search-export',
+  label: 'Icertis agreements',
+  dateFormat: 'mdy',
+  manifest: file('Agreements.csv', fixture),
+  files: [],
+  restricted: false,
+}
+const getBatch = async (owner, id) => (await owner.state()).imports.find(b => b.id === id)
+const search = async (actor, query) => (await (await actor.request('/api/locket/search?q=' + encodeURIComponent(query))).json()).results
+const move = async (owner, type, id, args, done) => {
+  for (let i = 0; i < 30; i++) {
+    const batch = await getBatch(owner, id)
+    const result = await owner.command(type, { batchId: id, version: batch.version, ...args })
+    if (result.status === done) return
+  }
+  assert.fail(type + ' did not finish')
+}
+
+test('Icertis Search Results CSV imports restricted metadata through review, guarded apply and undo', async () => {
+  const company = await installation()
+  const otherCompany = await installation({ bindings: { OWNER_EMAIL: 'other-owner@example.test' } })
+  try {
+    const { owner } = company
+    const viewer = await company.invite('viewer@example.test', 'viewer')
+    await viewer.command('import.preview', payload, { error: 'FORBIDDEN' })
+    const draft = await owner.command('import.preview', payload)
+    assert.deepEqual(draft.counts, { rows: 16, import: 12, skip: 0, duplicate: 1, missing: 3, orphanFiles: 0, withoutCertificate: 0 })
+    const batch = await getBatch(owner, draft.batchId)
+    const review = JSON.parse(batch.preview)
+    assert.deepEqual(review.unmapped, ['Business Unit'])
+    assert.ok(review.rows[12].notes.some(note => /Repeated source identity/.test(note)))
+    assert.ok(review.rows[13].notes.some(note => /Identity, title and counterparty/.test(note)))
+    assert.ok(review.rows[14].notes.some(note => /Identity, title and counterparty/.test(note)))
+    assert.ok(review.rows[15].notes.some(note => /Invalid effective_date/.test(note)))
+    assert.equal((await owner.state()).agreements.length, 0)
+    await owner.command('import.apply', { batchId: batch.id, version: batch.version, fingerprint: batch.fingerprint }, { error: 'IMPORT_MAPPING' })
+    const mapping = { ...review.mapping, 'Business Unit': 'skip' }
+    const reviewed = await owner.command('import.remap', { batchId: batch.id, version: batch.version, mapping })
+    const competing = await owner.command('import.preview', { ...payload, mapping })
+    await move(owner, 'import.apply', reviewed.batchId, { fingerprint: reviewed.fingerprint }, 'applied')
+    await owner.command('import.apply', { batchId: competing.batchId, version: 1, fingerprint: competing.fingerprint }, { error: 'IMPORT_STALE' })
+
+    const state = await owner.state()
+    assert.equal(state.agreements.length, 12)
+    assert.ok(state.agreements.every(a => a.status === 'imported' && a.restricted === 1 && a.value_cents === null))
+    assert.equal(state.executions.length, 0)
+    assert.equal(state.artifacts.length, 0)
+    assert.equal(state.renewals.length, 0)
+    const hosting = state.agreements.find(a => a.title === 'Cloud hosting, "North America"')
+    const amendment = state.agreements.find(a => a.title === 'Cloud hosting amendment')
+    assert.equal(state.parties.find(p => p.id === hosting.party_id).name, 'Café Nuage, Inc.')
+    assert.equal(amendment.parent_id, hosting.id)
+    assert.equal(amendment.relation, 'amends')
+    assert.equal(state.agreements.find(a => a.title === 'Retail fixtures order').type, 'order_form')
+    const draftAgreement = state.agreements.find(a => a.title === '予備部品 supply agreement')
+    assert.equal(JSON.parse(state.versions.find(v => v.agreement_id === draftAgreement.id).fields).enterpriseImport.status, 'Draft')
+    const terms = state.terms.filter(t => t.agreement_id === hosting.id)
+    assert.ok(terms.every(t => t.status === 'proposed'))
+    assert.deepEqual(Object.fromEntries(terms.map(t => [t.key, t.value])), {
+      effective_date: '2024-02-29',
+      end_date: '2027-02-28',
+      'import:value': '125500.50',
+      'import:currency': 'USD',
+    })
+    const citation = { quote: 'This is not evidence from a document.', page: 1 }
+    await owner.command('term.decide', { agreementId: hosting.id, termId: terms.find(t => t.key === 'end_date').id, decision: 'confirm', citation }, { error: 'CITATION' })
+    await owner.command('import.value.confirm', { agreementId: hosting.id, termId: terms.find(t => t.key === 'import:value').id, citation }, { error: 'CITATION' })
+
+    for (const id of ['ICIMSA000120', '84cced84-3fa8-4b47-b21e-91d535d6a120']) {
+      assert.deepEqual((await search(owner, id)).map(a => a.id), [hosting.id])
+      assert.deepEqual(await search(viewer, id), [])
+      assert.deepEqual(await search(otherCompany.owner, id), [])
+    }
+    assert.equal((await viewer.state()).imports.length, 0)
+    assert.equal((await otherCompany.owner.state()).imports.length, 0)
+    await otherCompany.owner.command('import.apply', { batchId: reviewed.batchId, version: 1, fingerprint: reviewed.fingerprint }, { error: 'NOT_FOUND' })
+    const otherBatch = await otherCompany.owner.command('import.preview', { ...payload, mapping })
+    assert.equal(otherBatch.counts.import, 12)
+    await move(otherCompany.owner, 'import.apply', otherBatch.batchId, { fingerprint: otherBatch.fingerprint }, 'applied')
+    const [otherHosting] = await search(otherCompany.owner, 'ICIMSA000120')
+    assert.ok(otherHosting)
+    assert.notEqual(otherHosting.id, hosting.id)
+
+    const repeated = await owner.command('import.preview', { ...payload, mapping })
+    assert.equal(repeated.counts.import, 0)
+    assert.equal(repeated.counts.duplicate, 13)
+    await move(owner, 'import.apply', repeated.batchId, { fingerprint: repeated.fingerprint }, 'applied')
+    assert.equal((await owner.state()).agreements.length, 12)
+
+    const original = async () => {
+      const archive = await (await owner.request('/api/locket/export')).json()
+      return archive.importJournal.find(j => j.batchId === reviewed.batchId).originals.find(o => o.name === 'Agreements.csv')
+    }
+    assert.deepEqual(Buffer.from((await original()).original.base64, 'base64'), fixture)
+    await move(owner, 'import.undo', reviewed.batchId, { reason: 'Unused trial batch' }, 'undone')
+    assert.equal((await owner.state()).agreements.length, 0)
+    assert.deepEqual((await search(otherCompany.owner, 'ICIMSA000120')).map(a => a.id), [otherHosting.id])
+    assert.deepEqual(Buffer.from((await original()).original.base64, 'base64'), fixture)
+    assert.equal((await owner.command('import.preview', { ...payload, mapping })).counts.import, 12)
+  } finally {
+    await Promise.all([company.close(), otherCompany.close()])
+  }
+})
