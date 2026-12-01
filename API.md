@@ -276,14 +276,17 @@ drafting workflow. The native intake form and custom field requirements apply
 when creating the amendment.
 
 - `renewal.mandate.set {briefId, revision, templateVersionId, targetPrice, maximumPrice, minimumMonths, maximumMonths, clauseLimits}` saves a new revision. Start at revision `0`. Limits map each placed clause key to its allowed variant IDs.
-- `renewal.counter.record {briefId, mandateId, previousRoundId?, annualPrice, termMonths, clauseChoices, counterReference}` records the supplier's exact structured offer and a correspondence excerpt or reference. Each clause choice is a template variant ID or `null` for other wording. A price above the walk-away, a term outside the range, or a disallowed choice escalates for the decision-maker. An in-range response keeps the offered term and wording. It keeps a price at or below target and otherwise proposes the midpoint, rounded down to a cent.
+- `renewal.offer.propose {briefId, mandateId, termMonths, clauseChoices}` drafts a first offer using the target annual price. The selected term and each clause position must fit the current mandate. The draft enters the same review as a counteroffer response.
+- `renewal.counter.record {briefId, mandateId, previousRoundId?, annualPrice, termMonths, clauseChoices, counterReference, additionalChanges?}` records the supplier's exact structured offer and a correspondence excerpt or reference. Each clause choice is a template variant ID or `null` for other wording. A price above the walk-away, a term outside the range, a disallowed choice, or `additionalChanges:true` escalates for the decision-maker without a reply draft. An in-range response keeps the offered term and wording. It keeps a price at or below target and otherwise proposes the midpoint, rounded down to a cent.
 - `renewal.response.review {briefId, mandateId, roundId, decision:approve|reject, reason?}` records the human's decision on the exact pending response. Rejections require a reason. Resolve a pending response before recording another counteroffer or revising the mandate.
-- `renewal.offer.accept {briefId, mandateId, roundId, offer:counteroffer|response, acceptanceReference, formVersionId?, formAnswers?, customValues?}` records which in-range terms the parties accepted after response approval. The command creates one linked, restricted amendment draft for the current renewal term and fills it from the selected offer. It follows the existing agreement approval and manual signature steps. The governing family value can be selected from the signed evidence through the usual cited confirmation.
+- `renewal.response.sent {briefId, mandateId, roundId, sentReference}` records manual sending of the current approved draft. Keep a sent-item reference or excerpt. New rounds retain the exact draft text and who recorded sending and when.
+- `renewal.offer.accept {briefId, mandateId, roundId, offer:counteroffer|response, acceptanceReference, formVersionId?, formAnswers?, customValues?}` records which in-range terms the parties accepted after response approval. Acceptance of Locket's proposal requires a sending record. The command creates one linked, restricted amendment draft for the current renewal term and fills it from the selected offer. It follows the existing agreement approval and manual signature steps. The governing family value can be selected from the signed evidence through the usual cited confirmation.
 
 Negotiation reads are limited to the owner and named approver with full field
-access and access to the brief's source agreements. The screen keeps earlier
-mandates and rounds for review. Supplier messages, replies and acceptance are
-handled outside this workflow and recorded by a person.
+access and access to the brief's source agreements. Linked amendments inherit
+those source-access requirements on every read. The screen keeps earlier
+mandates and rounds for review. A person sends approved messages outside
+Locket and records sending, replies, and acceptance in Locket.
 
 ### Word-authored templates
 
