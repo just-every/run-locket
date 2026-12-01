@@ -1,7 +1,8 @@
 import { file, pdf } from './files.mjs'
 export const minute = 60_000
 export const base = Date.parse('2026-10-22T12:00:00Z')
-export const find = async (client, id) => (await client.state()).agreements.find(a => a.id === id)
+export const find = async (client, id) =>
+  client.readFixtureAgreement ? client.readFixtureAgreement(id) : (await client.state()).agreements.find(a => a.id === id)
 export async function request(client, title, extra = {}) {
   return client.command('request.create', { title, type: 'nda', party: { name: 'Northwind Health', kind: 'customer' }, file: file('nda.pdf', pdf(`Mutual confidentiality agreement. ${title}`)), text: `Mutual confidentiality agreement. ${title}`, ...extra })
 }
@@ -30,23 +31,31 @@ export async function stage(client, id, name, opts = {}) {
 }
 
 export async function timedRequests(h, count = 20, { late = 0 } = {}) {
+  // Every transition still goes through the public command door. Fixture
+  // setup only needs the current revision and due date, so it can avoid
+  // loading the growing workspace before every transition.
+  const client = {
+    ...h.owner,
+    readFixtureAgreement: id => h.db.prepare('SELECT version, current_version_id FROM lk_agreements WHERE id=?').bind(id).first(),
+  }
+  const deadline = h.db.prepare('SELECT due_at FROM lk_request_work WHERE agreement_id=?')
   const ids = [], signatureDurations = []
   let lastFinish = 0
   for (let i = 1; i <= count; i++) {
     // Independent agreements overlap in time, as real requests do.
     const start = base + i * 120 * minute
     await h.setTime(start)
-    const a = await request(h.owner, `synthetic-locket-${i}`); ids.push(a.id)
-    await h.setTime(start + i * minute); await stage(h.owner,a.id,'drafting')
-    await h.setTime(start + 2 * i * minute); await stage(h.owner,a.id,'negotiation')
-    await h.setTime(start + 3 * i * minute); await submit(h.owner, a.id)
-    await h.setTime(start + 5 * i * minute); await approve(h.owner, a.id)
-    await h.setTime(start + (5 * i + 1) * minute); const pkg = await dispatch(h.owner, a.id)
-    const due=(await h.owner.state()).requestQueue.work.find(w=>w.agreement_id===a.id).due_at
+    const a = await request(client, `synthetic-locket-${i}`); ids.push(a.id)
+    await h.setTime(start + i * minute); await stage(client,a.id,'drafting')
+    await h.setTime(start + 2 * i * minute); await stage(client,a.id,'negotiation')
+    await h.setTime(start + 3 * i * minute); await submit(client, a.id)
+    await h.setTime(start + 5 * i * minute); await approve(client, a.id)
+    await h.setTime(start + (5 * i + 1) * minute); const pkg = await dispatch(client, a.id)
+    const { due_at: due } = await deadline.bind(a.id).first()
     const finishedAt=i>count-late?due+minute:start+(6*i+1)*minute
     lastFinish=Math.max(lastFinish,finishedAt)
     signatureDurations.push(finishedAt-(start+5*i*minute))
-    await h.setTime(finishedAt); await finish(h.owner, a.id, pkg)
+    await h.setTime(finishedAt); await finish(client, a.id, pkg)
   }
   await h.setTime(lastFinish)
   return Object.assign(ids,{signatureDurations,lastFinish})

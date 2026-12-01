@@ -5900,7 +5900,7 @@
       "executable": false
     },
     "tests/api/analytics-fixture.mjs": {
-      "sha256": "56226420244269f484f2ad3b0b44b9d05bf92c0eb6b2fb5c8fd878ba4b67acba",
+      "sha256": "a235e9c53a14157b2ce60aa56e3b8a61d0a1d655d54afebadf336299612215ac",
       "executable": false
     },
     "tests/api/analytics.test.mjs": {
