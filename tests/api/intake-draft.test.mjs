@@ -3,7 +3,7 @@ import { createHash, randomUUID } from 'node:crypto'
 import { test } from 'node:test'
 import { installation } from './harness.mjs'
 import { docx, file } from './files.mjs'
-import { counterparty, entity, law, pdfLaw, preamble, supplierDocx, supplierPdf, term } from './intake-draft-fixture.mjs'
+import { counterparty, entity, law, pdfLaw, preamble, supplierDocx, supplierPdf, term, wrappedLaw, wrappedParty, wrappedTerm } from './intake-draft-fixture.mjs'
 
 const endpoint = '/api/locket/intake/draft-preview'
 const digest = bytes => createHash('sha256').update(bytes).digest('hex')
@@ -47,6 +47,15 @@ test('INTAKE-007 previews and confirms only cited, source-bound details in a sco
     assert.equal(pdfDraft.suggestions.entity.value, entity.legalName)
     assert.deepEqual(pdfDraft.suggestions.term, { value: '24 months', quote: term, page: 2 })
     assert.deepEqual(pdfDraft.suggestions.governingLaw, { value: 'Delaware', quote: pdfLaw, page: 2 })
+    const wrapped = await (await preview(requester, file('wrapped.pdf', await supplierPdf({ wrapped: true })))).json()
+    assert.deepEqual(wrapped.suggestions, {
+      counterparty: { value: counterparty, quote: wrappedParty, page: 1 },
+      entity: { value: entity.legalName, quote: wrappedParty, page: 1 },
+      term: { value: '2.5 years', quote: wrappedTerm, page: 2 },
+      governingLaw: { value: 'the State of New York', quote: wrappedLaw, page: 2 },
+    })
+    const decimal = await (await preview(requester, file('decimal.docx', docx(['The initial term is 2.5 years. This starts on signature.'])))).json()
+    assert.equal(decimal.suggestions.term.value, '2.5 years')
     const imageOnly = await (await preview(requester, file('scan.pdf', await supplierPdf({ imageOnly: true })))).json()
     assert.equal(imageOnly.incomplete, true)
     assert.deepEqual(imageOnly.suggestions, {})
@@ -90,6 +99,15 @@ test('INTAKE-007 previews and confirms only cited, source-bound details in a sco
     const outside = await outsider.state()
     assert.ok(!outside.versions.some(v => v.id === version.id))
     assert.ok(!outside.audit.some(a => a.agreement_id === agreement.id))
+    await h.owner.command('repository.access', {
+      version: 0, enabled: false, grants: [], hiddenFields: [{ role: 'requester', fields: ['value'] }],
+    })
+    const denied = await preview(requester, input)
+    assert.equal(denied.status, 403)
+    assert.equal((await denied.json()).error.code, 'FIELD_ACCESS')
+    const redacted = await requester.state()
+    assert.equal(redacted.versions.find(v => v.id === version.id).fields, null)
+    assert.ok(!redacted.audit.some(a => a.agreement_id === agreement.id))
   } finally {
     await h.close()
   }

@@ -8,6 +8,7 @@ import { resolve, join } from "node:path";
 import { tmpdir } from "node:os";
 import { createServer } from "node:net";
 import { randomUUID } from "node:crypto";
+import { counterparty, entity, supplierDocx } from "./api/intake-draft-fixture.mjs";
 const workspace = resolve("."),
   parent = await mkdtemp(join(tmpdir(), "locket-portable-")),
   children = new Set();
@@ -202,11 +203,30 @@ try {
   const notification = (await state()).notifications.items.find(n => !n.read_at)
   assert.ok(notification, 'NOTIFY-001 has a current event before export')
   await running.cmd('notification.read', { id: notification.id })
+  const { id: entityId } = await running.cmd('entity.save', entity)
+  const draftBytes = supplierDocx()
+  const draftFile = file('supplier.docx', draftBytes)
+  const preview = await running.request('/api/locket/intake/draft-preview', 'POST', { file: draftFile })
+  assert.equal(preview.status, 200)
+  const draft = await preview.json()
+  const intake = await running.cmd('request.create', {
+    title: 'Reviewed supplier draft', type: 'supplier', entityId, party: { name: counterparty, kind: 'supplier' },
+    restricted: true, file: draftFile,
+    draftReview: { fingerprint: draft.fingerprint, confirmed: true, term: '18 months', governingLaw: 'New York' },
+  })
   const before = await (await running.request('/api/locket/export')).json()
   assert.ok(before.records.lk_workflow_history.some(e => e.agreement_id === a.id && e.to_status === 'executed'), 'REPORT-001 observed execution is archived')
   assert.ok(before.records.lk_notifications.some(n => n.id === notification.id && n.read_at), 'NOTIFY-001 read state is archived')
   assert.ok(before.records.lk_notification_deliveries.some(n => n.status === 'suppressed'), 'NOTIFY-001 retains honest local suppression')
-  assert.equal(before.records.lk_agreements.length, 2)
+  const intakeReview = JSON.parse(before.records.lk_versions.find(v => v.id === intake.versionId).fields).intakeReview
+  const confirmation = before.records.lk_audit.find(e => e.agreement_id === intake.id && e.action === 'request.draft.confirm')
+  assert.deepEqual(intakeReview.suggestions, draft.suggestions)
+  assert.deepEqual(intakeReview.confirmed, { counterparty, entity: entity.legalName, term: '18 months', governingLaw: 'New York' })
+  assert.equal(intakeReview.confirmedBy, confirmation.actor_id)
+  const draftOriginal = before.files.find(f => f.version_id === intake.versionId && f.role === 'original')
+  assert.equal(intakeReview.sourceSha256, draftOriginal.sha256)
+  assert.deepEqual(Buffer.from(draftOriginal.base64, 'base64'), draftBytes)
+  assert.equal(before.records.lk_agreements.length, 3)
   assert.equal(before.records.lk_renewals.length, 1)
   const oldSession = running.sessionCookie()
   await running.close()
@@ -222,6 +242,12 @@ try {
   const ids = rows => [...rows].sort((x, y) => String(x.id ?? x.operator_id ?? x.agreement_id).localeCompare(String(y.id ?? y.operator_id ?? y.agreement_id)))
   for (const table of Object.keys(before.records)) assert.deepEqual(ids(after.records[table]), ids(before.records[table]), `${table.startsWith('lk_notification') || table === 'lk_person_preferences' ? 'NOTIFY-001 ' : ''}${table} restored exactly`)
   assert.deepEqual(after.files.map(f => [f.id, f.sha256, f.base64]).sort(), before.files.map(f => [f.id, f.sha256, f.base64]).sort(), 'every file restored byte for byte')
+  const restored = await (await running.request('/api/locket/state')).json()
+  assert.deepEqual(JSON.parse(restored.versions.find(v => v.id === intake.versionId).fields).intakeReview, intakeReview)
+  assert.deepEqual(restored.audit.find(e => e.id === confirmation.id), confirmation)
+  const download = await running.request('/api/locket/files/' + draftOriginal.id)
+  assert.equal(download.status, 200)
+  assert.deepEqual(Buffer.from(await download.arrayBuffer()), draftBytes)
   // The restored owner continues work: the move-in journal still undoes, and new terms still compute.
   batch = (await (await running.request('/api/locket/state')).json()).imports.find(b => b.id === dry.batchId)
   await running.cmd('import.undo', { batchId: batch.id, version: batch.version, reason: 'Undo the restored move-in through its retained journal' })
