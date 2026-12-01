@@ -45,12 +45,14 @@ export function EnterpriseImport({ state, locket, selected }: { state: LocketSta
 }
 export function EnterprisePreview({ state, locket, batch, preview, selected }: { state:LocketState;locket:Locket;batch:any;preview:any;selected:(id:string)=>void }) {
   const searchExport = preview.source === 'search-export'
+  const skippedColumns = preview.manifest.columns.filter((column: string) => preview.mapping[column] === 'skip')
   const fileFields=[...new Set<string>(preview.rows.flatMap((r:any)=>r.documents.map((d:any)=>d.path.split('/')[1])))]
   const filePaths=[...new Set<string>(preview.rows.flatMap((r:any)=>r.documents.map((d:any)=>d.path)))]
   return <>
     <p>{preview.counts.rows} source records · {preview.counts.import} to import · {preview.counts.missing} {searchExport ? 'need correction' : 'missing evidence'} · {searchExport ? plural(preview.counts.duplicate, 'duplicate') : `${preview.counts.duplicate} duplicates · ${preview.counts.skip} unsigned or skipped`}</p>
     {preview.missingMappings?.length>0&&<p className="lk-warning">Choose required source mappings: {preview.missingMappings.join(', ')}.</p>}
     {preview.unmapped.length>0&&<p className="lk-warning">Unmapped fields: {preview.unmapped.join(', ')}. Choose a field, create one in Library, or explicitly skip it; then review a new dry run.</p>}
+    {searchExport && skippedColumns.length > 0 && <p>Columns kept only in the original CSV: {skippedColumns.join(', ')}.</p>}
     {batch.status==='previewed'&&batch.version===1&&<details className="lk-disclosure" open={preview.unmapped.length>0}><summary>Review mappings</summary>
       <Form busy={locket.busy} submit="Review revised mapping" onSubmit={async data=>{
         const mapping=Object.fromEntries(preview.manifest.columns.map((c:string)=>[c,value(data,'column:'+c)]))

@@ -110,3 +110,36 @@ test('Icertis Search Results CSV imports restricted metadata through review, gua
     await Promise.all([company.close(), otherCompany.close()])
   }
 })
+
+test('Icertis CSV requires an explicit disposition for every column and applies the selected date format to custom fields', async t => {
+  const { owner, close } = await installation()
+  t.after(close)
+  const { id } = await owner.command('field.save', {
+    name: 'Review day', kind: 'date', agreementTypes: ['supplier'], editRoles: ['owner'], requiredStages: [], options: [],
+  })
+  const csv = Buffer.from([
+    'Agreement Code,Agreement Name,Contract Type,Second Party,Counterparty,Review day,__proto__,Documents',
+    'ICI001,Hosting,Supplier,Other entity,Actual vendor,25/11/2026,Source category,Hosting.pdf',
+  ].join('\r\n'))
+  const initial = await owner.command('import.preview', {
+    ...payload, dateFormat: 'dmy', manifest: file('Search.csv', csv),
+    mapping: { Counterparty: 'counterparty', 'Review day': `custom:${id}` },
+  })
+  const batch = await getBatch(owner, initial.batchId)
+  const review = JSON.parse(batch.preview)
+  assert.deepEqual(review.unmapped, ['Second Party', '__proto__'])
+  assert.equal(review.rows[0].counterparty, 'Actual vendor')
+  assert.deepEqual(review.rows[0].proposed, [{ key: `custom:${id}`, value: '"2026-11-25"', column: 'Review day' }])
+  assert.ok(review.rows[0].notes.some(note => note.includes('Document references are retained')))
+  await owner.command('import.apply', { batchId: batch.id, version: batch.version, fingerprint: batch.fingerprint }, { error: 'IMPORT_MAPPING' })
+
+  const ready = await owner.command('import.remap', {
+    batchId: batch.id, version: batch.version,
+    mapping: { ...review.mapping, 'Second Party': 'skip', ['__proto__']: 'skip' },
+  })
+  await move(owner, 'import.apply', ready.batchId, { fingerprint: ready.fingerprint }, 'applied')
+  const state = await owner.state()
+  assert.equal(state.agreements.length, 1)
+  assert.equal(state.terms[0].status, 'proposed')
+  assert.equal(JSON.parse(state.terms[0].value), '2026-11-25')
+})

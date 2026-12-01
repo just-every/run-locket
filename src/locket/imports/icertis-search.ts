@@ -4,8 +4,10 @@ import { date, json, sql } from '../model'
 // search, agreement attributes and reports. The owner can remap tenant labels.
 export const icertisSearchColumns = new Map([
   ['agreement name', 'title'],
+  ['contract name', 'title'],
   ['contract type name', 'type'],
   ['agreement status', 'status'],
+  ['counterparty', 'counterparty'],
   ['contract value', 'value'],
   ['parent agreement code', 'parent'],
   ['sysid', 'id'],
@@ -17,6 +19,10 @@ export function icertisSearchDate(value: string, format: 'iso' | 'mdy' | 'dmy'):
   const [, first, second, year] = local
   const [month, day] = format === 'mdy' ? [first, second] : [second, first]
   return date({ value: `${year}-${month.padStart(2, '0')}-${day.padStart(2, '0')}` }, 'value')
+}
+
+export function icertisSearchAmount(value: string): string {
+  return /^\d{1,3}(,\d{3})+(\.\d{1,2})?$/.test(value) ? value.replaceAll(',', '') : value
 }
 
 // The first version retains source identity even when the CSV has no files or

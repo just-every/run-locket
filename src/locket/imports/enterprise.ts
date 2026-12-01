@@ -13,7 +13,7 @@ import { relations } from '../family-relations'
 import { importContext } from './commands'
 import { enterpriseInput, type EnterpriseKit } from './enterprise-source'
 import { readTable } from './spreadsheet'
-import { freshIcertisIdentities, icertisSearchColumns, icertisSearchDate } from './icertis-search'
+import { freshIcertisIdentities, icertisSearchAmount, icertisSearchColumns, icertisSearchDate } from './icertis-search'
 
 export const destinations = ['id', 'code', 'title', 'type', 'status', 'counterparty', 'parent', 'relation', 'documents', 'effective_date', 'end_date', 'auto_renew', 'renewal_type', 'initial_term_months', 'renewal_term_months', 'renewals_allowed', 'notice_days', 'governing_law', 'payment_terms', 'value', 'currency', 'skip']
 const aliases: Record<string, string[]> = {
@@ -44,14 +44,17 @@ export const previewEnterprise: Handler = async (c, p) => {
   const fields = await customFields(c.db), checks = [...customFieldChecks(fields), entity
     ? sql('EXISTS(SELECT 1 FROM lk_entities WHERE id=? AND version=?)', entity.id, entity.version)
     : sql('NOT EXISTS(SELECT 1 FROM lk_entities)')]
-  const supplied = p.mapping === undefined ? {} : object(p.mapping, 'mapping'), mapping: Record<string, string> = {}
+  const supplied = p.mapping === undefined ? {} : object(p.mapping, 'mapping')
+  const mapping: Record<string, string> = Object.create(null)
+  const assigned = new Set(Object.values(supplied))
   for (const column of table.header) {
     const defaultTarget = (searchExport ? icertisSearchColumns.get(column.toLowerCase()) : undefined)
       ?? Object.entries(aliases).find(([, names]) => names.some(n => n.toLowerCase() === column.toLowerCase()))?.[0]
-    const suggested = searchExport && defaultTarget && Object.values(mapping).includes(defaultTarget) ? undefined : defaultTarget
+    const suggested = searchExport && defaultTarget && assigned.has(defaultTarget) ? undefined : defaultTarget
     const target = Object.hasOwn(supplied, column) ? supplied[column] : suggested ?? 'unmapped'
     if (typeof target !== 'string' || ![...destinations, 'unmapped'].includes(target) && !fields.some(f => `custom:${f.id}` === target)) fail('IMPORT_MAPPING', `Choose a known field or skip for ${column}.`)
     mapping[column] = target
+    assigned.add(target)
   }
   if (Object.keys(supplied).some(k => !table.header.includes(k))) fail('IMPORT_MAPPING', 'The mapping names a column absent from this source.')
   const targets = Object.values(mapping).filter(v => !['unmapped', 'skip'].includes(v))
@@ -72,7 +75,9 @@ export const previewEnterprise: Handler = async (c, p) => {
   for (const [index, raw] of table.rows.entries()) {
     const values = Object.fromEntries(Object.entries(mapping).filter(([, target]) => !['unmapped', 'skip'].includes(target)).map(([column, target]) => [target, raw[column] ?? '']))
     const id = values.id || (searchExport ? values.code : '') || ''
-    const type = String(typeMapping[values.type] ?? (types.includes(values.type?.toLowerCase()) ? values.type.toLowerCase() : searchExport && values.type?.toLowerCase() === 'order form' ? 'order_form' : ''))
+    const sourceType = values.type?.toLowerCase()
+    const defaultType = searchExport && sourceType === 'order form' ? 'order_form' : sourceType
+    const type = String(Object.hasOwn(typeMapping, values.type) ? typeMapping[values.type] : types.find(t => t === defaultType) ?? '')
     if (id && !ids.has(id)) ids.set(id, crypto.randomUUID())
     const notes: string[] = []
     let outcome = 'import'
@@ -89,7 +94,10 @@ export const previewEnterprise: Handler = async (c, p) => {
       const identity = kit === 'icertis' ? freshIcertisIdentities([{ sourceId: id, code: values.code }], batchId) : null
       const alreadyImported = identity && !await c.db.prepare(`SELECT 1 WHERE ${identity.sql}`).bind(...identity.params).first()
       if (alreadyImported) { outcome = 'duplicate'; notes.push('The Icertis source identity is already held.') }
-      else if (searchExport) notes.push('No original supplied. Agreement metadata only.')
+      else if (searchExport) {
+        notes.push('No original supplied. Agreement metadata only.')
+        if (values.documents) notes.push('Document references are retained in the CSV. No files will be attached.')
+      }
       else if (!primary || !isPdf(primary)) { outcome = 'missing'; notes.push('No signed PDF was explicitly identified. Map the executed copy as signed; source versions are never promoted automatically.') }
       else {
         const held = await c.db.prepare("SELECT 1 FROM lk_artifacts WHERE (source_system=? AND source_id=?) OR (sha256=? AND role IN ('original','signed')) LIMIT 1").bind(kit, id, primary.sha256).first()
@@ -117,13 +125,15 @@ export const previewEnterprise: Handler = async (c, p) => {
         else if (key === 'auto_renew') { value = value.toLowerCase(); if (!['yes', 'no'].includes(value)) throw Error() }
         else if (key === 'renewal_type' && !['fixed', 'auto_renew', 'evergreen', 'optional'].includes(value)) throw Error()
         else if (key === 'value') {
-          if (searchExport && /^\d{1,3}(,\d{3})+(\.\d{1,2})?$/.test(value)) value = value.replaceAll(',', '')
+          if (searchExport) value = icertisSearchAmount(value)
           money({ value }, 'value')
         }
         else if (key === 'currency' && !/^[A-Z]{3}$/.test(value)) throw Error()
         else if (key.startsWith('custom:')) {
           const field = fields.find(f => 'custom:' + f.id === key)!
           if (!fieldApplies(field, type)) throw Error()
+          if (searchExport && field.kind === 'date') value = icertisSearchDate(value, input.dateFormat)
+          if (searchExport && field.kind === 'money') value = icertisSearchAmount(value)
           const raw = field.kind === 'yes_no' ? value === 'true' || value === 'yes' ? true : value === 'false' || value === 'no' ? false : value : field.kind === 'number' ? Number(value) : value
           value = json(await normalizedValue(c, field, raw, checks))
         }

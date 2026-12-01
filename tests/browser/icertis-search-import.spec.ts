@@ -25,6 +25,7 @@ test('an owner can move in using only an Icertis Search Results CSV', async ({ p
     await page.getByLabel('Map Business Unit', { exact: true }).selectOption('skip')
     await page.getByRole('button', { name: 'Review revised mapping' }).click()
     await expect(apply).toBeEnabled()
+    await expect(page.getByText('Columns kept only in the original CSV: Business Unit.')).toBeVisible()
     await apply.click()
     await expect(page.getByRole('button', { name: 'Undo batch', exact: true })).toBeVisible({ timeout: 60_000 })
     const state = await runtime.state()
