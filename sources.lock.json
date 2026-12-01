@@ -116,7 +116,7 @@
       "executable": false
     },
     "ACCEPTANCE.md": {
-      "sha256": "1d04ffc8b509f0154b2b46c3b120f362511ec600c2d611801aa283e6123ce6f2",
+      "sha256": "a31891640876ee20ff7a1e587a0c1d6f7cbbd327135ba2288c4afc55343d8fcb",
       "executable": false
     },
     "agent-surface.json": {
@@ -132,7 +132,7 @@
       "executable": false
     },
     "API.md": {
-      "sha256": "30eee7db3c5c7908026dd7993d7b7b071f6a4961c333f8e332f8d6db3342205e",
+      "sha256": "502d52c266b4163634effab04707640ef83f709f0b7ed9c76f0b401447151d3b",
       "executable": false
     },
     "base-copies.json": {
@@ -144,7 +144,7 @@
       "executable": false
     },
     "CONTRACT.md": {
-      "sha256": "e8b751b5ecfe41fda070ced49134122cc73e77afd338aa5fae67c3d4116bd61f",
+      "sha256": "f72a07358fbcdd0666dda8c815264bdf72e8b09a491456e721b091441af7711b",
       "executable": false
     },
     "DEMO.md": {
@@ -1912,7 +1912,7 @@
       "executable": false
     },
     "src/locket/approval-channel-dispatch.ts": {
-      "sha256": "27c6a3b2d072a1a4a30e5c68b1cc7e2da177a43297efcacb84b4991b6b1cd303",
+      "sha256": "08f158f460d7305979062d6a9af70553b65ae7466c841cd5a252bf2a99620639",
       "executable": false
     },
     "src/locket/approval-channel-requests.ts": {
@@ -1968,7 +1968,7 @@
       "executable": false
     },
     "src/locket/chat-notifications.ts": {
-      "sha256": "22f4de6f3a050d53f22fe72303435cf5bf9c9aebf0f54a18b50bd0a6b05a4e00",
+      "sha256": "cee36c5d926946907796457165233c8f42fa13d688d1469a41179ac357a52f16",
       "executable": false
     },
     "src/locket/clause-insertion.ts": {
@@ -2324,7 +2324,7 @@
       "executable": false
     },
     "src/locket/notifications.ts": {
-      "sha256": "623053db06a92c7842a2b003d235482dd6fa515b96c422f2786d8f5bb88bdde8",
+      "sha256": "be0076f70fd18708014045684dff9d8489f264b0921eaa1bfab08ad89e44acaf",
       "executable": false
     },
     "src/locket/obligation-risk.ts": {
@@ -5728,7 +5728,7 @@
       "executable": false
     },
     "tests/api/approval-mail.test.mjs": {
-      "sha256": "4b05876476f7d8c97cd5a37724e631b42404c4a65baade8cf6f014f69940190c",
+      "sha256": "182357886dba4e7da4e102d874d6a64cc30f420b255f4d22ea9413ab987eb710",
       "executable": false
     },
     "tests/api/approval-reminders.test.mjs": {

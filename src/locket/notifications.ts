@@ -134,12 +134,20 @@ const setWatch = (watching: boolean): Handler => async (c, p) => {
   requireRole(c.actor, notificationPeople, 'change your request watch')
   if (p.operatorId !== undefined && p.operatorId !== c.actor.id) fail('FORBIDDEN', 'Change only your own request watch.', 403)
   const a = await visibleAgreement(c, p.agreementId)
+  const watchEvents = sql(`SELECT n.id FROM lk_notifications n JOIN lk_request_watches w ON w.id=n.watch_id
+    WHERE n.recipient_id=? AND n.agreement_id=? AND w.operator_id=n.recipient_id AND w.agreement_id=n.agreement_id`, c.actor.id, a.id)
   return {
     allowed: notificationPeople, result: { agreementId: a.id, watching },
     checks: notificationReaderSql(c.actor, a.id, c.actor.id),
-    writes: [watching
-      ? sql('INSERT INTO lk_request_watches VALUES(?,?,?) ON CONFLICT(agreement_id,operator_id) DO NOTHING', c.commandId, a.id, c.actor.id)
-      : sql('DELETE FROM lk_request_watches WHERE agreement_id=? AND operator_id=?', a.id, c.actor.id)],
+    writes: watching ? [
+      sql('INSERT INTO lk_request_watches(id,agreement_id,operator_id) VALUES(?,?,?) ON CONFLICT(agreement_id,operator_id) DO NOTHING', c.commandId, a.id, c.actor.id),
+    ] : [
+      sql(`UPDATE lk_notifications SET email_status='cancelled',code='watch_ended'
+        WHERE email_status IN ('pending','immediate','digest') AND id IN (${watchEvents.sql})`, ...watchEvents.params),
+      sql(`UPDATE lk_chat_deliveries SET status='cancelled',code='watch_ended',completed_at=?
+        WHERE status='queued' AND notification_id IN (${watchEvents.sql})`, c.now, ...watchEvents.params),
+      sql('DELETE FROM lk_request_watches WHERE agreement_id=? AND operator_id=?', a.id, c.actor.id),
+    ],
     audit: [{ action: watching ? 'notification.watch' : 'notification.unwatch', agreementId: a.id,
       summary: watching ? 'Watched this request for updates.' : 'Unwatched this request.' }],
   }
