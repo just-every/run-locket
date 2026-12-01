@@ -2,7 +2,7 @@ import { test,expect } from '@playwright/test'
 import { mkdir } from 'node:fs/promises'
 import { join } from 'node:path'
 import { clauseSession } from './clause-session.mjs'
-import { uploadedWordReview } from '../api/word-review-fixture.mjs'
+import { structuralWordReviewFixture, uploadedWordReview } from '../api/word-review-fixture.mjs'
 import { hostExchange } from './exchange-fixture.mjs'
 test.use({ignoreHTTPSErrors:true})
 test(`Word tracks twelve changes, nine accepts and three rejects, retained replies and cleaned outputs at 1440px/390px`,async({page})=>{
@@ -61,6 +61,38 @@ test(`Word tracks twelve changes, nine accepts and three rejects, retained repli
     expect(await counterparty.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1)).toBe(true)
     if(process.env.LOCKET_SCREENSHOTS)await counterparty.screenshot({path:join(process.env.LOCKET_SCREENSHOTS,`${width}-word-counterparty.png`),fullPage:true})
    }finally{await unhost();await publicContext.close()}
+  }finally{await p.close()}
+ }
+})
+
+test('Word review makes structural decisions from the revision list at 1440px/390px',async({page})=>{
+ for(const width of [1440,390]){
+  const p=await clauseSession(page,width)
+  try{
+   const x=await uploadedWordReview(p,structuralWordReviewFixture())
+   await page.goto(`${p.origin}/app#agreement/${x.a.id}`)
+   await page.reload()
+   const panel=page.getByRole('region',{name:'Word tracked changes',exact:true})
+   const revisions=panel.getByRole('list',{name:'Word revisions'})
+   await expect(revisions.locator('> li')).toHaveCount(10)
+   for(const [id,label,effect] of [
+    ['12','Deleted paragraph break','Accept to join the paragraphs.'],
+    ['13','Inserted paragraph break','Reject to join the paragraphs.'],
+    ['16','Inserted table row','Priority support'],
+    ['18','Deleted table row','Legacy support'],
+   ]){
+    const revision=revisions.locator(`[data-word-change="${id}"]`)
+    await expect(revision).toContainText(label)
+    await expect(revision).toContainText(effect)
+   }
+   for(const [id,choice]of Object.entries(x.decisions))await panel.getByLabel(`Decision for Word change ${id}`,{exact:true}).selectOption(choice)
+   await panel.getByRole('button',{name:'Save Word decisions',exact:true}).click()
+   await expect(page).toHaveURL(/versions\/3$/)
+   await expect(panel).toContainText('0 Word revisions · 3 embedded comments')
+   const download=page.waitForEvent('download')
+   await panel.getByRole('link',{name:'Download original Word',exact:true}).click()
+   expect((await download).suggestedFilename()).toContain('-v3.docx')
+   expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1)).toBe(true)
   }finally{await p.close()}
  }
 })

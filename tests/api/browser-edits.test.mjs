@@ -3,7 +3,7 @@ import test from 'node:test'
 import { installation } from './harness.mjs'
 import { file, docx } from './files.mjs'
 import { erasureRequest, erasureConfirmation } from './erasure-fixture.mjs'
-import { uploadedWordReview, wordReviewFixture } from './word-review-fixture.mjs'
+import { structuralWordReviewFixture, uploadedWordReview, wordReviewFixture } from './word-review-fixture.mjs'
 
 test('Word review preserves twelve authored revisions, resolves nine and rejects three, round-trips comments and replies, and strips private outgoing content',async t=>{
  const h=await installation();t.after(()=>h.close())
@@ -70,6 +70,56 @@ test('Word review refuses stale and unauthorized changes, mismatched move decisi
  await h.owner.command('word.review',payload,{error:'NOT_CURRENT'})
  const result=await h.owner.request('/api/locket/word-review?versionId='+changed.versionId)
  assert.equal(result.status,200)
+})
+
+test('Word review resolves paragraph breaks and table rows, recalculates comment anchors and keeps the original',async t=>{
+ const h=await installation();t.after(()=>h.close())
+ const x=await uploadedWordReview(h,structuralWordReviewFixture())
+ const view=async id=>(await h.owner.request('/api/locket/word-review?versionId='+id)).json()
+ const payload={agreementId:x.a.id,version:x.a.version,versionId:x.uploaded.versionId}
+ const original=await view(x.uploaded.versionId)
+ const change=id=>original.changes.find(change=>change.id===id)
+ assert.deepEqual([change('12').kind,change('13').kind,change('16').kind,change('18').kind],['paragraphBreakDeletion','paragraphBreakInsertion','tableRowInsertion','tableRowDeletion'])
+ assert.deepEqual([change('12').before,change('13').after,change('16').after,change('18').before],['\n','\n','Priority support\n150.00','Legacy support\n100.00'])
+ for(const id of ['12','13','16','18'])assert.equal(change(id).author,'Morgan Supplier')
+ assert.equal(original.text.slice(change('12').start,change('12').start+1),'\n')
+ assert.equal(original.text.slice(change('16').start,change('16').end),change('16').after)
+
+ await h.owner.command('word.review',{...payload,decisions:{17:'reject'}},{error:'WORD_CHANGE'})
+ assert.equal((await h.owner.state()).agreements.find(row=>row.id===x.a.id).current_version_id,x.uploaded.versionId)
+ const staged=await h.owner.command('word.review',{...payload,decisions:{12:'accept',16:'accept'}})
+ const pending=await view(staged.versionId)
+ assert.deepEqual(pending.changes.map(change=>change.id),['13','14','15','17','20','18','19','21'])
+ assert.equal(pending.comments.find(comment=>comment.body===x.commentBodies[1]).quote,'Priority support')
+ const state=await h.owner.state(),a=state.agreements.find(row=>row.id===x.a.id)
+ const root=state.comments.find(comment=>comment.version_id===staged.versionId&&comment.body===x.commentBodies[1])
+ const reply='Our reply: priority support confirmed.'
+ await h.owner.command('comment.add',{agreementId:a.id,versionId:staged.versionId,parentId:root.id,body:reply})
+ const {12:joined,16:kept,...remaining}=x.decisions
+ const reviewed=await h.owner.command('word.review',{agreementId:a.id,version:a.version,versionId:staged.versionId,decisions:remaining})
+ const model=await view(reviewed.versionId)
+ assert.equal(model.baseVersionId,staged.versionId)
+ assert.deepEqual(model.changes,[])
+ assert.deepEqual(model.text.split('\n'),[
+  'Accepted deletion joins this sentence.','Rejected insertion joins this sentence too.',
+  'Accepted insertion keeps a break.','First separate paragraph.',
+  'Rejected deletion keeps a break.','Second separate paragraph.',
+  'Service','Price USD','Priority support','150.00','Standard support','75.00','End of pricing.',
+ ])
+ const comments=new Map(model.comments.map(comment=>[comment.body,comment]))
+ assert.equal(comments.size,4)
+ assert.equal(comments.get(x.commentBodies[0]).quote,'Accepted deletion ')
+ assert.equal(comments.get(x.commentBodies[1]).quote,'Priority support')
+ const removed=comments.get(x.commentBodies[2])
+ assert.equal(removed.start,removed.end)
+ assert.equal(removed.start,model.text.indexOf('Standard support'))
+ assert.equal(comments.get(reply).parentId,comments.get(x.commentBodies[1]).id)
+ const download=await h.owner.request('/api/locket/files/'+original.sourceArtifactId)
+ assert.equal(download.headers.get('x-locket-sha256'),createHash('sha256').update(x.bytes).digest('hex'))
+ assert.deepEqual(Buffer.from(await download.arrayBuffer()),x.bytes)
+
+ const clean=await h.owner.command('word.output',{...payload,version:(await h.owner.state()).agreements.find(row=>row.id===a.id).version,versionId:reviewed.versionId,kind:'clean',confirmCleanup:true})
+ assert.equal((await h.owner.request('/api/locket/files/'+clean.artifactId)).status,200)
 })
 
 const original = '1. Payment\nInvoices are due within 30 days.\n2. Liability\nLiability is capped at $100,000.\n3. Confidentiality\nBoth parties protect confidential information.'
