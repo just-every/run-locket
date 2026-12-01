@@ -28,11 +28,16 @@ When the source is still at the recorded revision, `git worktree add --detach ..
 ```sh
 rer install
 rer import --input exports/before-upgrade.rer --yes
+```
+
+For a same-revision archive comparison, run `rer export` with a new filename immediately after import, before setup updates local sign-in settings. Compare the archived records and original file digests. Archive metadata such as export time can differ.
+
+```sh
 rer setup --answers .env.setup-answers.json --non-interactive
 rer dev
 ```
 
-Sign in with the destination's own session. Check the saved view and its CSV, open an original file, and confirm that the published rule still names the restored approver. For a same-revision rehearsal, compare the restored data before creating test records. You can stop the app and export under a new filename for a second receipt. Archive metadata such as export time can differ. Compare the relevant records and original file digests.
+Sign in with the destination's own session. Check the saved view and its CSV, open an original file, and confirm that the published rule still names the restored approver.
 
 ## Upgrade the restored copy first
 

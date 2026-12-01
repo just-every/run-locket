@@ -213,6 +213,12 @@ async function checkSaltmarsh(runtime, { ownerId, fieldId, viewId, templateVersi
   const csv = await (await runtime.request(`/api/locket/repository?viewId=${viewId}&format=csv`)).text()
   assert.equal(csv, '"Agreement","Receiving lane"\r\n"Paddle restock","Oversize freight"\r\n')
 }
+
+function checkAppArchive(before, after) {
+  const ids = rows => [...rows].sort((x, y) => String(x.id ?? x.operator_id ?? x.agreement_id).localeCompare(String(y.id ?? y.operator_id ?? y.agreement_id)))
+  for (const table of Object.keys(before.records)) assert.deepEqual(ids(after.records[table]), ids(before.records[table]), `${table} records preserved`)
+  assert.deepEqual(after.files.map(f => [f.id, f.sha256, f.base64]).sort(), before.files.map(f => [f.id, f.sha256, f.base64]).sort(), 'every file preserved byte for byte')
+}
 // Locket's leave-and-return proof: a populated installation (library, an
 // executed agreement with files, confirmed terms, a renewal and a DocuSign
 // move-in) goes through `rer export` and `rer import` into an empty install.
@@ -297,15 +303,18 @@ try {
   const archive = join(parent, 'installation.rer')
   await command(source, ['export', '--output', archive, '--no-queue'])
   await command(destination, ['import', '--input', archive, '--yes', '--no-queue'])
+  // Compare portable rows before setup and sign-in update local auth settings.
+  const restoredArchive = join(parent, 'restored.rer')
+  await command(destination, ['export', '--output', restoredArchive, '--no-queue'])
+  const restored = await compareArchives(archive, restoredArchive)
+  console.log(`PORT-001: compared ${restored.records} archive rows and ${restored.files} file digests before setting up the restored owner.`)
   const p2 = await port()
   // The source's theme and the setup answers are supplied outside the archive.
   await setupSaltmarsh(destination, p2)
   running = await start(destination, p2)
   assert.equal((await running.request('/api/locket/state', 'GET', undefined, oldSession)).status, 401, 'restored operator evidence does not restore the source session')
   const after = await (await running.request('/api/locket/export')).json()
-  const ids = rows => [...rows].sort((x, y) => String(x.id ?? x.operator_id ?? x.agreement_id).localeCompare(String(y.id ?? y.operator_id ?? y.agreement_id)))
-  for (const table of Object.keys(before.records)) assert.deepEqual(ids(after.records[table]), ids(before.records[table]), `${table.startsWith('lk_notification') || table === 'lk_person_preferences' ? 'NOTIFY-001 ' : ''}${table} restored exactly`)
-  assert.deepEqual(after.files.map(f => [f.id, f.sha256, f.base64]).sort(), before.files.map(f => [f.id, f.sha256, f.base64]).sort(), 'every file restored byte for byte')
+  checkAppArchive(before, after)
   await checkSaltmarsh(running, adapted)
   await running.close()
   running = null
@@ -315,14 +324,12 @@ try {
   await command(destination, ['install', '--no-queue'])
   running = await start(destination, p2)
   const upgraded = await (await running.request('/api/locket/export')).json()
-  assert.equal(upgraded.records.lk_custom_fields.find(field => field.id === fieldId)?.portability_probe, 1)
+  upgraded.records.lk_custom_fields = upgraded.records.lk_custom_fields.map(({ portability_probe, ...field }) => {
+    assert.equal(portability_probe, 1, 'The forward migration backfills the new column')
+    return field
+  })
+  checkAppArchive(after, upgraded)
   await checkSaltmarsh(running, adapted)
-  await running.close()
-  running = null
-  const upgradedArchive = join(parent, 'upgraded.rer')
-  await command(destination, ['export', '--output', upgradedArchive, '--no-queue'])
-  await compareArchives(archive, upgradedArchive)
-  running = await start(destination, p2)
   const { id: restoredRequest } = await addSaltmarshRequest(running, fieldId, templateVersionId, 'New purchase after restore', '25000', 'Direct to customer')
   assert.equal((await state()).routes[restoredRequest][0].label, saltmarsh.approvalRule.name, 'New requests use the restored publication')
   // The restored owner continues work: the move-in journal still undoes, and new terms still compute.

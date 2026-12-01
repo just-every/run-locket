@@ -168,7 +168,7 @@
       "executable": false
     },
     "docs/backup-and-restore.md": {
-      "sha256": "9a35935dede7744b53e2800b57f510bb5c2766b8b9d60ea9ceba4ae38e77cef1",
+      "sha256": "bfbe4a6f6d4fc47a55c2e1e3d96e68f0167d9729c8d4d8f88d56b860ac6c6fff",
       "executable": false
     },
     "docs/base-refresh.md": {
@@ -6352,7 +6352,7 @@
       "executable": false
     },
     "tests/portable.mjs": {
-      "sha256": "5d534b6add0bddaa73938b01ba7fa278af467b63d59ac4a347ed608444cf3145",
+      "sha256": "2d04a1340fa322b12561d4f3ef03a538e9a263919f90903defbd3c78e93019b3",
       "executable": false
     },
     "tests/runtime.mjs": {
