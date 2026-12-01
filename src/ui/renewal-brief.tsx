@@ -5,12 +5,12 @@ import { Field, Form, value } from './controls'
 import { can, deadline, parse, personName } from './format'
 import { IntakeFormFields, formVisibleFields, readIntakeFormAnswers, type IntakeAnswers } from './intake-form-fields'
 import { CustomFieldInputs, customFieldsFor, readCustomValues } from './custom-field-values'
-import { briefFindingAmount, briefFindingLabels, briefFindingPath, briefFindingStatus, type BriefFinding } from '../locket/renewal-brief-findings'
+import { briefFindingAmount, briefFindingLabels, briefFindingPath, briefFindingStatus, type BriefFinding } from '../locket/renewal-brief-finding-display'
 
 export function RenewalBrief({state,a,locket}:{state:LocketState;a:Row;locket:Locket}) {
  const setting=state.renewalBriefSettings.find(s=>s.agreement_id===a.id),link=state.accountingLinks.find(l=>l.agreement_id===a.id)
  const briefs=state.renewalBriefs.filter(b=>b.agreement_id===a.id),latest=briefs[0]
- return <section className="lk-card" aria-label="Renewal brief">
+ return <section className="lk-card" aria-label="Renewal brief" style={{minWidth:0,overflowWrap:'anywhere'}}>
   <h3>Renewal brief</h3>
   {setting?<p>{setting.lead_days} days before the notice deadline · for {personName(state,setting.decision_maker_id)}. {setting.last_error}</p>:<p>Choose a lead time and decision-maker to prepare a brief automatically.</p>}
   {can(state,'owner')&&<details><summary>Configure renewal brief and accounting</summary>
@@ -59,8 +59,8 @@ function Brief({state,a,record,locket}:{state:LocketState;a:Row;record:Row;locke
    <h5>{briefFindingLabels[f.kind]} · {briefFindingAmount(f.amountCents)}</h5>
    <p>{briefFindingStatus(f)}{f.deadlineAt&&<> Claim deadline {deadline(f.deadlineAt,zone)}.</>}</p>
    <blockquote>{f.citation.quote} <a href={`#agreement/${f.sourceAgreementId}/terms`}>Signed clause{f.citation.page ? `, page ${f.citation.page}` : ''}</a></blockquote>
-   <p style={{overflowWrap:'anywhere'}}>{f.evidence}</p>
-   <a href={briefFindingPath(f).slice('/app'.length)}>Review {f.kind==='invoice'?'invoice finding':'service credit claim'}</a>
+   <p>{f.evidence}</p>
+   <a href={briefFindingPath(f)}>Review {f.kind==='invoice'?'invoice finding':'service credit claim'}</a>
   </article>) : <p>{b.findings ? 'No accessible findings or claims were recorded when this brief was prepared.' : 'Prepare a current brief to review retained findings and claims.'}</p>}
   <h4>Options and deadlines</h4><ul>{b.options.map((o:any)=><li key={o.decision}>{o.decision}: {deadline(o.deadline,zone)}</li>)}</ul>
   {record.request_id?<p><a href={`#agreement/${record.request_id}`}>Open linked renewal request</a></p>:can(state,'owner','approver')&&!stale&&(state.actor.role==='owner'||state.actor.id===b.decisionMakerId)&&<Form busy={locket.busy} submit="Open renewal request" onSubmit={async data=>{

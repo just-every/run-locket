@@ -3,8 +3,40 @@ import { mkdir } from 'node:fs/promises'
 import { join } from 'node:path'
 import { productPage } from './product-harness.mjs'
 import { noticeFixture, prepare, signedEvent, postEvent, webhookKey } from '../api/notice-fixture.mjs'
+import { renewalFindingsFixture, renewalFindingsInstallation } from '../api/renewal-brief-fixture.mjs'
 
 test.use({ ignoreHTTPSErrors: true, locale: 'en-US', timezoneId: 'America/New_York' })
+
+test('RENEW-005 reviews cited invoice findings and service credits from the brief at 1440px and 390px', async ({ page }) => {
+  const product = await productPage(page, renewalFindingsInstallation())
+  try {
+    const f = await renewalFindingsFixture(product.h)
+    const { finding, credit } = await f.prepareFindings()
+    await f.prepare()
+    for (const width of [1440, 390]) {
+      await page.setViewportSize({ width, height: 1000 })
+      await page.goto(product.origin + '/app#renewals')
+      const brief = page.getByRole('region', { name: 'Renewal brief', exact: true })
+      const invoice = brief.getByRole('article').filter({ hasText: '$2,560.00 USD' })
+      const service = brief.getByRole('article').filter({ hasText: '$800.00 USD' })
+      await expect(invoice).toContainText(f.capQuote)
+      await expect(invoice).toContainText('synthetic-locket-increase')
+      await expect(invoice).toContainText('Review status: proposed')
+      await expect(service).toContainText(f.creditQuote)
+      await expect(service).toContainText('Uptime monitor')
+      await expect(service).toContainText('Review status: proposed')
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true)
+      await invoice.getByRole('link', { name: 'Review invoice finding' }).click()
+      await expect(page.locator(`#claim-${finding.id}`)).toBeFocused()
+      await expect(page.locator(`#claim-${finding.id}`)).toContainText('Potential overcharge')
+      await page.goBack()
+      await service.getByRole('link', { name: 'Review service credit claim' }).click()
+      await expect(page.locator(`#claim-${credit.claimId}`)).toBeFocused()
+      await expect(page.locator(`#claim-${credit.claimId}`)).toContainText('Service credit claim')
+    }
+  } finally { await product.close() }
+})
+
 test(`RENEW-006 reviews frozen PDF, sends approved email, displays signed delivery and manual certified-mail evidence at 1440px and 390px`, async ({ page }) => {
   test.setTimeout(240_000)
   for (const width of [1440, 390]) {

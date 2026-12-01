@@ -14,7 +14,8 @@ import { notificationBatch, notificationWrites } from './notifications'
 import { textPdf } from './pdf'
 import { agreementGuards, visibleAgreement, type AgreementRow } from './records'
 import { hiddenFields, policyVersionCheck, repositoryPolicy } from './repository-access'
-import { briefFindingAmount, briefFindingLabels, briefFindingPath, briefFindingStatus, renewalBriefFindings, type BriefFinding } from './renewal-brief-findings'
+import { briefFindingAmount, briefFindingLabels, briefFindingPath, briefFindingStatus, type BriefFinding } from './renewal-brief-finding-display'
+import { renewalBriefFindings } from './renewal-brief-findings'
 
 type Row={id:string;[key:string]:any}
 const rows=async(db:D1Database,query:string,...args:unknown[])=>(await db.prepare(query).bind(...args).all<Row>()).results
@@ -69,7 +70,11 @@ export async function prepareBrief(c:Ctx,agreementId:unknown):Promise<Outcome> {
  const since=confirmed.find(t=>t.agreement_id===a.id&&t.key==='effective_date')?.value??a.start_date??localDate(a.created_at,a.timezone)
  const spend=link?await accountingSpend(c.env,link.vendor_id,since,localDate(c.now,a.timezone)):null
  const caps=await rows(c.db,`SELECT * FROM lk_price_caps WHERE agreement_id IN (${marks})`,...ids)
- const obligations=await rows(c.db,`SELECT * FROM lk_obligations WHERE agreement_id IN (${marks}) ORDER BY created_at`,...ids)
+ const obligations=await rows(c.db,`SELECT o.* FROM lk_obligations o WHERE o.agreement_id IN (${marks})
+  AND (o.id IN (SELECT value FROM json_each(?)) OR (
+   NOT EXISTS (SELECT 1 FROM lk_service_level_claims c WHERE c.obligation_id=o.id)
+   AND NOT EXISTS (SELECT 1 FROM lk_service_performance_claims c WHERE c.obligation_id=o.id)
+  )) ORDER BY o.created_at`,...ids,json(retained.serviceObligationIds))
  const serviceLevels=await rows(c.db,`SELECT * FROM lk_workflow_service_levels WHERE agreement_id IN (${marks})`,...ids)
  const issues=await rows(c.db,`SELECT id,agreement_id,version_id,body,quote,at FROM lk_comments WHERE agreement_id IN (${marks}) AND parent_id IS NULL AND resolved_at IS NULL ORDER BY at`,...ids)
  const deviations=await rows(c.db,`SELECT * FROM lk_deviations WHERE agreement_id IN (${marks}) AND result IN ('breached','undetermined')`,...ids)

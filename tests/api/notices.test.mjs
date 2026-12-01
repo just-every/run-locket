@@ -584,6 +584,11 @@ test('RENEW-005 includes retained invoice findings and service credits in the br
  assert.ok(!state.artifacts.some(a=>[record.artifact_id,attached.id].includes(a.id)))
  for(const path of [originalPath,`/api/locket/files/${refreshed.artifactId}`,`/api/locket/files/${attached.id}`])assert.equal((await f.maker.request(path)).status,404)
  assert.equal((await h.owner.request(originalPath)).status,200)
+ await h.owner.command('renewal.brief.configure',{agreementId:f.source.id,version:(await f.current()).version,leadDays:31,decisionMakerId:f.maker.id})
+ const scoped=await f.prepare(),scopedContent=(await f.maker.state()).renewalBriefs.find(b=>b.id===scoped.id).content
+ assert.deepEqual(JSON.parse(scopedContent).findings,[])
+ assert.ok(!scopedContent.includes(f.creditQuote))
+ assert.ok(!scopedContent.includes('Supplier commitment breached'))
 })
 
 test('RENEW-005 refuses stale, inaccessible and unauthorized workflows; failed accounting never saves a zero-spend brief',async t=>{
