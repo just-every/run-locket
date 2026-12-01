@@ -6440,7 +6440,7 @@
       "executable": false
     },
     "tests/browser/playbook-recommendations.spec.ts": {
-      "sha256": "d13e0599b061851207829c80d3fd77c2494722423303e85ed39956cbd2020160",
+      "sha256": "6af8ae3dbf1c23e69174d0f99f4a067ccd9fe9a6be224cbbcd8c221222dc465a",
       "executable": false
     },
     "tests/browser/playwright.config.ts": {

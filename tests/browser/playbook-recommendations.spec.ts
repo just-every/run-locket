@@ -73,8 +73,8 @@ test(`AGENT-007 counsel reviews thirty negotiations and twenty-two citations, th
     await recommendation.getByRole('link', { name: `${analysis.citations[0].title} · v${analysis.citations[0].version}`, exact: true }).click()
     await expect(page.locator('[data-search-hit]')).toContainText(analysis.citations[0].quote)
     await page.goto(`${p.origin}/app#agreement/${f.rows[0].id}/review`)
-    await expect(page.getByRole('heading',{name:'Review findings',exact:true})).toBeVisible()
-    await expect(page.locator('.lk-findings')).toContainText(`playbook v${after.playbooks.find((book:any)=>book.id===f.source.id).number}`)
+    const findings = page.locator('section').filter({ has: page.getByRole('heading', { name: 'Review findings', exact: true }) })
+    await expect(findings.getByRole('listitem').filter({ hasText: 'Limitation of liability' })).toContainText(`playbook v${after.playbooks.find((book:any)=>book.id===f.source.id).number}`)
     if(process.env.LOCKET_SCREENSHOTS)await page.screenshot({path:join(process.env.LOCKET_SCREENSHOTS,`${width}-agent-007-historical-finding.png`),fullPage:true})
     for(const type of ['supplier','nda']){
       const body='Liability is capped at the fees paid in the prior 24 months.'
