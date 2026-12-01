@@ -582,6 +582,12 @@
       "name": "0099_business_retired.sql",
       "sha256": "1bfc79bfe6432e03a4eba9843ab10fae6a501e7ac5b9fd98caf42054c9f36c0c",
       "sql": "-- Value-free tombstones of people erased from the installation: domain-separated SHA-256 digests of the roster\n-- address and the Business member id, with the invite number they had. Never a name, address or id.\nCREATE TABLE bs_retired (\n  digest TEXT PRIMARY KEY,\n  invite INTEGER NOT NULL CHECK(invite >= 0),\n  erasure_id TEXT NOT NULL\n);\n"
+    },
+    {
+      "binding": "DB",
+      "name": "0100_lifecycle_webhooks.sql",
+      "sha256": "7e8fba5b61c71ffdf8f5c4b4f6839e866eebe0fb82f2cb8a1231553949a4f435",
+      "sql": "CREATE TABLE lk_lifecycle_webhook (\n  id TEXT PRIMARY KEY CHECK (id = 'installation'),\n  revision INTEGER NOT NULL,\n  endpoint TEXT,\n  key_id TEXT NOT NULL,\n  key_digest TEXT,\n  configured_by TEXT NOT NULL,\n  CHECK ((endpoint IS NULL) = (key_digest IS NULL))\n);\n\nCREATE TABLE lk_lifecycle_webhook_deliveries (\n  id TEXT PRIMARY KEY,\n  agreement_id TEXT NOT NULL REFERENCES lk_agreements(id) ON DELETE CASCADE,\n  kind TEXT NOT NULL CHECK (kind IN ('request.created', 'agreement.approved', 'agreement.executed')),\n  occurred_at INTEGER NOT NULL,\n  revision INTEGER NOT NULL,\n  status TEXT NOT NULL CHECK (status IN ('queued', 'sending', 'retrying', 'delivered', 'failed', 'cancelled')),\n  attempts INTEGER NOT NULL DEFAULT 0,\n  next_attempt_at INTEGER,\n  lease_until INTEGER,\n  history TEXT NOT NULL DEFAULT '[]',\n  cancellation TEXT\n);\n\nCREATE INDEX lk_lifecycle_webhook_due ON lk_lifecycle_webhook_deliveries(status, next_attempt_at);\nCREATE INDEX lk_lifecycle_webhook_recent ON lk_lifecycle_webhook_deliveries(occurred_at DESC);\nCREATE INDEX lk_lifecycle_webhook_agreement ON lk_lifecycle_webhook_deliveries(agreement_id);\n"
     }
   ],
   "compatibilityDate": "2026-09-08",
