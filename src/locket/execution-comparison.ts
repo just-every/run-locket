@@ -1,6 +1,8 @@
 // AGENT-006: compare the actual packaged and returned PDF text, never a
 // recorder's assertion. This is text evidence, not signature validation or OCR.
 import { getDocumentProxy } from 'unpdf'
+import { executionFieldsCheck, inspectExecutionFields } from './execution-fields'
+import type { PacketDocument } from './signature-packets'
 
 export interface PdfComparison {
   status: 'matched' | 'changed' | 'unreadable'
@@ -65,4 +67,22 @@ export function comparisonCheck(comparison: PdfComparison) {
       : comparison.status === 'unreadable' ? comparison.reason!
         : `Returned PDF text or page count differs from the approved package on page${comparison.differences.length === 1 ? '' : 's'} ${comparison.differences.map(d => d.page).join(', ')}. Review the passages below.`,
   }
+}
+
+export async function compareReturnedDocument(approved: Uint8Array, returned: Uint8Array) {
+  const text = comparisonCheck(await compareExecutionPdf(approved, returned))
+  const fields = executionFieldsCheck(await inspectExecutionFields(approved, returned))
+  return { ok: text.ok && fields.ok, text, fields }
+}
+
+export interface ExecutionDocumentEvidence {
+  documentId: string
+  filename: string
+  approvedArtifactId: string
+  returnedArtifactId: string | null
+  comparison: Awaited<ReturnType<typeof compareReturnedDocument>> | null
+}
+
+export function signablePacketDocuments(documents?: PacketDocument[]) {
+  return (documents ?? []).filter(document => document.purpose === 'sign')
 }
