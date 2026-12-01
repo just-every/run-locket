@@ -609,6 +609,12 @@
     },
     {
       "binding": "DB",
+      "name": "0100_orbit_deal_sources.sql",
+      "sha256": "5260d412781e35504cdfb2e99ac35df589a09163f05960f3013de7143123a31a",
+      "sql": "CREATE TABLE lk_orbit_deal_sources (\n agreement_id TEXT PRIMARY KEY REFERENCES lk_agreements(id) ON DELETE CASCADE,\n origin TEXT NOT NULL,\n deal_id TEXT NOT NULL,\n products TEXT NOT NULL CHECK(json_valid(products))\n);\n"
+    },
+    {
+      "binding": "DB",
       "name": "0100_personal_calendars.sql",
       "sha256": "1fab985d5be4727f5077f6bf2c963e0fdcae6de3a41e78f05f7f32664ee5b465",
       "sql": "CREATE TABLE lk_personal_calendars (\n  operator_id TEXT NOT NULL PRIMARY KEY REFERENCES oa_operators(id) ON DELETE CASCADE,\n  id TEXT NOT NULL UNIQUE\n);\n\nCREATE INDEX lk_calendar_confirmed_terms ON lk_terms(agreement_id) WHERE status='confirmed';\nCREATE INDEX lk_calendar_open_obligations ON lk_obligations(agreement_id) WHERE status='confirmed' AND due_date IS NOT NULL;\nCREATE INDEX lk_calendar_sent_notices ON lk_notices(agreement_id) WHERE status='sent';\n"
@@ -692,6 +698,8 @@
     "WORKFORCE_SAML_SSO_URL",
     "WORKFORCE_SAML_CERT",
     "HUBSPOT_ACCESS_TOKEN",
+    "ORBIT_ORIGIN",
+    "ORBIT_TOKEN",
     "ICERTIS_IMPORT_PROFILE",
     "ICERTIS_IMPORT_TOKEN",
     "AGILOFT_IMPORT_PROFILE",

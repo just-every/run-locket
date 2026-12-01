@@ -1,6 +1,7 @@
 import { queuePdfRendition } from './pdf-renditions'
 import { chatLaunch } from './chat-intake'
 import { previewIntakeDraft, type DraftReview } from './intake-draft'
+import { orbitSourceWrite, reviewedOrbitDeal } from './orbit-intake'
 import { refuseErasedAddress } from './erasure-addresses'
 import { captureSignatureRuleSet } from './signature-rules'
 import { applicableRecommendationPlaybook } from './playbook-recommendations'
@@ -191,6 +192,9 @@ async function templateVersion(c: Ctx, agreementId: string, number: number, p: R
 
 export const createRequest: Handler = async (c, p) => {
   requireRole(c.actor, may.intake, 'create requests')
+  const orbit = p.orbitDeal === undefined ? null : await reviewedOrbitDeal(c, p.orbitDeal)
+  const orbitChecks = orbit ? await refuseErasedAddress(c, 'request.create', orbit) : []
+  if (orbit) p = { ...p, title: orbit.title, value: orbit.value, currency: 'USD', neededBy: orbit.closeDate }
   const title = text(p, 'title', 200), type = oneOf(p, 'type', agreementTypes)
   const party = c.actor.emailIntake ? {
     id: unconfirmedEmailPartyId,
@@ -205,7 +209,7 @@ export const createRequest: Handler = async (c, p) => {
   await operatorExists(c, ownerId)
   const parentId = typeof p.parentId === 'string' && p.parentId ? p.parentId : null
   if (needsParent.has(type) && !parentId) fail('PARENT_REQUIRED', 'An amendment or order form must name the agreement it belongs to.', 400, { field: 'parentId' })
-  const checks: Sql[] = [...party.checks, ...(form?.checks ?? [])]
+  const checks: Sql[] = [...orbitChecks, ...party.checks, ...(form?.checks ?? [])]
   if (parentId) {
     await visibleAgreement(c, parentId)
     checks.push(sql('EXISTS(SELECT 1 FROM lk_agreements WHERE id=?)', parentId))
@@ -233,6 +237,7 @@ export const createRequest: Handler = async (c, p) => {
       value.originalCents, value.rate, value.rateBy, value.rateAt,
     ),
   )
+  if (orbit) writes.push(orbitSourceWrite(id, orbit))
   const chat=await chatLaunch(c,p,id);checks.push(...chat.checks);writes.push(...chat.writes)
   const signerSnapshot=await captureSignatureRuleSet(c,{id})
   checks.push(...signerSnapshot.checks);writes.push(...signerSnapshot.writes)

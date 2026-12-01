@@ -4,7 +4,7 @@ import type { Handler } from './commands'
 import { bool, fail, json, oneOf, sql, text, type Sql } from './model'
 import { agreementGuards, visibleAgreement } from './records'
 import { draftDeletion } from './draft-erasure'
-import { erasurePlan } from './erasure-plan'
+import { erasurePlan, erasureRecordKey } from './erasure-plan'
 import { sealErasedAddress } from './erasure-addresses'
 import { resealErasure, recoverErasure } from './erasure-reseal'
 const privacy=['owner','counsel','approver','requester','viewer'] as const
@@ -64,7 +64,7 @@ const erase:Handler=async(c,p)=>{
    sets.push("status=CASE WHEN status IN ('pending','approved') THEN 'rejected' ELSE status END")
   if(patch.table==='lk_notice_plans')sets.push("status=CASE WHEN status='scheduled' THEN 'erased' ELSE status END")
   if(patch.table==='lk_notice_dispatches')sets.push("status=CASE WHEN status='pending' THEN 'cancelled' ELSE status END")
-  writes.push(sql(`UPDATE ${patch.table} SET ${sets.join(',')} WHERE id=?`,...entries.map(([,v])=>v),patch.id));changedRecords++
+  writes.push(sql(`UPDATE ${patch.table} SET ${sets.join(',')} WHERE ${erasureRecordKey(patch.table)}=?`,...entries.map(([,v])=>v),patch.id));changedRecords++
  }
  for(const agreementId of plan.related)writes.push(sql("UPDATE lk_pdf_renditions SET status='erased',text='',pages='[]',revision=revision+1 WHERE agreement_id=? AND NOT EXISTS(SELECT 1 FROM lk_legal_holds WHERE agreement_id=? AND active=1)",agreementId,agreementId))
  for(const id of deleted){const a=await visibleAgreement(c,id),out=await draftDeletion(c,a);writes.push(...out.writes);checks.push(...out.checks)}

@@ -7,6 +7,7 @@ import { portfolioFixture } from './portfolio-fixture.mjs'
 import { file, pdf } from './setup.mjs'
 import { fieldSpec, metadataFields, metadataAgreement, metadataText, customKey, customDefinition } from './custom-metadata-fixture.mjs'
 import {repositoryBulkFixture,prepareBulk,applyBulk,bulkView,reviewBulk,unzipStored,digest,csvRecords,writeCsv} from './repository-bulk-fixture.mjs'
+import { exerciseScenarios } from './scenarios.mjs'
 
 const clock = Date.parse('2026-10-17T12:00:00Z')
 const get = async (client, params) => {
@@ -97,7 +98,14 @@ test('REPO-007 ROLE-001 saved views execute current visible agreements identical
   }
 })
 
-test('REPO-005 typed metadata enforces owner definitions, edit roles, stage requirements and approval context through commands', async t => {
+test('REPO-005 typed metadata through intake, repository and the agreement lifecycle', t => exerciseScenarios(t, [
+  ['REPO-005 typed metadata enforces owner definitions, edit roles, stage requirements and approval context through commands', typedMetadata],
+  ['REPO-005 REPO-006 REPO-007 typed custom queries, ordering, scoped CSV and report groups use confirmed values', typedRepositoryQueries],
+  ['REPO-005 REPO-008 cited custom proposals require human acceptance and preserve scoped, stale governing family sources', citedMetadataProposals],
+  ['REPO-005 required metadata fences review, signature handoff and reconciled execution atomically', requiredMetadata],
+]))
+
+async function typedMetadata(t) {
   const h = await installation(); t.after(() => h.close())
   const requester = await h.invite('metadata-requester@example.test', 'requester')
   const viewer = await h.invite('metadata-viewer@example.test', 'viewer')
@@ -155,9 +163,9 @@ test('REPO-005 typed metadata enforces owner definitions, edit roles, stage requ
   assert.ok(archive.records.lk_custom_fields.some(f => f.id === ids.yes))
   assert.ok(archive.records.lk_custom_values.some(v => v.agreement_id === a.id && v.field_id === ids.money))
   assert.ok(state.audit.some(x => x.action === 'field.values.set' && x.agreement_id === a.id))
-})
+}
 
-test('REPO-005 REPO-006 REPO-007 typed custom queries, ordering, scoped CSV and report groups use confirmed values', async t => {
+async function typedRepositoryQueries(t) {
   const h = await installation({ bindings: { TEST_NOW: String(clock) } }); t.after(() => h.close())
   const viewer = await h.invite('custom-query-viewer@example.test', 'viewer')
   const ids = await metadataFields(h.owner)
@@ -202,9 +210,9 @@ test('REPO-005 REPO-006 REPO-007 typed custom queries, ordering, scoped CSV and 
   assert.deepEqual((await get(viewer, { viewId: view.id })).rows.map(r => r.id), [hidden.id, visible.id])
   await h.owner.command('access.set', { agreementId: hidden.id, operatorId: own, grant: 'revoke' })
   assert.deepEqual((await get(viewer, { viewId: view.id })).rows.map(r => r.id), [visible.id])
-})
+}
 
-test('REPO-005 REPO-008 cited custom proposals require human acceptance and preserve scoped, stale governing family sources', async t => {
+async function citedMetadataProposals(t) {
   const h = await installation(); t.after(() => h.close())
   const agent = await h.invite('custom-proposals-agent@example.test', 'agent')
   const viewer = await h.invite('custom-family-viewer@example.test', 'viewer')
@@ -235,9 +243,9 @@ test('REPO-005 REPO-008 cited custom proposals require human acceptance and pres
   await h.owner.command('field.values.set', { agreementId: child.id, expectedVersion: state.agreements.find(a => a.id === child.id).version, values: { [ids.yes]: false } })
   await h.owner.command('proposal.decide', { proposalId: stale.id, decision: 'approve' }, { error: 'STALE' })
   await agent.command('proposal.prepare', { kind: 'custom_fields', payload: { ...payload, citation: { ...payload.citation, quote: 'Invented passage' } }, evidence: ['No matching source'] }, { error: 'CITATION' })
-})
+}
 
-test('REPO-005 required metadata fences review, signature handoff and reconciled execution atomically', async t => {
+async function requiredMetadata(t) {
   const h = await installation(); t.after(() => h.close())
   const review = (await h.owner.command('field.save', fieldSpec('Review owner note', 'text', { requiredStages: ['in_review'] }))).id
   const signature = (await h.owner.command('field.save', fieldSpec('Signing code', 'text', { requiredStages: ['out_for_signature'] }))).id
@@ -264,7 +272,7 @@ test('REPO-005 required metadata fences review, signature handoff and reconciled
   await set({ [execution]: 'Archived' })
   assert.equal((await execute()).status, 'reconciled')
   assert.equal((await row()).status, 'executed')
-})
+}
 
 
 test('REPO-009 current group and department grants intersect restricted access and hide fields before all repository projections',async t=>{

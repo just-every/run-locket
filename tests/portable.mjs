@@ -18,6 +18,7 @@ import { fileRecords } from "@runeditrun/rer/modules/portability/files";
 import { counterparty, entity, supplierDocx } from "./api/intake-draft-fixture.mjs";
 import { setTimeout as delay } from "node:timers/promises";
 import { PDFDocument } from "pdf-lib";
+import { createServer as createHttpServer } from "node:http";
 const workspace = resolve("."),
   parent = await mkdtemp(join(tmpdir(), "locket-portable-")),
   children = new Set();
@@ -247,7 +248,7 @@ function checkAppArchive(before, after) {
 // Locket's leave-and-return proof: a populated installation (library, an
 // executed agreement with files, confirmed terms, a renewal and two move-ins)
 // goes through `rer export` and `rer import` into an empty install.
-let running
+let running, orbit
 try {
   const source = await copy('source'), destination = await copy('destination'), p = await port()
   const example = join(workspace, 'examples', 'kettle-and-crumb')
@@ -262,6 +263,19 @@ try {
   await command(source, ['setup', '--owner-email', 'owner@example.test', '--port', String(p), '--non-interactive', '--no-queue'])
   const sourceRelay = await relayFor(source, p)
   assert.deepEqual(JSON.parse(await readFile(join(source, 'src/branding.json'), 'utf8')), branding, 'setup preserves custom branding copy')
+  const orbitCredential = randomUUID()
+  const deal = { id: 'opp_portable', title: 'Portable NDA', value_cents: 100000, expected_close_at: '2026-12-18', products: ['Support'] }
+  orbit = createHttpServer((request, response) => {
+    if (request.method !== 'GET' || request.headers.authorization !== `Bearer ${orbitCredential}` ||
+        !request.url.startsWith(`/api/rest/v1/deals/${deal.id}?`)) {
+      response.writeHead(404).end()
+      return
+    }
+    response.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify({ deal }))
+  })
+  await new Promise((resolve, reject) => orbit.once('error', reject).listen(0, '127.0.0.1', resolve))
+  const orbitOrigin = `http://127.0.0.1:${orbit.address().port}`
+  await appendFile(join(source, '.dev.vars'), `\nORBIT_ORIGIN=${JSON.stringify(orbitOrigin)}\nORBIT_TOKEN=${JSON.stringify(orbitCredential)}\n`, { mode: 0o600 })
   running = await start(source, p)
   assert.ok((await (await running.request('/')).text()).includes(`data-rer-name>${escapeHtml(branding.name)}</span>`))
   // NOTIFY-001: personal channels, read state and honest delivery outcomes travel in the whole installation archive.
@@ -272,7 +286,10 @@ try {
   await running.cmd('connection.lifecycle-webhook', { endpoint, enabled: true, revision: 0, consent: true })
   const tpl = await running.cmd('template.create', { name: 'NDA', type: 'nda', body: 'NDA with {{counterparty}}.\n[[clause:term]]', fields: [], clauses: [{ key: 'term', title: 'Term', variants: [{ id: 'two', label: '2 years', text: 'Obligations last 2 years.' }] }] })
   await running.cmd('template.decide', { versionId: tpl.versionId, decision: 'approve' })
-  const created = await running.cmd('request.create', { title: 'Portable NDA', type: 'nda', party: { name: 'Portable Co', kind: 'partner' }, value: '1000', templateVersionId: tpl.versionId })
+  const reviewedDeal = await running.request(`/api/locket/orbit/deals?id=${deal.id}`)
+  assert.equal(reviewedDeal.status, 200, await reviewedDeal.clone().text())
+  const { proof } = await reviewedDeal.json()
+  const created = await running.cmd('request.create', { type: 'nda', party: { name: 'Portable Co', kind: 'partner' }, templateVersionId: tpl.versionId, orbitDeal: { id: deal.id, proof } })
   const agreement = async () => (await state()).agreements.find(a => a.id === created.id)
   const report = 'Supplier shall submit a monthly availability report by August 31, 2027.'
   const insurance = 'Supplier must provide a certificate of insurance by 2027-08-31.'
@@ -510,6 +527,7 @@ try {
   assert.ok(before.records.lk_audit.some(e => e.agreement_id === a.id && e.action === 'package.signer.correct' && e.actor_id === signerChange.recordedBy))
   assert.ok(!Object.hasOwn(before.records, 'lk_personal_calendars'))
   assert.ok(!JSON.stringify(before).includes(calendar.searchParams.get('key')))
+  assert.deepEqual(before.records.lk_orbit_deal_sources, [{ agreement_id: created.id, origin: orbitOrigin, deal_id: deal.id, products: JSON.stringify(deal.products) }])
   assert.ok(before.records.lk_workflow_history.some(e => e.agreement_id === a.id && e.to_status === 'executed'), 'REPORT-001 observed execution is archived')
   assert.ok(before.records.lk_notifications.some(n => n.id === notification.id && n.read_at), 'NOTIFY-001 read state is archived')
   assert.ok(before.records.lk_notification_deliveries.some(n => n.status === 'suppressed'), 'NOTIFY-001 retains honest local suppression')
@@ -586,6 +604,9 @@ try {
   assert.equal((await running.request(subscriptionPath)).status, 404, 'restore requires a fresh subscription')
   assert.equal((await running.request(calendarPath, 'GET', undefined, '')).status, 404, 'the source link has no access to the restored installation')
   assert.deepEqual(after.records.agent_door_events, eventRows, 'BASE-AGENT-010 event IDs, payloads and cursor sequence survive restore')
+  const restoredOrbit = await (await running.request('/api/locket/state')).json()
+  assert.equal(restoredOrbit.orbitIntakeAvailable, false, 'Orbit credentials are private installation settings')
+  assert.deepEqual(restoredOrbit.orbitDealSources, before.records.lk_orbit_deal_sources, 'INTAKE-004 restores source provenance without the private connection')
   const ids = rows => [...rows].sort((x, y) => String(x.id ?? x.operator_id ?? x.agreement_id).localeCompare(String(y.id ?? y.operator_id ?? y.agreement_id)))
   for (const [table, expected] of Object.entries({ ...before.records, ...stoppedRecords })) assert.deepEqual(ids(after.records[table]), ids(expected), `${table.startsWith('lk_notification') || table === 'lk_person_preferences' ? 'NOTIFY-001 ' : ''}${table} restored exactly`)
   assert.deepEqual(after.files.map(f => [f.id, f.sha256, f.base64]).sort(), before.files.map(f => [f.id, f.sha256, f.base64]).sort(), 'every file restored byte for byte')
@@ -687,6 +708,7 @@ try {
   console.log('Saltmarsh: restored and upgraded the receiving lane, search, saved view and CSV, published threshold and original request snapshots.')
 } finally {
   if (running) await running.close().catch(() => {})
+  if (orbit?.listening) await new Promise(resolve => orbit.close(resolve))
   for (const proc of children) {
     proc.kill('SIGTERM')
     await new Promise(r => (proc.exitCode !== null ? r() : proc.once('close', r)))

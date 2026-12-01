@@ -13,6 +13,7 @@ import { redactedRenditionHandlers } from './redacted-renditions'
 import { workforceHandlers, workforceResponse } from './workforce'
 import { chatIntakeResponse } from './chat-intake'
 import { draftPreviewFile, previewIntakeDraft } from './intake-draft'
+import { orbitIntakeView } from './orbit-intake'
 import { chatHandlers } from './chat-notifications'
 import { integrationActor, scopedTokenHandlers } from './scoped-tokens'
 import { approvalChannelConfigHandlers } from './approval-channel-config'
@@ -202,6 +203,7 @@ export async function locketResponse(request: Request, env: Bindings): Promise<R
       const { preview } = await previewIntakeDraft(env.DB, actor.sessionId, await draftPreviewFile(request))
       return reply(preview)
     }
+    if (request.method === 'GET' && path === '/orbit/deals') return reply(await orbitIntakeView(env, actor, url.searchParams.get('id')))
     if(request.method==='GET'&&path.startsWith('/questions/'))return reply(await readRepositoryQuestion(env,actor,decodeURIComponent(path.slice('/questions/'.length))))
     if(request.method==='GET'&&path.startsWith('/summaries/'))return reply(await readAgreementSummary(env,actor,decodeURIComponent(path.slice('/summaries/'.length))))
     if(request.method==='GET'&&path==='/access-report')return reply(await accessReport(env,actor,url.searchParams.get('agreementId')??''))
