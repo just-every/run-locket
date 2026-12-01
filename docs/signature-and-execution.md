@@ -1,5 +1,11 @@
 Locket does not sign. It prepares the approved version for the signing service you already use, then keeps what comes back.
 
+## Add a priced order form
+
+On the agreement’s **Signature** tab, open **Generate a priced order form**. Choose an approved Word order-form template with a pricing table, fill its fields, and enter the USD line items. Generate and download the DOCX, then export and review it as a PDF in your document editor.
+
+Choose **Attach reviewed order form PDF**, then **Save signing packet** with the PDF included as a signable attachment. On **Approvals**, review its SHA-256 digest and template signature blocks alongside the main agreement before approving.
+
 ## Prepare the signature package
 
 On the **Signature** tab of an approved agreement, choose the **Signing service** (DocuSign, Adobe Acrobat Sign, Dropbox Sign, PandaDoc, Documenso, DocuSeal, paper or another route) and list the **Recipients, in signing order**, each as **Signer** or **Receives a copy**. **Prepare signature package** produces:

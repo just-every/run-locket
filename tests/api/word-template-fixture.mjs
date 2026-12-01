@@ -1,7 +1,7 @@
 import {zip,file} from './files.mjs'
 const escape=s=>s.replace(/&/g,'&amp;').replace(/</g,'&lt;')
-export function wordTemplateFixture({title='MUTUAL NON-DISCLOSURE AGREEMENT'}={}){
- const paragraphs=[title,'Acme Firm and Example Customer','Effective January 1, 2027','Purpose: Evaluation','Data processing requires written instructions.','Confidentiality survives for three years.']
+export function wordTemplateFixture({title='MUTUAL NON-DISCLOSURE AGREEMENT',signatureBlocks=[]}={}){
+ const paragraphs=[title,'Acme Firm and Example Customer','Effective January 1, 2027','Purpose: Evaluation','Data processing requires written instructions.','Confidentiality survives for three years.',...signatureBlocks.map(b=>b.anchor)]
  const p=(text,i)=>`<w:p><w:pPr><w:pStyle w:val="${i===0?'Title':'Agreement'}"/>${i===5?'<w:numPr><w:ilvl w:val="0"/><w:numId w:val="1"/></w:numPr>':''}</w:pPr>${i===1?'<w:r><w:rPr><w:b/></w:rPr><w:t xml:space="preserve">Acme </w:t></w:r><w:r><w:rPr><w:b/></w:rPr><w:t>Firm</w:t></w:r><w:r><w:t xml:space="preserve"> and Example Customer</w:t></w:r>':`<w:r><w:rPr>${i===4?'<w:i/>':''}</w:rPr><w:t>${escape(text)}</w:t></w:r>`}</w:p>`
  const cell=text=>`<w:tc><w:tcPr><w:tcW w:w="4500" w:type="dxa"/></w:tcPr><w:p><w:r><w:t>${text}</w:t></w:r></w:p></w:tc>`
  const table='<w:tbl><w:tblPr><w:tblW w:w="9000" w:type="dxa"/></w:tblPr><w:tblGrid><w:gridCol w:w="4500"/><w:gridCol w:w="4500"/></w:tblGrid>'+[['Service','Price USD'],['A','100.00'],['B','200.00'],['C','300.00'],['Total','600.00']].map(row=>'<w:tr>'+row.map(cell).join('')+'</w:tr>').join('')+'</w:tbl>'
@@ -13,10 +13,13 @@ export function wordTemplateFixture({title='MUTUAL NON-DISCLOSURE AGREEMENT'}={}
  return {source,parts,text,marks,file:file('firm-nda.docx',source),fields:{firm:'North & South LLP',customer:'Ridgeway Services',effective:'February 2, 2027',purpose:'Joint evaluation'}}
 }
 export const wordLineItems=[{description:'Support',quantity:'1',unitPrice:'125.50'},{description:'Training',quantity:'2',unitPrice:'200.25'},{description:'Migration',quantity:'3',unitPrice:'300.00'}]
-export async function approvedWordFixture(h,{type='nda',pricing=false}={}){
- const f=wordTemplateFixture(type==='supplier'?{title:'MASTER SERVICES AGREEMENT'}:{}),draft=await h.owner.command('template.word.upload',{name:type==='supplier'?'Supplier MSA':'Firm NDA',type,file:f.file})
+export async function approvedWordFixture(h,{type='nda',pricing=false,signatureBlocks=[]}={}){
+ const title={supplier:'MASTER SERVICES AGREEMENT',order_form:'SERVICE ORDER FORM'}[type]
+ const name={supplier:'Supplier MSA',order_form:'Service order form'}[type]??'Firm NDA'
+ const f=wordTemplateFixture({title,signatureBlocks}),draft=await h.owner.command('template.word.upload',{name,type,file:f.file})
  let marked=await h.owner.command('template.word.mark',{versionId:draft.versionId,revision:1,marks:f.marks})
  if(pricing)marked=await h.owner.command('template.word.pricing',{...marked,tableIndex:0,prototypeRow:1,totalRow:4})
+ if(signatureBlocks.length)await h.owner.command('template.signature.blocks',{templateVersionId:draft.versionId,revision:0,blocks:signatureBlocks})
  const preview=await h.owner.command('template.word.preview',{...marked,fields:f.fields,clauseChoices:{processing:'include'},...(pricing?{lineItems:wordLineItems}:{})})
  await h.owner.command('template.decide',{versionId:draft.versionId,decision:'approve'})
  return {...f,...draft,marked,preview,lineItems:pricing?wordLineItems:undefined}

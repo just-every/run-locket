@@ -2,12 +2,55 @@ import { useEffect,useState } from 'react'
 import { fileToPayload,type LocketState,type Row } from './api'
 import type { Locket } from './app'
 import { Field,Form,value } from './controls'
-import { currentVersion,parse } from './format'
+import { currentVersion,inCurrency,parse } from './format'
+import { TemplateFields } from './intake'
+import { blankLine,PricingLines,type PricingLine } from './pricing-lines'
 import { signatureWorkspace } from './signature-settings'
 import { SignatureTagReview } from './signature-tag-review'
 import { Tooltip } from './tooltip'
 import { SignaturePdfPreview } from './signature-pdf-preview'
 interface Recipient {name:string;email:string;action:string;partyRole:string;signingFor?:string|null}
+
+function PacketOrderForm({state,a,locket,onAttach}:{state:LocketState;a:Row;locket:Locket;onAttach:(id:string)=>void}) {
+ const [templateId,setTemplateId]=useState('')
+ const [items,setItems]=useState<PricingLine[]>([blankLine()])
+ const [sourceId,setSourceId]=useState('')
+ const templates=state.templates.filter(t=>t.type==='order_form'&&(!t.entity_id||t.entity_id===a.entity_id))
+ const approved=state.templateVersions.filter(t=>t.status==='approved'&&templates.some(x=>x.id===t.template_id)&&state.wordTemplates.some(w=>w.id===t.id&&w.pricing))
+ const template=approved.find(t=>t.id===templateId)
+ const generated=state.artifacts.filter(f=>f.agreement_id===a.id&&f.role==='attachment'&&parse(f.provenance).kind==='signature_packet_order_form')
+ const source=generated.find(f=>f.id===sourceId)??generated.at(-1)
+ return <details>
+  <summary>Generate a priced order form</summary>
+  {approved.length>0?<Form busy={locket.busy||!template} submit="Generate order form DOCX" onSubmit={async data=>{
+   const fields:Record<string,string>={},clauseChoices:Record<string,string>={}
+   for(const [key,answer] of data){
+    if(key.startsWith('field.'))fields[key.slice(6)]=String(answer)
+    if(key.startsWith('clause.'))clauseChoices[key.slice(7)]=String(answer)
+   }
+   const result=await locket.run('package.document.generate',{agreementId:a.id,version:a.version,templateVersionId:templateId,fields,clauseChoices,lineItems:items})
+   if(result)setSourceId(result.artifactId)
+  }}>
+   <Field label="Approved Word order-form template"><select value={templateId} onChange={e=>setTemplateId(e.target.value)} required>
+    <option value="">Choose a template</option>
+    {approved.map(t=><option key={t.id} value={t.id}>{templates.find(x=>x.id===t.template_id)?.name} v{t.number}</option>)}
+   </select></Field>
+   {template&&<><TemplateFields key={template.id} template={template} entityId={a.entity_id}/><PricingLines items={items} onChange={setItems}/></>}
+  </Form>:<p>No approved Word order-form template with a pricing table is available for this agreement.</p>}
+  {source&&<Form busy={locket.busy} submit="Attach reviewed order form PDF" onSubmit={async(data,form)=>{
+   const pdf=data.get('pdf') as File
+   const result=await locket.run('package.document.add',{agreementId:a.id,version:a.version,generatedDocumentId:source.id,file:await fileToPayload(pdf)})
+   if(result){onAttach(result.artifactId);form.reset()}
+  }}>
+   {generated.length>1&&<Field label="Generated order form"><select value={source.id} onChange={e=>setSourceId(e.target.value)}>
+    {generated.map(f=><option key={f.id} value={f.id}>{f.filename} · {inCurrency(parse(f.provenance).totalCents,'USD')} · {f.sha256.slice(0,8)}</option>)}
+   </select></Field>}
+   <p><a href={`/api/locket/files/${source.id}`} download>Download generated order form DOCX</a> · {inCurrency(parse(source.provenance).totalCents,'USD')}</p>
+   <Field key={source.id} label="Reviewed order form PDF" hint="Export and review the DOCX as a PDF in your document editor, then attach it and save the signing packet."><input type="file" name="pdf" accept=".pdf" required/></Field>
+  </Form>}
+ </details>
+}
+
 export function SignaturePacketEditor({state,a,locket}:{state:LocketState;a:Row;locket:Locket}) {
  const workspace=signatureWorkspace(state),packet=workspace?.packets.find(p=>p.agreement_id===a.id),v=currentVersion(state,a)
  const party=state.parties.find(p=>p.id===a.party_id),contacts=[...parse<any[]>(party?.signatories??'[]'),...parse<any[]>(party?.contacts??'[]')]
@@ -25,6 +68,7 @@ export function SignaturePacketEditor({state,a,locket}:{state:LocketState;a:Row;
  if(!allowed)return <p className="lk-muted">Your current role or coordinator group cannot change this packet.</p>
  if(!['draft','in_review','approved'].includes(a.status))return null
  return <section className="lk-panel" aria-label="Signing packet review"><h2>Review signing packet</h2><p className="lk-muted">Save documents, recipients and fields before approval. Every change withdraws earlier approvals. Published signer rules select the internal signer; the fallback is used when needed.</p>
+  <PacketOrderForm key={a.id} state={state} a={a} locket={locket} onAttach={id=>setDocuments(current=>[...current,{id,artifactId:id,purpose:'sign'}])}/>
   <details><summary>Add a packet document</summary><Form busy={locket.busy} submit="Retain packet document" onSubmit={async data=>{const f=data.get('file') as File|null;await locket.run('package.document.add',{agreementId:a.id,version:a.version,templateVersionId:value(data,'templateVersionId')||undefined,filename:value(data,'filename')||undefined,file:f?.size?await fileToPayload(f):undefined,fields:{},clauseChoices:{}})}}>
    <Field label="Approved attachment template"><select name="templateVersionId"><option value="">Upload a reviewed PDF</option>{state.templateVersions.filter(t=>t.status==='approved').map(t=><option key={t.id} value={t.id}>{state.templates.find(x=>x.id===t.template_id)?.name} v{t.number}</option>)}</select></Field><Field label="Packet PDF filename"><input name="filename" placeholder="DPA.pdf" /></Field><Field label="Reviewed attachment PDF"><input type="file" name="file" accept=".pdf" /></Field>
    <p className="lk-muted">Text templates with no required answers can be generated here. Word templates require their reviewed PDF.</p>

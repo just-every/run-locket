@@ -1,8 +1,72 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import { execFileSync } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
+import { mkdtemp,rm,writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { file,pdf } from './files.mjs'
 import { installation } from './harness.mjs'
-import { agreement,assertTemplatePlacements,approvePacket,configureConnection,configurePacket,digest,manualPacket,preparePacket,recipient,sendPacket,signatureEdge,signerRules,signingTemplate,templatePacket } from './signature-packet-fixture.mjs'
+import { agreement,assertTemplatePlacements,approvePacket,configureConnection,configurePacket,digest,manualPacket,preparePacket,pricedOrderForm,recipient,sendPacket,signatureEdge,signerRules,signingTemplate,templatePacket } from './signature-packet-fixture.mjs'
+
+test('SIGN-005 generates a two-item Word order form and approves its reviewed PDF digest and signature fields',async t=>{
+ const h=await installation()
+ t.after(()=>h.close())
+ const {template,blocks,lineItems,reviewedPdf}=await pricedOrderForm(h)
+ const coordinator=await h.invite('order-coordinator@example.test','approver')
+ const viewer=await h.invite('order-viewer@example.test','viewer')
+ const request=await h.owner.command('request.create',{
+  title:'Synthetic MSA with order form',type:'nda',party:{name:'Ridgeway Services',kind:'customer'},
+  file:file('msa.pdf',pdf('Synthetic MSA')),text:'Synthetic MSA',
+ })
+ const a=await agreement(coordinator,request.id)
+ const payload={agreementId:a.id,version:a.version,templateVersionId:template.versionId,fields:template.fields,clauseChoices:{processing:'omit'},lineItems}
+ await viewer.command('package.document.generate',payload,{error:'FORBIDDEN'})
+ await coordinator.command('package.document.generate',{...payload,lineItems:[{...lineItems[0],quantity:'0'}]},{error:'INVALID'})
+ const commandId=randomUUID()
+ const generated=await coordinator.command('package.document.generate',payload,{commandId})
+ assert.deepEqual(await coordinator.command('package.document.generate',payload,{commandId}),generated)
+ assert.equal(generated.totalCents,52600)
+
+ const download=await coordinator.request('/api/locket/files/'+generated.artifactId)
+ assert.equal(download.status,200)
+ assert.match(download.headers.get('content-disposition'),/order-form-v1\.docx/)
+ const docx=Buffer.from(await download.arrayBuffer())
+ assert.equal(digest(docx),generated.sha256)
+ const root=await mkdtemp(join(tmpdir(),'locket-packet-word-'))
+ t.after(()=>rm(root,{recursive:true,force:true}))
+ const path=join(root,'order-form.docx')
+ await writeFile(path,docx)
+ const xml=execFileSync('unzip',['-p',path,'word/document.xml'],{encoding:'utf8'})
+ const rows=[...xml.matchAll(/<w:tr>(.*?)<\/w:tr>/g)]
+  .map(row=>[...row[1].matchAll(/<w:t(?:\s[^>]*)?>(.*?)<\/w:t>/g)].map(cell=>cell[1]))
+ assert.deepEqual(rows,[['Service','Price USD'],['Support (1 x $125.50)','125.50'],['Training (2 x $200.25)','400.50'],['Total','526.00']])
+ assert.match(xml,/Ridgeway Services/)
+ assert.ok(!xml.includes('Data processing requires'))
+ for(const block of blocks)assert.ok(xml.includes(block.anchor))
+
+ const other=await manualPacket(h.owner)
+ const upload={generatedDocumentId:generated.artifactId,file:file('reviewed-order-form.pdf',reviewedPdf)}
+ await coordinator.command('package.document.add',{...upload,agreementId:other.id,version:(await agreement(coordinator,other.id)).version},{error:'PACKET_DOCUMENT'})
+ const attachment=await coordinator.command('package.document.add',{...upload,agreementId:a.id,version:(await agreement(coordinator,a.id)).version})
+ assert.equal(attachment.sha256,digest(reviewedPdf))
+ const stored=(await h.owner.state()).artifacts.find(f=>f.id===attachment.artifactId)
+ assert.equal(JSON.parse(stored.provenance).generatedDocumentSha256,generated.sha256)
+ assert.deepEqual(Buffer.from(await(await coordinator.request('/api/locket/files/'+attachment.artifactId)).arrayBuffer()),reviewedPdf)
+
+ await configurePacket(coordinator,a.id,{documents:[{artifactId:attachment.artifactId,purpose:'sign'}]})
+ assert.equal((await approvePacket(h.owner,a.id)).status,'approved')
+ const decision=(await h.owner.state()).approvals.find(r=>r.agreement_id===a.id)
+ const [approvedDocument]=JSON.parse(decision.context).signaturePacket.documents
+ assert.equal(approvedDocument.sha256,digest(reviewedPdf))
+ assert.equal(approvedDocument.templateVersionId,template.versionId)
+ assert.deepEqual(approvedDocument.blocks.map(b=>b.anchor),blocks.map(b=>b.anchor))
+ const {manifest}=await preparePacket(coordinator,a.id)
+ assert.equal(manifest.documents.length,2)
+ assert.equal(manifest.documents[1].artifactId,attachment.artifactId)
+ assert.equal(manifest.documents[1].sha256,digest(reviewedPdf))
+ assert.deepEqual(manifest.fields.map(f=>[f.documentId,f.kind,f.anchor,f.page]),blocks.map(b=>[attachment.artifactId,b.kind,b.anchor,1]))
+})
 
 test('Signer rules preview and freeze type, exact USD bounds, entity, department and unavailable fallback before packet approval',async t=>{
  const h=await installation();t.after(()=>h.close())

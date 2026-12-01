@@ -1,13 +1,14 @@
 import { may } from './access'
 import { populate } from './agreements'
-import { PDF, fileInput, isPdf, readArtifactBytes, storeArtifact } from './artifacts'
+import { DOCX, PDF, fileInput, isPdf, readArtifactBytes, storeArtifact } from './artifacts'
 import type { Ctx, Handler } from './commands'
 import { entityById, entityValues, requireEntityScope, signatoriesOf } from './entities'
 import { canonical, fail, integer, json, list, object, oneOf, optionalText, sha256, sql, text, type Sql } from './model'
 import { textPdf } from './pdf'
 import { agreementGuards, bump, currentVersion, invalidateApprovals, requireStatus, statusAfterChange, visibleAgreement, type AgreementRow, type VersionRow } from './records'
-import { fieldsForPdf, manualField, templateBlocks, type SignatureBlock, type SignatureField } from './signature-fields'
+import { fieldsForPdf, manualField, pdfPages, templateBlocks, type SignatureBlock, type SignatureField } from './signature-fields'
 import { agreementSigner, requireCoordinator, ruleDraft, frozenSignatureRules } from './signature-rules'
+import { populateWord } from './word-templates'
 
 export interface PacketDocument {id:string;artifactId:string;filename:string;sha256:string;purpose:'sign'|'reference';templateVersionId:string|null;blocks:SignatureBlock[]}
 export interface PacketRecipient {order:number;name:string;email:string;action:'sign'|'copy';partyRole:string;signingFor:string|null}
@@ -62,12 +63,55 @@ const configure:Handler=async(c,p)=>{
  const reason=text(p,'reason',1000),definition={documents,fields,recipients,rulesetId,versionId:v.id}
  return {allowed:may.signature,result:{agreementId:a.id,revision:revision+1},checks,writes:[sql('INSERT INTO lk_signature_packets VALUES(?,?,1,?,?,?,?,?,?) ON CONFLICT(agreement_id) DO UPDATE SET version_id=excluded.version_id,revision=revision+1,ruleset_id=excluded.ruleset_id,documents=excluded.documents,fields=excluded.fields,recipients=excluded.recipients,updated_by=excluded.updated_by,updated_at=excluded.updated_at',a.id,v.id,rulesetId,json(documents),json(fields),json(recipients),c.actor.id,c.now),sql('INSERT INTO lk_signature_packet_changes VALUES(?,?,?,?,?,?,?)',crypto.randomUUID(),a.id,revision+1,c.actor.id,c.now,reason,json(definition)),invalidateApprovals(c,a.id,'Signing packet documents, recipients or fields changed'),sql("UPDATE lk_packages SET status='voided',void_reason='Signing packet changed before sending' WHERE agreement_id=? AND status='prepared'",a.id),bump(c,a,'status=?',statusAfterChange(a))],audit:[{action:'signature.packet.configure',agreementId:a.id,summary:`Recorded packet revision ${revision+1}: ${reason}. Earlier approvals withdrawn.`}]}
 }
-/** Add an exact uploaded PDF or populate an approved text template. Word templates require a reviewed PDF attachment. */
+const generateOrderForm:Handler=async(c,p)=>{
+ const a=await visibleAgreement(c,p.agreementId),coordinator=await requireCoordinator(c,a)
+ requireStatus(a,['draft','in_review','approved'],'generate a packet order form')
+ const checks=[...agreementGuards(c,a,p),coordinator]
+ const id=text(p,'templateVersionId',100)
+ const template=await c.db.prepare('SELECT v.id,v.number,v.status,v.fields,t.entity_id,t.type,w.pricing FROM lk_template_versions v JOIN lk_templates t ON t.id=v.template_id LEFT JOIN lk_word_templates w ON w.id=v.id WHERE v.id=?').bind(id).first<{id:string;number:number;status:string;fields:string;entity_id:string|null;type:string;pricing:string|null}>()
+ if(!template||template.status!=='approved')fail('TEMPLATE_NOT_APPROVED','Use an approved template version.',409)
+ if(template.type!=='order_form'||!template.pricing)fail('ORDER_FORM_TEMPLATE','Use a Word order-form template with an approved pricing table.',409)
+ requireEntityScope(template.entity_id,a,'Packet template')
+ const entity=await entityById(c,a.entity_id)
+ const party=await c.db.prepare('SELECT name FROM lk_parties WHERE id=?').bind(a.party_id).first<{name:string}>()
+ const entityPlaceholders=JSON.parse(template.fields).map((f:{name:string})=>`{{${f.name}}}`).join(' ')
+ const fields={title:a.title,counterparty:party?.name??'',...object(p.fields??{}),...entityValues(entity,entityPlaceholders)}
+ const filled=await populateWord(c,id,fields,object(p.clauseChoices??{}),p.lineItems)
+ if(!filled||!('pricing' in filled.fields))fail('ORDER_FORM_TEMPLATE','Use a Word order-form template with an approved pricing table.',409)
+ const {totalCents}=filled.fields.pricing
+ const filename=`order-form-v${template.number}.docx`
+ const artifact=await storeArtifact({bytes:filled.bytes,filename,mediaType:DOCX},{
+  agreementId:a.id,role:'attachment',actorId:c.actor.id,at:c.now,
+  provenance:{kind:'signature_packet_order_form',templateVersionId:id,totalCents},
+ })
+ checks.push(sql("(SELECT status FROM lk_template_versions WHERE id=?)='approved'",id))
+ return {
+  allowed:may.signature,result:{artifactId:artifact.id,sha256:artifact.sha256,totalCents},checks,
+  writes:[...artifact.writes,bump(c,a)],
+  audit:[{action:'signature.packet.order_form',agreementId:a.id,summary:`Generated ${filename} for review and PDF export.`}],
+ }
+}
+
+/** Retain a reviewed PDF or populate an approved text template. */
 const addDocument:Handler=async(c,p)=>{
  const a=await visibleAgreement(c,p.agreementId),coordinator=await requireCoordinator(c,a)
  requireStatus(a,['draft','in_review','approved'],'add a packet document')
  let bytes:Uint8Array,filename:string,provenance:Record<string,unknown>={kind:'signature_packet_document'},checks=[...agreementGuards(c,a,p),coordinator]
- if(p.templateVersionId){
+ if(p.generatedDocumentId!==undefined){
+  const id=text(p,'generatedDocumentId',100)
+  const source=await c.db.prepare("SELECT sha256,provenance FROM lk_artifacts WHERE id=? AND agreement_id=? AND role='attachment' AND media_type=?").bind(id,a.id,DOCX).first<{sha256:string;provenance:string}>()
+  const generated=source&&JSON.parse(source.provenance)
+  if(!source||generated.kind!=='signature_packet_order_form')fail('PACKET_DOCUMENT','Choose a generated order form on this agreement.',404)
+  if(p.templateVersionId!==undefined)fail('INVALID','The generated order form already identifies its template version.')
+  if(!p.file)fail('NEEDS_PDF','Attach the reviewed PDF exported from the generated Word order form.',409)
+  const f=fileInput(p.file)
+  if(!isPdf(f))fail('FILE_TYPE','Packet documents must be PDFs.')
+  await pdfPages(f.bytes)
+  bytes=f.bytes
+  filename=f.filename
+  provenance={...provenance,templateVersionId:generated.templateVersionId,generatedDocumentId:id,generatedDocumentSha256:source.sha256}
+  checks.push(sql('EXISTS(SELECT 1 FROM lk_artifacts WHERE id=? AND agreement_id=? AND sha256=?)',id,a.id,source.sha256))
+ }else if(p.templateVersionId){
   const id=text(p,'templateVersionId',100),t=await c.db.prepare('SELECT v.*,t.entity_id FROM lk_template_versions v JOIN lk_templates t ON t.id=v.template_id WHERE v.id=?').bind(id).first<any>()
   if(!t||t.status!=='approved')fail('TEMPLATE_NOT_APPROVED','Use an approved template version.',409)
   requireEntityScope(t.entity_id,a,'Packet template')
@@ -119,7 +163,7 @@ const previewDocument:Handler=async(c,p)=>{
  const a=await visibleAgreement(c,p.agreementId),coordinator=await requireCoordinator(c,a),id=text(p,'artifactId',100)
  const artifact=await c.db.prepare("SELECT * FROM lk_artifacts WHERE id=? AND agreement_id=? AND media_type=?").bind(id,a.id,PDF).first<any>()
  if(!artifact)fail('NOT_FOUND','Choose a PDF on this agreement.',404)
- const {pdfPages}=await import('./signature-fields'),pages=await pdfPages(await readArtifactBytes(c.db,id))
+ const pages=await pdfPages(await readArtifactBytes(c.db,id))
  return {allowed:may.signature,result:{artifactId:id,pages:pages.map(p=>({width:p.width,height:p.height}))},checks:[...agreementGuards(c,a),coordinator],writes:[],audit:[]}
 }
-export const signaturePacketHandlers={'package.configure':configure,'package.document.add':addDocument,'package.document.preview':previewDocument}
+export const signaturePacketHandlers={'package.configure':configure,'package.document.add':addDocument,'package.document.generate':generateOrderForm,'package.document.preview':previewDocument}
