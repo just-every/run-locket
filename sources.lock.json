@@ -168,7 +168,7 @@
       "executable": false
     },
     "docs/backup-and-restore.md": {
-      "sha256": "bfbe4a6f6d4fc47a55c2e1e3d96e68f0167d9729c8d4d8f88d56b860ac6c6fff",
+      "sha256": "e325992ffe7ba44a8af212bfc43e10f142c5338e5865181de5dfe467d94177e2",
       "executable": false
     },
     "docs/base-refresh.md": {
@@ -1500,7 +1500,7 @@
       "executable": false
     },
     "scripts/installer/archive-inventory.mjs": {
-      "sha256": "a84330c1f30c784b8c7d06325dbfd34df0edce6341cd28680136e08588e9747f",
+      "sha256": "eb4a45fb84945ec67a60f5e592cae3debe5dfb471bbd65a95ed104c8c0d83e65",
       "executable": false
     },
     "scripts/installer/archive-policy.mjs": {
@@ -6352,7 +6352,7 @@
       "executable": false
     },
     "tests/portable.mjs": {
-      "sha256": "2d04a1340fa322b12561d4f3ef03a538e9a263919f90903defbd3c78e93019b3",
+      "sha256": "11b8485eb8a337b07b1adae5f9f98f15b2b917fb8e91dc31a19950118e9a634c",
       "executable": false
     },
     "tests/runtime.mjs": {

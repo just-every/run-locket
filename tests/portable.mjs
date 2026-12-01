@@ -306,7 +306,7 @@ try {
   // Compare portable rows before setup and sign-in update local auth settings.
   const restoredArchive = join(parent, 'restored.rer')
   await command(destination, ['export', '--output', restoredArchive, '--no-queue'])
-  const restored = await compareArchives(archive, restoredArchive)
+  const restored = await compareArchives(archive, restoredArchive, { afterRestore: true })
   console.log(`PORT-001: compared ${restored.records} archive rows and ${restored.files} file digests before setting up the restored owner.`)
   const p2 = await port()
   // The source's theme and the setup answers are supplied outside the archive.

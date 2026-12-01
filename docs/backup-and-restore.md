@@ -30,7 +30,7 @@ rer install
 rer import --input exports/before-upgrade.rer --yes
 ```
 
-For a same-revision archive comparison, run `rer export` with a new filename immediately after import, before setup updates local sign-in settings. Compare the archived records and original file digests. Archive metadata such as export time can differ.
+For a same-revision archive comparison, run `rer export` with a new filename immediately after import, before setup updates local sign-in settings. Compare the archived records and original file digests. Export time and the provider sign-in generation can differ. Each export disables provider sign-in in the archive and advances its authority generation. Relink any sign-in provider before enabling it in the destination.
 
 ```sh
 rer setup --answers .env.setup-answers.json --non-interactive

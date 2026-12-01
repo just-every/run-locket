@@ -30,17 +30,20 @@ export async function archiveInventory(path) {
 
 // Compare the old columns of every archived row; additive columns may be new.
 // Keep only hashes in memory, including repeated rows in tables without keys.
-export async function compareArchives(before,after) {
+export async function compareArchives(before,after,{afterRestore=false}={}) {
  const columns = new Map(), remaining = new Map();
- const rowHash = item => hash(JSON.stringify(columns.get(item.table).map(name=>item.row[name])));
+ const rowHash = (table,row) => hash(JSON.stringify(columns.get(table).map(name=>row[name])));
  for await (const record of fileRecords(before)) {
   if (record.kind === 'manifest') for (const table of record.tables) { columns.set(table.name,table.columns.filter(column=>!column.hidden).map(column=>column.name)); remaining.set(table.name,new Map()); }
   if (record.kind === 'part') for (const item of record.items) if (item.kind === 'row') {
-   const rows = remaining.get(item.table), key = rowHash(item); rows.set(key,(rows.get(key) ?? 0)+1);
+   // The export after a restore advances the archived provider authority generation again.
+   const expected = afterRestore && item.table === 'oa_auth_settings'
+    ? {...item.row,generation:item.row.generation+1} : item.row;
+   const rows = remaining.get(item.table), key = rowHash(item.table,expected); rows.set(key,(rows.get(key) ?? 0)+1);
   }
  }
  for await (const record of fileRecords(after)) if (record.kind === 'part') for (const item of record.items) if (item.kind === 'row' && columns.has(item.table)) {
-  const rows = remaining.get(item.table), key = rowHash(item), count = rows.get(key);
+  const rows = remaining.get(item.table), key = rowHash(item.table,item.row), count = rows.get(key);
   if (count) { if (count === 1) rows.delete(key); else rows.set(key,count-1); }
  }
  const missing = [...remaining].filter(([,rows])=>rows.size).map(([name])=>name);
