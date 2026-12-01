@@ -116,7 +116,7 @@
       "executable": false
     },
     "ACCEPTANCE.md": {
-      "sha256": "4390a05b8262bd7513555f1ed1c17d5aff76e89af042fbc4f8444990540eda1c",
+      "sha256": "85f6d21b80f702ecf0ee15d6cadffb85f1a540535567358aaacd4a61e111edad",
       "executable": false
     },
     "agent-surface.json": {
@@ -132,7 +132,7 @@
       "executable": false
     },
     "API.md": {
-      "sha256": "b725cb32e8971e7fffe62dbb248fa65a8022074dcac67fa715e1f445742d30c2",
+      "sha256": "ba2c4107c8b8e5ad90eaa6692a7d561ef5014f35474532f3a9c44f6d368013fc",
       "executable": false
     },
     "base-copies.json": {
@@ -144,7 +144,7 @@
       "executable": false
     },
     "CONTRACT.md": {
-      "sha256": "2e4e2d86a82bf3093d82291a0c3ab36e39ddb4ce70c3b92d9bafcd9f28e06596",
+      "sha256": "d36fb2ee8e012ce65d538c4e67073ed9b849f6acd49e63adcfcf0b737b3f6e7f",
       "executable": false
     },
     "DEMO.md": {
@@ -5808,7 +5808,7 @@
       "executable": false
     },
     "tests/api/families.test.mjs": {
-      "sha256": "78d47ea3465518842839cdebdcec0c97074b900e830b1ef024cd361614d3ef13",
+      "sha256": "e3549666a6ef82606ca26ce98f3bd54b4cd7d5ab2faeb6eaccbd3938305ecf77",
       "executable": false
     },
     "tests/api/family-analysis-fixture.mjs": {

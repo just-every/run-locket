@@ -140,6 +140,12 @@ test('AGENT-005 local notice review enforces counsel authority, source revisions
   const fresh = await prepare()
   await counsel.command('family.analysis.resolve', await choice(fresh))
 
+  const archive = await (await h.owner.request('/api/locket/export')).json()
+  const retained = archive.records.lk_family_analyses.find(row => row.id === fresh.id)
+  assert.equal(retained.mode, 'recorded_notice')
+  assert.equal(retained.status, 'resolved')
+  assert.equal(retained.reason, proposed.reason)
+  assert.equal(JSON.parse(retained.choices).terms[0].candidate.quote, f.amendment.quote)
   const visible = await viewer.state()
   assert.equal(visible.renewals.find(r => r.id === renewal.id).deadline_date, '2026-11-30')
   assert.ok(!visible.familyBlocks.includes(scopeAgreementId))

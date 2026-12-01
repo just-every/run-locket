@@ -1101,7 +1101,7 @@ Current performance-report boundary: the assigned agreement owner holding owner 
 
 *Human control:* counsel confirms precedence and effective terms; until resolved, derived obligations stay blocked and both candidate deadlines remain visible.
 
-*Acceptance:* a journey compares a 60-day master agreement, a 30-day order and a 90-day amendment. The local review shows three citations and three candidate deadlines. Choosing 90 days updates the parent renewal deadline and clears the block only after counsel confirms. A changed source requires a fresh review. Executed-text model analysis remains subject to the live evaluation gate.
+*Acceptance:* a journey compares a 60-day master agreement, a 30-day order and a 90-day amendment. The local review shows three citations and three candidate deadlines. Choosing 90 days updates the parent renewal deadline and clears the block only after counsel confirms. A changed source requires a fresh review. For the model path, a live-evaluated agent must flag the conflict from the executed texts with all three citations, and counsel’s confirmed choices must update the parent deadline and any selected obligation dates.
 
 Owner or counsel can prepare a local notice review from the family's recorded, confirmed notice terms and citations. This path needs no model account and offers no recommended choice. It reuses the guarded counsel resolution to update the parent renewal and retains the underlying recorded notice periods for future review.
 
