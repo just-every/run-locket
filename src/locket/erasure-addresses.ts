@@ -29,7 +29,7 @@ export async function openErasedAddress(c:Ctx,value:string){
   return new TextDecoder().decode(await crypto.subtle.decrypt({name:'AES-GCM',iv:decodeBase64(nonce) as BufferSource},key,decodeBase64(cipher) as BufferSource))
  }catch{fail('ERASURE_STATE','Re-seal legacy erasure entries using the original sign-in secret before rotating it. Restore that configuration to recover legacy entries.',409)}
 }
-export async function refuseErasedAddress(c:Ctx,type:string,p:Record<string,unknown>){
+export async function refuseErasedAddress(c:Ctx,type:string,p:Record<string,unknown>,expanded?:()=>Promise<unknown>){
  if(!['party.save','request.create','legacy.import','import.preview','import.apply'].includes(type))return []
  requireRole(c.actor,type.startsWith('import.')?['owner']:['owner','counsel','approver','requester'],'record or import personal data')
  if(await c.db.prepare('SELECT 1 FROM lk_erasures e LEFT JOIN lk_erasure_blocks b ON b.subject_token=e.subject_token WHERE b.subject_token IS NULL').first())fail('ERASURE_STATE','Historical erasure recovery is required before recording or importing personal data. The owner must verify and restore each missing address block.',409)
@@ -46,6 +46,7 @@ export async function refuseErasedAddress(c:Ctx,type:string,p:Record<string,unkn
   else if(value&&typeof value==='object')for(const[k,v]of Object.entries(value))collect(v,k)
  }
  collect(p)
+ if(expanded)collect(await expanded())
  for(const row of rows){
   const email=await openErasedAddress(c,row.address_ciphertext),replace=privacyWords([email],()=> '[erased address]')
   if(strings.some(value=>replace(value)!==value))fail('ERASED_CONTACT','An erased email was re-entered. The owner must resolve the privacy request before importing or recording that address again.',409)

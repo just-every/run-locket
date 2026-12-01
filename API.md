@@ -787,6 +787,26 @@ Readable signed execution evidence continues to take precedence over draft text.
 Scanned-page OCR, correction history and the named-provider live REVIEW-006
 proof remain required by REPO-002 and are not offered by this native reader.
 
+## PDF and Word ZIP move-in (REPO-003)
+
+The owner uses `import.preview` with
+`{kit:"repository-zip", label, archive:{filename,base64}, manifest?:{filename,base64}, entityId?, restricted?}`.
+See [IMPORT.md](IMPORT.md#moving-in-pdf-and-word-zip) for archive limits and CSV
+columns. The result includes `batchId`, `fingerprint` and `counts` with `files`,
+`import`, `duplicate`, `unreadable` and `needsReview`. Owner state includes the
+per-file report, proposed terms, unmatched CSV paths and unmapped CSV columns.
+A dry run leaves the repository unchanged.
+
+Use `import.apply` with `{batchId,version,fingerprint}` to commit the reviewed
+batch. If the response is `applying`, repeat with its returned version and the
+same fingerprint. A selected digest already added by another import requires a
+new dry run (`IMPORT_STALE`). Use `term.decide` with an original-document
+`citation` to confirm a CSV proposal. Use `import.undo` with
+`{batchId,version,reason}` for an unused batch or to discard a dry run with
+unused progress. If the response is `undoing`, repeat with the returned version.
+The owner export retains the archive, CSV
+and individual member bytes and digests in `importJournal`.
+
 ## Ironclad repository move-in
 
 Owner-only commands use the existing `/api/locket/commands` door:

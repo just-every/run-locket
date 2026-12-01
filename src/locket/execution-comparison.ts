@@ -10,20 +10,28 @@ export interface PdfComparison {
   reason?: string
 }
 
-export async function pdfPageTexts(bytes: Uint8Array): Promise<string[]> {
+async function pages(bytes: Uint8Array, requestedPage?: number, allowUnreadable = false): Promise<string[]> {
   const pdf = await getDocumentProxy(bytes.slice(), {
     useWasm: false, useSystemFonts: false,
     disableFontFace: true, stopAtErrors: true, verbosity: 0,
   })
   try {
     const result: string[] = []
-    for (let page = 1; page <= pdf.numPages; page++) {
-      const content = await (await pdf.getPage(page)).getTextContent({ disableNormalization: true })
-      result.push(content.items.flatMap(item => 'str' in item ? [item.str + (item.hasEOL ? '\n' : '')] : []).join(''))
+    const lastPage = Math.min(requestedPage ?? pdf.numPages, pdf.numPages)
+    for (let page = requestedPage ?? 1; page <= lastPage; page++) {
+      try {
+        const content = await (await pdf.getPage(page)).getTextContent({ disableNormalization: true })
+        result.push(content.items.flatMap(item => 'str' in item ? [item.str + (item.hasEOL ? '\n' : '')] : []).join(''))
+      } catch (error) {
+        if (!allowUnreadable) throw error
+        result.push('')
+      }
     }
     return result
   } finally { await pdf.loadingTask.destroy() }
 }
+
+export const pdfPageTexts = (bytes: Uint8Array): Promise<string[]> => pages(bytes)
 
 const normalized = (text: string) => text.replace(/\s+/gu, ' ').trim()
 
@@ -46,6 +54,12 @@ export async function compareExecutionPdf(approved: Uint8Array, signed: Uint8Arr
 /** The signed PDF's page texts, or null when any page has no readable text (OCR is not available). */
 export async function readablePages(bytes: Uint8Array): Promise<string[] | null> {
   try { const result = await pdfPageTexts(bytes); return result.length && result.every(page => normalized(page)) ? result : null }
+  catch { return null }
+}
+
+/** A mixed PDF still exposes the pages whose text can be read. */
+export async function originalPdfTextPages(bytes: Uint8Array, page?: number): Promise<string[] | null> {
+  try { return await pages(bytes, page, true) }
   catch { return null }
 }
 

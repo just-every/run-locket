@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { mkdtemp, cp, rm, readFile } from "node:fs/promises";
-import { pdf, docx, file } from "./api/files.mjs";
+import { pdf, docx, file, zip } from "./api/files.mjs";
 import { resolve, join } from "node:path";
 import { tmpdir } from "node:os";
 import { createServer } from "node:net";
@@ -228,6 +228,13 @@ try {
   const spotDraft = await running.cmd('import.preview', { kit: 'spotdraft-report', label: 'Portable SpotDraft move-in', dateFormat: 'iso', manifest: file('report.csv', report) })
   const spotDraftBatch = (await state()).imports.find(b => b.id === spotDraft.batchId)
   await running.cmd('import.apply', { batchId: spotDraftBatch.id, version: spotDraftBatch.version, fingerprint: spotDraftBatch.fingerprint })
+  const repositoryDry = await running.cmd('import.preview', {
+    kit: 'repository-zip', label: 'Portable repository',
+    archive: file('repository.zip', zip([['Portable.docx', docx(['Portfolio renewal terms'])]])),
+    manifest: file('repository.csv', Buffer.from('path,title,end_date\nPortable.docx,Portable repository agreement,2028-11-01\n')),
+  })
+  batch = (await state()).imports.find(b => b.id === repositoryDry.batchId)
+  await running.cmd('import.apply', { batchId: batch.id, version: batch.version, fingerprint: batch.fingerprint })
   const notification = (await state()).notifications.items.find(n => !n.read_at)
   assert.ok(notification, 'NOTIFY-001 has a current event before export')
   await running.cmd('notification.read', { id: notification.id })
@@ -283,6 +290,9 @@ try {
   assert.deepEqual(Buffer.from(spotDraftJournal.originals.find(item => item.kind === 'artifact').original.base64, 'base64'), report)
   const restoredSpotDraft = (await state()).imports.find(b => b.id === spotDraft.batchId)
   await running.cmd('import.undo', { batchId: restoredSpotDraft.id, version: restoredSpotDraft.version, reason: 'Undo the restored SpotDraft batch' })
+  assert.deepEqual(after.importJournal.find(journal => journal.batchId === repositoryDry.batchId), before.importJournal.find(journal => journal.batchId === repositoryDry.batchId), 'the ZIP, CSV and member bytes and digests survive restore')
+  batch = (await state()).imports.find(b => b.id === repositoryDry.batchId)
+  assert.equal((await running.cmd('import.undo', { batchId: batch.id, version: batch.version, reason: 'Undo the restored repository ZIP' })).status, 'undone')
   const fix = await running.cmd('term.propose', { agreementId: a.id, key: 'end_date', value: '2028-09-01', reason: 'Correction after restore', citation: { quote: 'Obligations last 3 years.' } })
   await running.cmd('term.decide', { agreementId: a.id, termId: fix.id, decision: 'confirm' })
   const final = await (await running.request('/api/locket/state')).json()

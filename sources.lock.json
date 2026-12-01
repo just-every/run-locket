@@ -116,7 +116,7 @@
       "executable": false
     },
     "ACCEPTANCE.md": {
-      "sha256": "cd8580b9b0ff954ecdaeca278322e63784f38134c170a51f0c0fbf5f66f7c75f",
+      "sha256": "7af48488687fada33d3760ccf45e5e138ffc9d6a1bf498ffc06dc209120b7472",
       "executable": false
     },
     "agent-surface.json": {
@@ -132,7 +132,7 @@
       "executable": false
     },
     "API.md": {
-      "sha256": "677a42b63592539f953b060d5e94f2cd2b440bb98182bd2f914ec7b68b12a554",
+      "sha256": "1117642ad6d69975a4f0a5e26933f897f03a6f499ac5c3c8293e72f8737003c7",
       "executable": false
     },
     "base-copies.json": {
@@ -144,7 +144,7 @@
       "executable": false
     },
     "CONTRACT.md": {
-      "sha256": "e32ba006a1b67009eb83c50c5e7022abce6f48ab12c45480d30676929d4cc008",
+      "sha256": "1eb51d78df7113c83bed858aff79769732247a9238980d90e4ea87bad2d69409",
       "executable": false
     },
     "DEMO.md": {
@@ -176,7 +176,7 @@
       "executable": false
     },
     "docs/CLAIMS.md": {
-      "sha256": "4d3483c846003f079f8746eff22f4e9526417909dda724d71c6c9ae47c30fd79",
+      "sha256": "103f7051b6c463956e3ff35ef2f5ffa176c01746c8baafb9723dfb3c2696bd60",
       "executable": false
     },
     "docs/getting-started.md": {
@@ -224,7 +224,7 @@
       "executable": false
     },
     "IMPORT.md": {
-      "sha256": "c884eab47af449b05e4b59e87677ea5c606ab82348db5597ba5c1c2294279519",
+      "sha256": "b1c87eb7629eb9c700cfa007cc2ff0774da74901a89a634815ad3a4e84f6eb1f",
       "executable": false
     },
     "LICENSE": {
@@ -2084,7 +2084,7 @@
       "executable": false
     },
     "src/locket/erasure-addresses.ts": {
-      "sha256": "7f928f9fe7950640d22b68948a8ac0204c1a160fef4a01674acc07bc9c3c4da5",
+      "sha256": "7ff2ca4561c1e0d7ff7b549a91d5b95b34be9fdce197f264c8d7c44bfb80194e",
       "executable": false
     },
     "src/locket/erasure-plan.ts": {
@@ -2124,7 +2124,7 @@
       "executable": false
     },
     "src/locket/execution-comparison.ts": {
-      "sha256": "4d4d72f08f8a8e038f9a22c8247d570ace5c43afbbf9f499c112558515601a43",
+      "sha256": "32e3e057a6435636ffbe8fdc9b9d8aa17327dad4e99752159217c51984bc19dc",
       "executable": false
     },
     "src/locket/execution-fields.ts": {
@@ -2196,15 +2196,15 @@
       "executable": false
     },
     "src/locket/imports/adapter.ts": {
-      "sha256": "0efb152a6e27469205493f06b7aebcce4be5ba76141efefa494cd939eea14540",
+      "sha256": "666a23aac2004b05a474edeec6abbf93c20227a5e0e81d1a3d7990e4ce5a929a",
       "executable": false
     },
     "src/locket/imports/commands.ts": {
-      "sha256": "6ef9e7da72b1143055357fb330f3c8110add768ced43d77dfd20ea5c00f5a8e8",
+      "sha256": "6ea0fa64802454fb211ef080c01fced8166a1bcdc02c26bcfe6a259e917500d1",
       "executable": false
     },
     "src/locket/imports/csv.ts": {
-      "sha256": "aca6088cf1cb0d97c780b8597511d7c9beee7937d4f2f6607a638a08b47ef92f",
+      "sha256": "26ff3645763418375ecb327e0a0cfb58b9a34b6265a7f0c319f52e250ac28654",
       "executable": false
     },
     "src/locket/imports/docusign.ts": {
@@ -2233,6 +2233,14 @@
     },
     "src/locket/imports/ironclad.ts": {
       "sha256": "294aeed8096d08c1d9c7c6aff88a9cc6bb810dd7ed44ac0fcff96c4add25b24a",
+      "executable": false
+    },
+    "src/locket/imports/repository-plan.ts": {
+      "sha256": "7604adce682ec0804629c8f0343b88221e272a31622230a41a2ab2d67fd1d9ca",
+      "executable": false
+    },
+    "src/locket/imports/repository-zip.ts": {
+      "sha256": "59dc37eb8a4c80d68f5dc2939ecb029975acec341da31599edd8cdd1139371b8",
       "executable": false
     },
     "src/locket/imports/spotdraft-document.ts": {
@@ -2356,7 +2364,7 @@
       "executable": false
     },
     "src/locket/obligations.ts": {
-      "sha256": "be75eb679142a9c87b910b6da56e50703174825ad9c3f1faab5e3b44b9721463",
+      "sha256": "362d9216318695f5c84ca2456f7fd8a5e096eae0e2b1a1cd7d0483abbfa36f35",
       "executable": false
     },
     "src/locket/outcome-report-data.ts": {
@@ -5408,11 +5416,11 @@
       "executable": false
     },
     "src/ui/format.ts": {
-      "sha256": "0449957793e4d727653cdd36433dbef35b7d5695f235173a874f14ddcaf4c78e",
+      "sha256": "454a9a692064ef7ea788023e8af2df711f289d5bbcce2175b01c4595bab16bc4",
       "executable": false
     },
     "src/ui/imports.tsx": {
-      "sha256": "d0b133fd4ff2ede612690e4843126ea26f47431a87ab34c5b5a805de9303f466",
+      "sha256": "b4a2c55b132f27cd358f10c852d1cdfb1d1a486e0448d8265be75dfd90081a26",
       "executable": false
     },
     "src/ui/installation.tsx": {
@@ -5696,7 +5704,7 @@
       "executable": false
     },
     "src/ui/terms.tsx": {
-      "sha256": "8b89006481d9487806a18f1a3294d2caa606aabdb6d687c3940d4013f996b42c",
+      "sha256": "44530dae296c24ac26bad29508d13e185c46f088fb6153ab8bc151c879e4797d",
       "executable": false
     },
     "src/ui/tooltip.tsx": {
@@ -6005,6 +6013,10 @@
     },
     "tests/api/repository-questions.test.mjs": {
       "sha256": "dd6f887639a2e381ee4153b9689b4a8c5c9d62222ef7d783f098b5261e00a725",
+      "executable": false
+    },
+    "tests/api/repository-zip.test.mjs": {
+      "sha256": "22873624a3ab1e3a1b52231d82215a87f1f1c0734692f96e00942580d12b8b4b",
       "executable": false
     },
     "tests/api/review-redlines-fixture.mjs": {
@@ -6319,6 +6331,10 @@
       "sha256": "997dac0f7773dd5e50d4cb26d82b21ab396c6b3637eb43864acbd34d079b381d",
       "executable": false
     },
+    "tests/browser/repository-zip.spec.ts": {
+      "sha256": "33e6f9a4360c01b2b6327cf4906e199a0610955771b743d6061f3045b458c01a",
+      "executable": false
+    },
     "tests/browser/review-redlines.spec.ts": {
       "sha256": "2c9e052407da44b5cde6cd02445efe12d81c25f706948b447c2232fcd474d4e6",
       "executable": false
@@ -6424,7 +6440,7 @@
       "executable": false
     },
     "tests/portable.mjs": {
-      "sha256": "713ee27856fe4c27c60d15706c9aaa4fec676e42a711277023e5fe61727a9254",
+      "sha256": "ef91f4e4e5461c93716b5cc0249b903de2a54276177d29869901fe5c8473e790",
       "executable": false
     },
     "tests/runtime.mjs": {

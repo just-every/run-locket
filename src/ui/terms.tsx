@@ -23,11 +23,17 @@ const cite = (c: any) => (c.source === 'family-governing' ? `Counsel-confirmed f
   : c.source === 'spotdraft-pdf-page' ? `Original PDF page ${c.page}: “${c.quote}” (page cited by reviewer)`
   : c.source === 'signed-pdf-text' ? `Signed PDF page ${c.page}: “${c.quote}” (found in the signed text)`
   : c.source === 'signed-pdf-page' ? `Signed PDF page ${c.page}: “${c.quote}”${unread(c)}` : `Executed text: “${c.quote}”${c.page ? ` (page ${c.page})` : ''}${unread(c)}`)
+function termCitation(c: any) {
+  if (c.kit === 'repository-zip') return `CSV proposal from ${c.manifest} for ${c.path}`
+  if (c.source === 'repository-zip-original' || c.importedSource?.kit === 'repository-zip') return `Original document${c.page ? `, page ${c.page}` : ''}: “${c.quote}”${c.checkedText === false ? ' (visually checked by reviewer)' : ''}`
+  return cite(c)
+}
 
 function TermActions({ a, term, terms, locket, needsDocument }: { a: Row; term: Row; terms: Row[]; locket: Locket; needsDocument: boolean }) {
   const { run, busy } = locket
   const { kit } = parse(term.citation)
-  const cited = ['ironclad-records', 'icertis', 'agiloft', 'spotdraft-report'].includes(kit)
+  const cited = ['ironclad-records', 'icertis', 'agiloft', 'spotdraft-report', 'repository-zip'].includes(kit)
+  const pageOptional = ['spotdraft-report', 'repository-zip'].includes(kit)
   const currency = kit === 'spotdraft-report' && term.key === 'import:value' ? terms.find(t => t.key === 'import:currency' && t.status === 'proposed')?.value : null
   return <span className="lk-row-actions">
     {!needsDocument && (cited ? <details>
@@ -42,8 +48,8 @@ function TermActions({ a, term, terms, locket, needsDocument }: { a: Row; term: 
         })
       }}>
         <Field label="Words from the original document"><textarea name="quote" required rows={2} /></Field>
-        <Field label="Original document page" hint={kit === 'spotdraft-report' ? 'Required when citing a PDF page without readable text.' : undefined}>
-          <input name="page" type="number" min={1} required={kit !== 'spotdraft-report'} />
+        <Field label="Original document page" hint={pageOptional ? 'Required when citing a PDF page without readable text.' : undefined}>
+          <input name="page" type="number" min={1} required={!pageOptional} />
         </Field>
         {currency && currency !== 'USD' && <Field label={`USD per 1 ${currency}`}><input name="usdRate" inputMode="decimal" required /></Field>}
       </Form>
@@ -81,7 +87,7 @@ export function Terms({ state, a, locket }: { state: LocketState; a: Row; locket
       {a.type==='supplier'&&<ServiceLevels state={state} a={a} locket={locket} />}
       {a.type==='supplier'&&<ServicePerformance state={state} agreement={a} locket={locket} />}
       <section className="lk-panel">
-        <div className="lk-panel-head"><h2>Terms</h2>{renewal && <span className="lk-muted">Notice deadline <span className="lk-nowrap">{deadline(renewal.deadline_at, renewal.timezone)}</span></span>}</div>
+        <div className="lk-panel-head"><h2>Terms</h2>{!!renewal?.deadline_at && <span className="lk-muted">Notice deadline <span className="lk-nowrap">{deadline(renewal.deadline_at, renewal.timezone)}</span></span>}</div>
         {!hasEvidence && !metadataOnly && <p><a href={`#agreement/${a.id}/versions`}>Attach the original document</a> before confirming terms.</p>}
         {metadataOnly && <p className="lk-muted">This Icertis CSV import has no original document. Its terms are proposals.</p>}
         {spotDraftNeedsDocument && <p className="lk-muted">SpotDraft report terms need the original agreement on file before confirmation.</p>}
@@ -103,7 +109,7 @@ export function Terms({ state, a, locket }: { state: LocketState; a: Row; locket
               <tr key={t.id} className={['superseded', 'rejected'].includes(t.status) ? 'lk-faded' : undefined}>
                 <td data-label="Term">{metadataTermLabel(state, t.key)}</td>
                 <td data-label="Value">{metadataTermValue(state, t.key, t.value)}</td>
-                <td data-label="Evidence" className="lk-evidence">{cite(parse(t.citation))}<small>{t.confirmed_by ? <>{t.status === 'rejected' ? 'Rejected' : 'Confirmed'} by {personName(state, t.confirmed_by)} <When at={t.confirmed_at} /></> : `Proposed by ${personName(state, t.proposed_by)}`}</small></td>
+                <td data-label="Evidence" className="lk-evidence">{termCitation(parse(t.citation))}<small>{t.confirmed_by ? <>{t.status === 'rejected' ? 'Rejected' : 'Confirmed'} by {personName(state, t.confirmed_by)} <When at={t.confirmed_at} /></> : `Proposed by ${personName(state, t.proposed_by)}`}</small></td>
                 <td data-label="Status"><Badge value={t.status} />{t.proposal_id && <small>agent proposal</small>}</td>
                 <td>{t.status === 'proposed' && t.key !== 'import:currency' && confirmer && <TermActions a={a} term={t} terms={terms} locket={locket} needsDocument={!hasEvidence || spotDraftNeedsDocument} />}</td>
               </tr>
