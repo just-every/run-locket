@@ -140,6 +140,11 @@ computer. The app name and browser title identify Dev mode.
 another persona or `signed-out`. Legacy `rer dev --login` uses the same automatic
 sign-in. Captured email and its browser UI have been retired.
 
+Install LibreOffice with `soffice` on `PATH` to use **Generate PDF** on the
+Document tab of a generated Word agreement in `rer dev`. Review the preview
+before selecting **Attach generated PDF**. The generated PDF needs approval
+before signing. An exported PDF can also be attached via **Add v…**.
+
 Dev and preview are managed servers. In a terminal the first invocation stays
 active while serving; without one, `rer dev` returns once the app is ready and
 leaves it running (see the launch section above). Use `rer dev --stop` or

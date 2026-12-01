@@ -28,6 +28,7 @@ import { reconciliationHandlers } from './reconciliation'
 import { serviceLevelHandlers } from './service-levels'
 import { familyAnalysisHandlers } from './family-analysis'
 import { wordTemplateHandlers } from './word-templates'
+import { wordSigningPdf } from './word-signing-pdf'
 import { accountingScheduleHandlers } from './accounting-schedules'
 import { accountingDestinationHandlers } from './accounting-destinations'
 import { accountingHandlers } from './accounting'
@@ -182,6 +183,7 @@ export async function locketResponse(request: Request, env: Bindings): Promise<R
     if(bulk)return bulk
     if(request.method==='GET'&&path==='/exchanges')return reply(await exchangeList(env,actor,url.searchParams.get('agreementId')??''))
     if(request.method==='GET'&&path==='/word-review')return reply(await wordReviewView(env,actor,url.searchParams.get('versionId')??''))
+    if (request.method === 'POST' && path === '/word-signing-pdf') return await wordSigningPdf(request, env, actor)
     if (request.method === 'GET' && path === '/analytics') { await requireFullFields(env.DB,actor); return reply(workflowAnalytics(await state(env, actor), url.searchParams)) }
     if (request.method === 'GET' && path === '/clickwrap/acceptances') {
       const rows = await acceptanceRecords(env, actor, url.searchParams)
@@ -219,7 +221,7 @@ export async function locketResponse(request: Request, env: Bindings): Promise<R
       return reply(out)
     }
     if (request.method === 'GET' && path === '/portfolio') return reply(portfolio(await state(env, actor), url.searchParams.get('entityId')))
-    if (request.method === 'GET' && path === '/state') { const workspace = await state(env, actor); return reply({ ...workspace, portfolio: portfolio(workspace) }) }
+    if (request.method === 'GET' && path === '/state') { const workspace = await state(env, actor); return reply({ ...workspace, portfolio: portfolio(workspace), wordPdfAvailable: !!env.LOCKET_WORD_PDF_ORIGIN && !!env.LOCKET_WORD_PDF_KEY }) }
     if (request.method === 'GET' && path === '/search') {
       const params = new URLSearchParams(url.searchParams)
       if (params.has('q')) {

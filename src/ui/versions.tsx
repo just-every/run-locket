@@ -6,7 +6,7 @@ import { CommentThread } from './comment-threads'
 // the required attachments and submitting for review, and the comment box.
 import { ClauseLibrary } from './clause-library'
 import { useEffect, useState } from 'react'
-import { fileToPayload, type LocketState, type Row } from './api'
+import { fetchWordSigningPdf, fileToPayload, type LocketState, type Row } from './api'
 import type { Locket } from './app'
 import { Field, Form, Icon, value } from './controls'
 import { brief, can, currentVersion, personName, stamp, versionName, versionsOf } from './format'
@@ -82,7 +82,7 @@ export function AddVersion({ state, a, locket, onDone }: { state: LocketState; a
                 if (!file?.size) return locket.setError('Choose the PDF this version will be signed as.')
                 await run('version.rendition', { agreementId: a.id, version: a.version, versionId: v.id, file: await fileToPayload(file) })
               }}>
-                <p className="lk-muted">A DOCX is signed as a PDF you produce from it, so no formatting is lost in a conversion. Attaching it becomes part of the version and needs approval.</p>
+                <p className="lk-muted">Upload a PDF you exported and reviewed. Attaching it becomes part of the version and needs approval.</p>
                 <Field label="PDF"><input type="file" name="file" accept=".pdf" required /></Field>
               </Form>
             </details>
@@ -91,6 +91,44 @@ export function AddVersion({ state, a, locket, onDone }: { state: LocketState; a
       </div>
     </section>
   )
+}
+
+export function SigningPdfGenerator({ a, version, locket }: { a: Row; version: Row; locket: Locket }) {
+  const [file, setFile] = useState<File | null>(null)
+  const [previewUrl, setPreviewUrl] = useState('')
+  const [working, setWorking] = useState(false)
+  const target = { agreementId: a.id, version: a.version, versionId: version.id }
+
+  useEffect(() => {
+    if (!file) return
+    const url = URL.createObjectURL(file)
+    setPreviewUrl(url)
+    return () => URL.revokeObjectURL(url)
+  }, [file])
+
+  async function generate() {
+    setWorking(true)
+    locket.setError('')
+    try {
+      const pdf = await fetchWordSigningPdf(target)
+      setFile(new File([pdf], `signing-v${version.number}.pdf`, { type: pdf.type }))
+    } catch (error) {
+      locket.setError((error as Error).message)
+    } finally {
+      setWorking(false)
+    }
+  }
+
+  return <section className="lk-panel" aria-label="Generate signing PDF">
+    {!file ? <button type="button" className="lk-primary" disabled={working || locket.busy} onClick={() => void generate()}>{working ? 'Generating PDF…' : 'Generate PDF'}</button>
+      : previewUrl && <Form busy={locket.busy} submit="Attach generated PDF" onSubmit={async () => {
+          await locket.run('version.rendition', { ...target, file: await fileToPayload(file) })
+        }}>
+        <p>Review the generated PDF before attaching it. Attaching it requires fresh approval.</p>
+        <a href={previewUrl} target="_blank" rel="noreferrer">Open PDF preview</a>
+        <iframe src={previewUrl} title="Generated signing PDF preview" style={{ width: '100%', height: 420, border: 0 }} />
+      </Form>}
+  </section>
 }
 
 /** Uses the existing version disclosure and form controls; files are redacted by people. */

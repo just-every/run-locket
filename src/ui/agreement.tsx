@@ -22,7 +22,7 @@ import { Execution, Signature } from './signature'
 import { liveApprovals } from './summary'
 import { Family } from './family'
 import { Terms } from './terms'
-import { PdfTextStatus, AddVersion, Attachments, Comments, VersionChips } from './versions'
+import { PdfTextStatus, AddVersion, Attachments, Comments, SigningPdfGenerator, VersionChips } from './versions'
 
 const tabs = [
   { id: 'versions', title: 'Document' },
@@ -56,6 +56,9 @@ export function AgreementPage({ state, id, tab, shown: shownNumber, passage, loc
   const decided = route.filter(step => live.some(x => x.kind === step.kind && (x.deviation_id ?? null) === (step.deviationId ?? null))).length
   const comments = shown ? state.comments.filter(c => c.version_id === shown.id).length : 0
   const docx = original?.filename?.toLowerCase().endsWith('.docx')
+  const canGeneratePdf = state.wordPdfAvailable && !state.fieldAccess.documentsWithheld && can(state, 'owner', 'counsel', 'approver', 'requester')
+    && shown?.id === current?.id && shown?.kind === 'template' && docx && ['draft', 'in_review', 'approved'].includes(a.status)
+    && !files.some(f => f.role === 'rendition')
   return (
     <div className="lk-agreement">{state.fieldAccess.documentsWithheld&&<p className="lk-note">Unredacted documents and some fields are withheld from your role.</p>}
       <TopTools><VersionChips state={state} a={a} shown={shown} base={base} onBase={n => setBaseNumber(n)} adding={adding} onAdding={setAdding} /></TopTools>
@@ -88,6 +91,7 @@ export function AgreementPage({ state, id, tab, shown: shownNumber, passage, loc
       {selected === 'versions' && (
         <>
           {(adding || versions.length === 0) && <AddVersion state={state} a={a} locket={locket} onDone={() => setAdding(false)} />}
+          {shown && canGeneratePdf && <SigningPdfGenerator key={`${shown.id}:${a.version}`} version={shown} a={a} locket={locket} />}
           {(a.status === 'draft' || state.requirements.some(r => r.agreement_id === a.id && !r.artifact_id && !r.waived_reason)) && <Attachments state={state} a={a} locket={locket} />}
           {shown && <ExchangePanel state={state} a={a} locket={locket}/>}
           {shown && <RedactedRenditions state={state} a={a} shown={shown} locket={locket}/>}

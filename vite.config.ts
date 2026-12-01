@@ -5,6 +5,7 @@ import react from '@vitejs/plugin-react'
 import { defineConfig } from 'vite'
 import { archiveOutputGuard } from '@runeditrun/rer/archive-output'
 import { seedIcons } from '@runeditrun/rer/seed-icons'
+import { startWordPdfServer } from './scripts/word-pdf-server'
 
 // Only `vite dev` loads the local-only entry and the checkout's dev key; a build
 // keeps src/server.ts and never sees either (rer build checks its output).
@@ -16,4 +17,10 @@ const serve = { main: './src/server.dev.ts', vars: { ...local('RER_DEMO'), ...lo
 // key, installer state), export archives, settings or local data.
 const server = { fs: { allow: ['src', 'public', 'node_modules', 'deploy-site.json'], deny: ['**/.rer/**', '**/.seed/**', '**/exports/**', '**/*.rer'] } }
 
-export default defineConfig(({ command, isPreview }) => ({ server, plugins: [demoSockets(), seedIcons(), cloudflare({ inspectorPort: false, viteEnvironment: { name: 'ssr' }, persistState: { path: process.env.RER_STATE_DIR ?? '.wrangler/state' }, ...(command === 'serve' && !isPreview ? { config: serve } : process.env.RER_DEV_ORIGIN ? { config: { vars: local('RER_DEV_ORIGIN') } } : {}) }), tanstackStart(), react(), archiveOutputGuard()] }))
+export default defineConfig(async ({ command, isPreview }) => {
+  const dev = command === 'serve' && !isPreview
+  const wordPdf = dev && process.env.RER_DEMO !== '1' ? await startWordPdfServer() : null
+  const config = dev ? { ...serve, vars: { ...serve.vars, ...wordPdf?.vars } }
+    : process.env.RER_DEV_ORIGIN ? { vars: local('RER_DEV_ORIGIN') } : undefined
+  return { server, plugins: [demoSockets(), seedIcons(), wordPdf?.plugin, cloudflare({ inspectorPort: false, viteEnvironment: { name: 'ssr' }, persistState: { path: process.env.RER_STATE_DIR ?? '.wrangler/state' }, config }), tanstackStart(), react(), archiveOutputGuard()] }
+})

@@ -56,6 +56,7 @@ export interface LocketState extends importReconciliationWorkspace,ServiceLevelW
   requestQueue: {rules:Row[];work:Row[];cancellations:Row[]}
   requestForms: Row[]
   agreements: Row[]
+  wordPdfAvailable: boolean
   workflowStages: Row[]
   workflowServiceLevels: Row[]
   workflowHistory: Row[]
@@ -173,6 +174,14 @@ export function useLocket() {
 
 export async function fetchJson<T = any>(path: string): Promise<T> {
   return read(await fetch(path, { credentials: 'same-origin', cache: 'no-store' }))
+}
+
+export async function fetchWordSigningPdf(target: { agreementId: string; version: number; versionId: string }): Promise<Blob> {
+  const response = await fetch('/api/locket/word-signing-pdf', {
+    method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: JSON.stringify(target),
+  })
+  if (!response.ok) await read(response)
+  return response.blob()
 }
 
 export function fileToPayload(file: File): Promise<{ filename: string; mediaType: string; base64: string }> {
