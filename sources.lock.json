@@ -792,7 +792,7 @@
       "executable": false
     },
     "RUN-LOCALLY.md": {
-      "sha256": "44c9596addd1dfc519c2a6756a599fdf002b22480b5b3a948d946349f90abebb",
+      "sha256": "05f6022bfd4fb972416e8e79f18f87146d53205300228fc780c49a7d14a45307",
       "executable": false
     },
     "scripts/build-deployment-spec.mjs": {
@@ -5656,7 +5656,7 @@
       "executable": false
     },
     "src/ui/style/shell.css": {
-      "sha256": "7e02ae1351579c6b0acd824b6b93c4c083ca37e38e2c9f42e690e5e5597b0dc9",
+      "sha256": "2cb6982aba9e6a12530e422d754425b9e4b87a5240b2cb623928271c2097a722",
       "executable": false
     },
     "src/ui/style/tokens.css": {
@@ -6352,7 +6352,7 @@
       "executable": false
     },
     "tests/portable.mjs": {
-      "sha256": "8089fc978f1692d7a47a3ee4e74b293f6d63ac00aa84514e2672df6ee0decd8a",
+      "sha256": "5d534b6add0bddaa73938b01ba7fa278af467b63d59ac4a347ed608444cf3145",
       "executable": false
     },
     "tests/runtime.mjs": {

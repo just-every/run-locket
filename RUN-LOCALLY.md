@@ -76,6 +76,12 @@ this computer set differently (each distinct pin keeps its own copy), and about
 a checkout on another volume than your home folder, where pnpm cannot clone
 packages from its store.
 
+In a Cloud shell where the pinned pnpm download fails, follow the npm install
+and PATH command printed by `rer`. If setup in a Linux container stalls while
+stopping its temporary Worker, run `tini -s -g -- rer dev --foreground` with
+Tini installed so exited child processes are reaped. For browser checks, unset
+an inherited `NODE_PATH` before using the checkout's Playwright.
+
 After `RER_READY`, a seed with dev identity prints `RER_SIGNED_IN EMAIL`
 and `RER_OPEN URL`: open that URL on this computer and the app opens signed in
 as the owner, at `/setup` until first-run is finished. Legacy `rer dev --login`

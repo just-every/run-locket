@@ -196,7 +196,7 @@ async function checkSaltmarsh(runtime, { ownerId, fieldId, viewId, templateVersi
   assert.equal(workspace.status, 200)
   const workspaceHtml = await workspace.text()
   assert.ok(workspaceHtml.includes(`<span data-rer-name="true">${branding.APP_NAME}</span>`), 'The workspace header displays the installed name')
-  assert.ok(workspaceHtml.includes(`<title>${branding.APP_NAME} — agreements</title>`), 'The workspace title displays the installed name')
+  assert.ok(workspaceHtml.includes(`<title>${branding.APP_NAME} — agreements Dev</title>`), 'The workspace title displays the installed name with the local Dev label')
   assert.ok(lobby.includes(`--rer-brand-accent:${branding.PRIMARY_COLOR}`), 'Setup passes the accent to the Lobby')
   const state = await (await runtime.request('/api/locket/state')).json()
   assert.equal(state.actor.id, ownerId, 'The policy retains the installation owner identity')

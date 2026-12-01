@@ -19,8 +19,9 @@ body:has(.lk-app) { margin: 0; padding: 0; background: var(--lk-paper); }
 
 /* Top bar: mark and heavy wordmark, breadcrumb, the page's tools. */
 .lk-top { grid-column: 1 / -1; position: sticky; top: 0; z-index: 30; display: flex; align-items: center; gap: 26px; height: var(--lk-top); padding: 0 20px 0 26px; background: var(--lk-surface); border-bottom: 1px solid var(--lk-rule); box-shadow: 0 1px 3px rgb(17 17 17 / .03); }
-.lk-brand { display: inline-flex; align-items: center; gap: 11px; flex: none; font: 800 26px/1 var(--lk-font-heading); letter-spacing: -.035em; text-decoration: none; }
-.lk-brand img { width: 30px; height: 35px; }
+.lk-brand { display: inline-flex; align-items: center; gap: 11px; flex: 0 1 auto; min-width: 0; font: 800 26px/1 var(--lk-font-heading); letter-spacing: -.035em; text-decoration: none; }
+.lk-brand img { flex: none; width: 30px; height: 35px; }
+.lk-brand span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .lk-crumb { flex: 1; min-width: 0; font-size: 16px; letter-spacing: -.01em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .lk-crumb a { text-decoration: none; }
 .lk-crumb strong { font-weight: 650; }
