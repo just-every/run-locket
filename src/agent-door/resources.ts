@@ -1,7 +1,8 @@
 import type { Bindings } from '../auth.server'
+import { state } from '../locket/views'
 import { ToolRefusal, type ResourceDefinition } from '../modules/agent-door/index.ts'
-import { agentActor } from './native'
-import { classification, record } from './records'
+import { agentActor, nativeCall } from './native'
+import { classification } from './records'
 
 const publicRecords = [
   { kind: 'agreements', name: 'Agreement', description: 'Current agreement details visible to the sponsor.' },
@@ -20,7 +21,9 @@ export function resources(env: Bindings): ResourceDefinition[] {
         if (!id || /[/?#]/.test(id)) return null
         try {
           const actor = await agentActor(env, { ...ctx, operationId: ctx.operationId ?? crypto.randomUUID(), approvers: [] })
-          return { json: await record(env, actor, kind, id), untrusted: true }
+          const workspace = await nativeCall(() => state(env, actor))
+          const row = workspace[kind].find(row => row.id === id)
+          return row ? { json: row, untrusted: true } : null
         } catch (error) {
           if (error instanceof ToolRefusal) return null
           throw error

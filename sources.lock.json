@@ -116,7 +116,7 @@
       "executable": false
     },
     "ACCEPTANCE.md": {
-      "sha256": "2e3577670b4544fd8c69316f7013ee31c86246eaddc9479dcd64637caab19b3c",
+      "sha256": "4baab27367de8a7b30528a3c380ac3cba62716fc27e79d54677493f2f4fe1e70",
       "executable": false
     },
     "agent-surface.json": {
@@ -132,7 +132,7 @@
       "executable": false
     },
     "API.md": {
-      "sha256": "c7e1f9854db543bc0a185524eec6828c3252c5e1f07bb60681b9cb80ebd529f5",
+      "sha256": "f56732746f67e392e0b7e2511435154b2f0fd9f46380bd7f4e2151fb39b7e87f",
       "executable": false
     },
     "base-copies.json": {
@@ -144,7 +144,7 @@
       "executable": false
     },
     "CONTRACT.md": {
-      "sha256": "3f8f574c053bfe2477f49858172570dd307c6e6f106077edbb67649144d40ce5",
+      "sha256": "4b68fa8d2354d6537417e0d1a2f99c51326afd239c01aca170e0feb558397a94",
       "executable": false
     },
     "DEMO.md": {
@@ -164,7 +164,7 @@
       "executable": false
     },
     "docs/agents-and-the-api.md": {
-      "sha256": "98dc380d07f79882d031dcca4463f2401f6b88afa30c07493ce7514386a0f3ee",
+      "sha256": "07456e1d7f92cb6578f10cebe8b16ca59b4c2e58e0db961861514bd17a7540f4",
       "executable": false
     },
     "docs/backup-and-restore.md": {
@@ -176,7 +176,7 @@
       "executable": false
     },
     "docs/CLAIMS.md": {
-      "sha256": "cc3d06ecb83f294f48d221344ca4c91a0a7819e384b11918e866ba3158cd72c5",
+      "sha256": "777ccbefe9c6fce0054ee572b6e4420b77fddf84cc56941c7b202d587e0d5013",
       "executable": false
     },
     "docs/getting-started.md": {
@@ -1632,7 +1632,7 @@
       "executable": false
     },
     "src/agent-door/resources.ts": {
-      "sha256": "9dfaab4b1d34d16021caf0ba2e02b0d3325c31990d33f75a1383562fd8a2ef0e",
+      "sha256": "dce5c66ca0f874b980d4ba4bae97f6fbab8836c3855e0382f73a2b7a7b81f90a",
       "executable": false
     },
     "src/agent-door/tools.ts": {
@@ -5684,7 +5684,7 @@
       "executable": false
     },
     "tests/agent-door/native-journey.mjs": {
-      "sha256": "11ff429874b4661dcca9ab34deac6aaa41060bd169eabadb88627de1ddf2752f",
+      "sha256": "9ee8aab8a133aad77b3fd2afb3fec6383da40272fcce80b5b20dea72de3c2f6d",
       "executable": false
     },
     "tests/agent-door/negative-sponsor.mjs": {
@@ -5709,6 +5709,10 @@
     },
     "tests/api/accounting-schedule-fixture.mjs": {
       "sha256": "2456726edd41afaeeacd65a3818def51e85e107ac82334ac68b337656bcfc2b0",
+      "executable": false
+    },
+    "tests/api/agent-resources.test.mjs": {
+      "sha256": "6295f53bf7f8b198307c8e0f794de8c39b073339b1f5d65cc643b825777f2435",
       "executable": false
     },
     "tests/api/agreement-summary-fixture.mjs": {
