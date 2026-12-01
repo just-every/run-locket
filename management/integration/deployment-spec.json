@@ -591,6 +591,12 @@
     },
     {
       "binding": "DB",
+      "name": "0100_lifecycle_webhooks.sql",
+      "sha256": "7e8fba5b61c71ffdf8f5c4b4f6839e866eebe0fb82f2cb8a1231553949a4f435",
+      "sql": "CREATE TABLE lk_lifecycle_webhook (\n  id TEXT PRIMARY KEY CHECK (id = 'installation'),\n  revision INTEGER NOT NULL,\n  endpoint TEXT,\n  key_id TEXT NOT NULL,\n  key_digest TEXT,\n  configured_by TEXT NOT NULL,\n  CHECK ((endpoint IS NULL) = (key_digest IS NULL))\n);\n\nCREATE TABLE lk_lifecycle_webhook_deliveries (\n  id TEXT PRIMARY KEY,\n  agreement_id TEXT NOT NULL REFERENCES lk_agreements(id) ON DELETE CASCADE,\n  kind TEXT NOT NULL CHECK (kind IN ('request.created', 'agreement.approved', 'agreement.executed')),\n  occurred_at INTEGER NOT NULL,\n  revision INTEGER NOT NULL,\n  status TEXT NOT NULL CHECK (status IN ('queued', 'sending', 'retrying', 'delivered', 'failed', 'cancelled')),\n  attempts INTEGER NOT NULL DEFAULT 0,\n  next_attempt_at INTEGER,\n  lease_until INTEGER,\n  history TEXT NOT NULL DEFAULT '[]',\n  cancellation TEXT\n);\n\nCREATE INDEX lk_lifecycle_webhook_due ON lk_lifecycle_webhook_deliveries(status, next_attempt_at);\nCREATE INDEX lk_lifecycle_webhook_recent ON lk_lifecycle_webhook_deliveries(occurred_at DESC);\nCREATE INDEX lk_lifecycle_webhook_agreement ON lk_lifecycle_webhook_deliveries(agreement_id);\n"
+    },
+    {
+      "binding": "DB",
       "name": "0100_local_playbook_review.sql",
       "sha256": "8e956acd2367663bfa3c7388969bfaf42a101f5a0725372f4558e6340d13335d",
       "sql": "ALTER TABLE lk_proposals ADD COLUMN local_playbook_id TEXT REFERENCES lk_playbook_versions(id);\n\nCREATE INDEX lk_proposals_local_review ON lk_proposals(agreement_id, local_playbook_id, json_extract(payload, '$.versionId'))\nWHERE local_playbook_id IS NOT NULL;\n"

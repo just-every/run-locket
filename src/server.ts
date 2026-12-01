@@ -3,6 +3,7 @@ import { businessSettings } from './agent-door/business'
 import { runPdfRenditions } from './locket/pdf-renditions'
 import { runExecutionRetrievals } from './locket/execution-retrieval'
 import { runConnectionExpiry } from './locket/connection-expiry'
+import { runLifecycleWebhooks } from './locket/lifecycle-webhooks'
 import { withDemo } from './modules/demo/index.mjs'
 import { runApprovalChannels } from './locket/approval-channel-automatic'
 import { runOutcomeReports } from './locket/outcome-report-dispatch'
@@ -68,9 +69,11 @@ export default withDemo({
     return dispatch(request, () => api.fetch(request, env, execution), async () => noTransform(await start.fetch(request)))
   },
   // APPROVE-004 approval and RENEW-002 deadline reminders, hourly (triggers.crons in wrangler.jsonc, crons in deploy.json).
-  async scheduled(controller, env) {
-    await runPdfRenditions(runtimeBindings(env),controller.scheduledTime)
-    await runExecutionRetrievals(runtimeBindings(env),controller.scheduledTime)
+  async scheduled(controller, env, execution) {
+    const runtime = runtimeBindings(env)
+    if(controller.cron==='* * * * *') execution.waitUntil(runLifecycleWebhooks(runtime,controller.scheduledTime))
+    await runPdfRenditions(runtime,controller.scheduledTime)
+    await runExecutionRetrievals(runtime,controller.scheduledTime)
     if(controller.cron==='* * * * *')return
     await runConnectionExpiry(runtimeBindings(env),controller.scheduledTime)
     await runRenewalLifecycle(runtimeBindings(env),controller.scheduledTime)
