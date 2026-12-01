@@ -32,6 +32,10 @@ test('an owner can move in using only an Icertis Search Results CSV', async ({ p
     expect(state.agreements).toHaveLength(12)
     expect(state.executions).toHaveLength(0)
     expect(state.renewals).toHaveLength(0)
+    const hosting = state.agreements.find(a => a.title === 'Cloud hosting, "North America"')
+    await page.goto(runtime.origin + `/app#agreement/${hosting.id}/terms`)
+    await expect(page.getByText('This Icertis CSV import has no original document. Its terms are proposals.')).toBeVisible()
+    await expect(page.getByText('Confirm with citation')).toHaveCount(0)
   } finally {
     await runtime.close()
   }

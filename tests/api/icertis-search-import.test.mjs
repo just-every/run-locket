@@ -143,3 +143,27 @@ test('Icertis CSV requires an explicit disposition for every column and applies 
   assert.equal(state.terms[0].status, 'proposed')
   assert.equal(JSON.parse(state.terms[0].value), '2026-11-25')
 })
+
+test('Icertis apply can resume even when another review includes its remaining rows', async t => {
+  const { owner, close } = await installation()
+  t.after(close)
+  const header = 'Agreement Code,Agreement Name,Contract Type,Second Party'
+  const rows = Array.from({ length: 100 }, (_, i) => `ICI-LARGE-${i},Supplier agreement ${i},Supplier,Shared vendor`)
+  const preview = records => owner.command('import.preview', {
+    ...payload, manifest: file('Search.csv', Buffer.from([header, ...records].join('\r\n'))),
+  })
+  const first = await preview(rows)
+  assert.equal(first.counts.import, 100)
+  const apply = (review, version, options) => owner.command('import.apply', {
+    batchId: review.batchId, version, fingerprint: review.fingerprint,
+  }, options)
+  const progress = await apply(first, 1)
+  assert.equal(progress.status, 'applying')
+
+  const overlap = await preview(rows.slice(-1))
+  assert.equal(overlap.counts.import, 1)
+  await apply(overlap, 1, { error: 'IMPORT_PROGRESS' })
+  await move(owner, 'import.apply', first.batchId, { fingerprint: first.fingerprint }, 'applied')
+  assert.equal((await search(owner, 'ICI-LARGE-99')).length, 1)
+  await apply(overlap, 1, { error: 'IMPORT_STALE' })
+})

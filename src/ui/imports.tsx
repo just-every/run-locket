@@ -23,7 +23,7 @@ export function Imports({ state, locket }: { state: LocketState; locket: Locket 
   const preview = batch ? parse(batch.preview) : null
   return (
     <div className="lk-imports">
-      <div className="lk-titlebar"><div><h1>Imports</h1><p className="lk-muted">Move a completed contract repository in: dry run first, then apply exactly what you reviewed. Originals, certificates and the journal are kept; an unused batch can be undone.</p></div></div>
+      <div className="lk-titlebar"><div><h1>Imports</h1><p className="lk-muted">Review contract records before applying a batch. The journal keeps the files you supplied, and you can undo an unused batch.</p></div></div>
         <div className="lk-columns lk-import-start">
           <section className="lk-panel">
             <div className="lk-panel-head"><h2>New archive dry run</h2></div>
@@ -55,7 +55,7 @@ export function Imports({ state, locket }: { state: LocketState; locket: Locket 
         {batch && preview && (
           <section className="lk-panel lk-wide-panel">
             <div className="lk-panel-head"><h2 title={`Report ${preview.manifest.filename}, sha256 ${preview.manifest.sha256}; dry-run fingerprint ${batch.fingerprint}; journal ${preview.jobId}`}>{batch.source_label}</h2><Badge value={batch.status} /></div>
-            {['icertis','agiloft'].includes(batch.kit) ? <EnterprisePreview state={state} locket={locket} batch={batch} preview={preview} selected={setSelected}/> : <>
+            {['icertis','agiloft'].includes(batch.kit) ? <EnterprisePreview key={batch.id} state={state} locket={locket} batch={batch} preview={preview} selected={setSelected}/> : <>
             {batch.kit==='ironclad-records'&&<details className="lk-disclosure" open><summary>Reviewed Ironclad mapping</summary><p>Our contracting entity: {state.entities.find(e=>e.id===preview.entityId)?.legal_name??'No entity recorded'}. Entity and custom field definitions are pinned to this review. Changing a mapping produces a new dry run.</p><div className="lk-columns"><div><h3>Record types</h3><dl>{Object.entries(preview.mapping.types).map(([k,v])=><div key={k}><dt>{k}</dt><dd>{String(v)}</dd></div>)}</dl></div><div><h3>Properties</h3><dl>{Object.entries(preview.mapping.properties).map(([k,v])=><div key={k}><dt>{k}</dt><dd>{String(v).startsWith('custom:')?state.customFields.find(f=>f.id===String(v).slice(7))?.name??'Custom field unavailable':String(v)}</dd></div>)}</dl></div></div><p>Imported executions retain their history; signature evidence needs human review. No new signature event or certificate is created.</p></details>}
             <div className="lk-dry-run">
               <div className="lk-stats">

@@ -44,10 +44,15 @@ Contract Intelligence** and set **Read from** to **Search Results CSV only**.
 Upload the CSV, select its date order and choose **Review source**. Review
 contract types and tenant columns, map or skip any unmapped columns, then
 apply the dry run. Each eligible row becomes a restricted imported agreement.
-The source status stays in its history, and dates and amounts stay proposed
-pending original evidence. The original CSV stays in the owner’s journal.
-Use the documents-folder option below if signed originals are ready to import
-together with the metadata.
+The source status stays in its history. Dates, amounts and mapped custom fields
+stay proposed. The dry run lists columns you skipped and rows that need
+correction. Their source values remain in the original CSV in the owner’s journal.
+
+Choose the documents-folder option before applying if you need to confirm terms
+against signed originals. That option also checks for duplicate Icertis records.
+To switch an unused CSV batch to a complete import, undo it first, then review
+the metadata and documents together. The Search Results CSV fixture uses
+synthetic agreements and configurable example headers.
 
 ## Icertis and Agiloft
 

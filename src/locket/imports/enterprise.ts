@@ -97,6 +97,8 @@ export const previewEnterprise: Handler = async (c, p) => {
       else if (searchExport) {
         notes.push('No original supplied. Agreement metadata only.')
         if (values.documents) notes.push('Document references are retained in the CSV. No files will be attached.')
+        if (!values.parent && (values.relation || type === 'amendment' || type === 'order_form'))
+          notes.push('No parent identity supplied. This agreement will have no family link.')
       }
       else if (!primary || !isPdf(primary)) { outcome = 'missing'; notes.push('No signed PDF was explicitly identified. Map the executed copy as signed; source versions are never promoted automatically.') }
       else {
@@ -144,7 +146,7 @@ export const previewEnterprise: Handler = async (c, p) => {
       seen.add(id)
       if (values.code) seen.add(values.code)
     }
-    rows.push({ row: index + 2, sourceId: id, code: values.code ?? null, subject: values.title, counterparty: values.counterparty, type, status: values.status, parentSourceId: values.parent ?? null, relation: values.relation || (type === 'amendment' ? 'amends' : 'order_under'), outcome, notes, documents: matched.map(f => ({ path: f.path, sha256: f.sha256, size: f.bytes.length, role: f === primary ? 'signed' : role(f.path) })), proposed, values })
+    rows.push({ row: index + 2, sourceId: id, code: values.code ?? null, subject: values.title ?? '', counterparty: values.counterparty ?? '', type, status: values.status ?? null, parentSourceId: values.parent ?? null, relation: values.relation || (type === 'amendment' ? 'amends' : 'order_under'), outcome, notes, documents: matched.map(f => ({ path: f.path, sha256: f.sha256, size: f.bytes.length, role: f === primary ? 'signed' : role(f.path) })), proposed, values })
   }
   // Topological order ensures parent custody exists before a child; invalid links
   // hold their record, rather than silently discarding source relationships.

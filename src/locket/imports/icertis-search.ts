@@ -32,6 +32,10 @@ interface IcertisIdentity {
   code?: string | null
 }
 
+function identityPairs(records: IcertisIdentity[]) {
+  return json(records.map(({ sourceId, code }) => ({ sourceId, code: code || null })))
+}
+
 export function freshIcertisIdentities(records: IcertisIdentity[], batchId: string) {
   return sql(`NOT EXISTS(
     SELECT 1 FROM lk_versions v JOIN json_each(?) source
@@ -39,5 +43,19 @@ export function freshIcertisIdentities(records: IcertisIdentity[], batchId: stri
       OR json_extract(v.fields, '$.enterpriseImport.code') IN (json_extract(source.value, '$.sourceId'), json_extract(source.value, '$.code'))
     WHERE v.number=1 AND v.kind='imported' AND json_extract(v.fields, '$.enterpriseImport.kit')='icertis'
       AND json_extract(v.fields, '$.enterpriseImport.batch') IS NOT ?
-  )`, json(records.map(({ sourceId, code }) => ({ sourceId, code: code || null }))), batchId)
+  )`, identityPairs(records), batchId)
+}
+
+// The first committed chunk reserves the identities in the reviewed plan
+// until apply finishes. Otherwise another batch can take the remaining rows.
+export function availableIcertisIdentities(records: IcertisIdentity[], batchId: string) {
+  return sql(`NOT EXISTS(
+    SELECT 1 FROM lk_import_batches b JOIN ik_jobs j ON j.id=b.job_id
+    JOIN json_each(b.preview, '$.rows') held
+    JOIN json_each(?) source
+      ON json_extract(held.value, '$.sourceId') IN (json_extract(source.value, '$.sourceId'), json_extract(source.value, '$.code'))
+      OR json_extract(held.value, '$.code') IN (json_extract(source.value, '$.sourceId'), json_extract(source.value, '$.code'))
+    WHERE b.kit='icertis' AND b.status='previewed' AND b.id<>? AND j.checkpoint>0
+      AND json_extract(held.value, '$.outcome')='import'
+  )`, identityPairs(records), batchId)
 }

@@ -12,7 +12,7 @@ import { entityForNewAgreement, type EntityRow } from '../entities'
 import { KIT, MAPPING_VERSION, preview, readKitInput, type PreviewRow } from './docusign'
 import { previewEnterprise, confirmImportValue, remapEnterprise } from './enterprise'
 import { enterpriseKits } from './enterprise-source'
-import { freshIcertisIdentities } from './icertis-search'
+import { availableIcertisIdentities, freshIcertisIdentities } from './icertis-search'
 import { IRONCLAD, IRONCLAD_MAPPING, readIroncladInput, mappingCatalogue } from './ironclad'
 import { planIronclad } from './ironclad-plan'
 import type { Sql } from '../model'
@@ -216,7 +216,10 @@ const applyImport: Handler = async (c, p) => {
       const identities = freshIcertisIdentities(rows, batch.id)
       if (!await c.db.prepare(`SELECT 1 WHERE ${identities.sql}`).bind(...identities.params).first())
         fail('IMPORT_STALE', 'An Icertis source identity was imported after this review. Run a new dry run.', 409)
-      c.erasureChecks.push(identities)
+      const available = availableIcertisIdentities(rows, batch.id)
+      if (!await c.db.prepare(`SELECT 1 WHERE ${available.sql}`).bind(...available.params).first())
+        fail('IMPORT_PROGRESS', 'Another Icertis batch has started applying these records. Finish that batch, then review this source again.', 409)
+      c.erasureChecks.push(identities, available)
     }
     const selected = rows.map((r:any)=>({id:r.sourceId,sha:r.documents.find((d:any)=>d.role==='signed')?.sha256 ?? null}))
     const fresh = sql("NOT EXISTS(SELECT 1 FROM lk_artifacts f JOIN json_each(?) source ON (f.source_system=? AND f.source_id=json_extract(source.value,'$.id')) OR (f.sha256=json_extract(source.value,'$.sha') AND f.role IN ('original','signed')) WHERE COALESCE(json_extract(f.provenance,'$.batch'),'')<>?)",json(selected),batch.kit,batch.id)
