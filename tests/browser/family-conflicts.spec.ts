@@ -69,7 +69,7 @@ test(`AGENT-005 family notice differences retain three citations and alternative
   }
 })
 
-test(`AGENT-005 keeps local family review blocked until a live provider evaluation at 1440px and 390px`,async({page})=>{
+test(`AGENT-005 keeps model analysis blocked until a live provider evaluation at 1440px and 390px`,async({page})=>{
   test.setTimeout(240_000)
   for (const width of [1440, 390]) {
  const {familyModelBindings,familyModelFake,familyAnalysisFixture}=await import('../api/family-analysis-fixture.mjs')
