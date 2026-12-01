@@ -7,17 +7,18 @@ test.use({ locale: 'en-US', timezoneId: 'America/New_York' })
 const origin = process.env.LOCKET_BASE_URL || 'http://127.0.0.1:8787'
 test(`DRAFT-003 indemnity fallback insertion and executed acceptance at 1440px and 390px`, async ({ page }) => {
   test.setTimeout(240_000)
+  const entry = process.env.LOCKET_OPEN
+  if (!entry) throw new Error('Set LOCKET_OPEN privately to the local owner entry URL.')
+  await page.goto(entry)
+  await page.waitForURL(url => !url.hash.includes('rer-dev') && ['/app', '/setup'].includes(url.pathname))
+  if (new URL(page.url()).pathname === '/setup') {
+    await page.getByRole('checkbox').check()
+    await page.getByRole('button', { name: 'Finish setup', exact: true }).click()
+    await page.waitForURL(url => url.pathname === '/app')
+  }
+  const navigation = page.getByRole('navigation')
   for (const width of [1440, 390]) {
-    const entry = process.env.LOCKET_OPEN
-    if (!entry) throw new Error('Set LOCKET_OPEN privately to the local owner entry URL.')
     await page.setViewportSize({ width, height: 1000 })
-    await page.goto(entry)
-    await page.waitForURL(url => !url.hash.includes('rer-dev') && ['/app', '/setup'].includes(url.pathname))
-    if (new URL(page.url()).pathname === '/setup') {
-      await page.getByRole('checkbox').check()
-      await page.getByRole('button', { name: 'Finish setup', exact: true }).click()
-      await page.waitForURL(url => url.pathname === '/app')
-    }
     const command = async (type: string, payload: object) => {
       const response = await page.request.post(`${origin}/api/locket/commands`, { headers: { origin }, data: { commandId: crypto.randomUUID(), type, payload } })
       const body = await response.json()
@@ -33,8 +34,9 @@ test(`DRAFT-003 indemnity fallback insertion and executed acceptance at 1440px a
     const playbook = await command('playbook.draft', { rules: [{ key: 'indemnity', title: 'Mutual indemnity', preferred, alternatives: [fallback], authority: 'counsel' }] })
     await command('playbook.activate', { id: playbook.id })
     const request = await command('request.create', { title: `Clause negotiation ${tag}`, type: 'nda', party: { name: `Counterparty ${tag}`, kind: 'customer' }, templateVersionId: template.versionId, fields: {} })
-    await page.goto(`${origin}/app#agreement/${request.id}`)
     await page.reload()
+    await navigation.getByRole('link', { name: 'Agreements', exact: true }).click()
+    await page.getByRole('link', { name: `Clause negotiation ${tag}`, exact: true }).click()
     await page.getByRole('button', { name: 'Add v2', exact: true }).click()
     const library = page.getByRole('region', { name: 'Approved clause library' })
     await library.getByRole('searchbox', { name: 'Search clauses by topic' }).fill(`indemnity ${tag}`)
@@ -69,8 +71,8 @@ test(`DRAFT-003 indemnity fallback insertion and executed acceptance at 1440px a
     await command('package.sent', { agreementId: a.id, version: a.version, packageId: pkg.packageId, envelopeId: `ENV-${tag}` })
     s = await state(); a = s.agreements.find((x: any) => x.id === request.id)
     await command('execution.record', { agreementId: a.id, version: a.version, envelopeId: `ENV-${tag}`, executedOn: '2026-10-19', documentConfirmed: true, signers: [{ name: 'Alex', email: 'alex@example.test' }], signed: { filename: 'signed.pdf', base64: (await (await page.request.get(origin + '/api/locket/files/' + pkg.pdfArtifactId)).body()).toString('base64') }, certificate: { filename: 'certificate.pdf', base64: pdf(`Certificate ${tag}`).toString('base64') } })
-    await page.goto(`${origin}/app#library`)
     await page.reload()
+    await navigation.getByRole('link', { name: 'Library', exact: true }).click()
     await page.getByRole('searchbox', { name: 'Search clauses by topic' }).fill(`indemnity ${tag}`)
     const accepted = page.getByRole('region', { name: 'Approved clause library' }).locator('li').filter({ hasText: 'Fallback one' })
     await expect(accepted.getByText(/1 accepted/)).toBeVisible()

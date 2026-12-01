@@ -6292,7 +6292,7 @@
       "executable": false
     },
     "tests/browser/clause-library.spec.ts": {
-      "sha256": "37022f5a1c838031fff3176c1a9f81ad1bad7ea57c2b237ab246ae6d4747c8de",
+      "sha256": "0953a45fd18df769c0c5a28ee4b45d055738ff2467811a3f2ca29a0472144f65",
       "executable": false
     },
     "tests/browser/clause-session.mjs": {
