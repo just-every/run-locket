@@ -4,6 +4,7 @@ import { installation } from './harness.mjs'
 import { familyFixture } from './family-fixture.mjs'
 import { find } from './setup.mjs'
 import { familyConflictFixture } from './family-conflict-fixture.mjs'
+import { exerciseScenarios } from './scenarios.mjs'
 
 test('REPO-008 six guarded family relations, date order, human-selected cited governing terms and agent proposals', async t => {
   const h = await installation(); t.after(() => h.close())
@@ -53,7 +54,7 @@ test('REPO-008 six guarded family relations, date order, human-selected cited go
 })
 
 
-test('AGENT-005 family differences cite all confirmed notice periods and preview current-term alternatives without choosing precedence', async t => {
+async function familyDifferencesCiteAll(t) {
   const h = await installation(); t.after(() => h.close())
   await h.setTime(Date.parse('2026-10-17T16:00:00Z'))
   const f = await familyConflictFixture(h.owner)
@@ -104,9 +105,9 @@ test('AGENT-005 family differences cite all confirmed notice periods and preview
   assert.ok(!JSON.stringify(visible).includes('Confidential notice exception'))
   assert.equal((await viewer.request(`/api/locket/families/${hidden.id}`)).status, 404)
   assert.equal((await h.request(`/api/locket/families/${f.master.id}`)).status, 401)
-})
+}
 
-test('AGENT-005 local notice review enforces counsel authority, source revisions and visibility', async t => {
+async function localNoticeReviewEnforces(t) {
   const h = await installation()
   t.after(() => h.close())
   await h.setTime(Date.parse('2026-10-17T16:00:00Z'))
@@ -176,9 +177,9 @@ test('AGENT-005 local notice review enforces counsel authority, source revisions
   const completed = await counsel.state()
   assert.equal(completed.renewals.find(r => r.id === renewal.id).deadline_date, '2026-12-30')
   assert.ok(!completed.familyBlocks.includes(scopeAgreementId))
-})
+}
 
-test('AGENT-005 keeps prepared family sources and derived actions blocked until a passing live provider evaluation', async t => {
+async function keepsPreparedFamilySources(t) {
  const {familyModelBindings,familyModelFake,familyAnalysisFixture}=await import('./family-analysis-fixture.mjs')
  const prohibitedCalls=[]
  const unapproved=await installation({bindings:{...familyModelBindings,AI_TRAINING_PROHIBITED:'false'},outboundResponse:familyModelFake(prohibitedCalls)})
@@ -236,9 +237,15 @@ test('AGENT-005 keeps prepared family sources and derived actions blocked until 
  assert.equal(state.obligations.find(o=>o.id===f.obligation.id).due_date,'2026-12-30')
  const archive=await(await h.owner.request('/api/locket/export')).json()
  assert.equal(JSON.parse(archive.records.lk_family_analyses[0].sources).length,3)
-})
+}
 
-test('Model settings retain provider-simulated review and extraction provenance, acceptance and exact monthly USD estimates', async t => {
+test("AGENT-005 reviews cited family notice terms with current authority and a provider gate", () => exerciseScenarios([
+  ['AGENT-005 family differences cite all confirmed notice periods and preview current-term alternatives without choosing precedence', familyDifferencesCiteAll],
+  ['AGENT-005 local notice review enforces counsel authority, source revisions and visibility', localNoticeReviewEnforces],
+  ['AGENT-005 keeps prepared family sources and derived actions blocked until a passing live provider evaluation', keepsPreparedFamilySources],
+]))
+
+async function modelSettingsRetainProvider(t) {
  const { modelBindings, modelFake, modelFixture, configureModel, modelQuote } = await import('./model-settings-fixture.mjs')
  const { createHash, randomUUID } = await import('node:crypto')
  const calls = [], h = await installation({ bindings: modelBindings, outboundResponse: modelFake(calls) }); t.after(() => h.close())
@@ -301,9 +308,9 @@ test('Model settings retain provider-simulated review and extraction provenance,
  t.after(()=>summaryInstallation.close())
  await summaryInstallation.setTime(Date.parse('2026-10-27T12:00:00Z'))
  await summaryJourney(summaryInstallation,summaryCalls,value=>{mode=value})
-})
+}
 
-test('AI switches and unevaluated models refuse requests, denied people cannot configure or accept, and unsafe provider replies stay withheld', async t => {
+async function aISwitchesAndUnevaluated(t) {
  const { modelBindings, modelFake, modelFixture, configureModel } = await import('./model-settings-fixture.mjs')
  const calls = []; let mode = 'ok'
  const h = await installation({ bindings: modelBindings, outboundResponse: modelFake(calls, () => mode) }); t.after(() => h.close())
@@ -357,7 +364,12 @@ test('AI switches and unevaluated models refuse requests, denied people cannot c
  await noSimulation.owner.command('model.run', { ...request, agreementId: native.nda.id }, { error: 'SIMULATION_UNAVAILABLE' })
  await noSimulation.owner.command('model.run', { ...request, agreementId: native.nda.id, simulated: false }, { error: 'EVALUATION_REQUIRED' })
  await modelCompletionRaces()
-})
+}
+
+test("Model settings guard provider calls and retain review provenance and costs", () => exerciseScenarios([
+  ['Model settings retain provider-simulated review and extraction provenance, acceptance and exact monthly USD estimates', modelSettingsRetainProvider],
+  ['AI switches and unevaluated models refuse requests, denied people cannot configure or accept, and unsafe provider replies stay withheld', aISwitchesAndUnevaluated],
+]))
 
 async function modelCompletionRaces() {
  const { modelBindings, modelFake, modelFixture, configureModel, modelQuote } = await import('./model-settings-fixture.mjs')

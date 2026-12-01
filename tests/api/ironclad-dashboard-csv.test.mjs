@@ -4,6 +4,7 @@ import { readFile } from 'node:fs/promises'
 import { installation } from './harness.mjs'
 import { docx, file } from './files.mjs'
 import { entity } from '../fixtures/ironclad/archive.mjs'
+import { exerciseScenarios } from './scenarios.mjs'
 
 const filename = 'dashboard-records.csv'
 const csv = await readFile(new URL(`../fixtures/ironclad/${filename}`, import.meta.url))
@@ -19,7 +20,7 @@ async function finish(client, command, batchId) {
   return result.status
 }
 
-test('Ironclad Dashboard CSV imports reviewed metadata with repeatable, company-scoped results', async t => {
+async function ironcladDashboardCSVImports(t) {
   const a = await installation(), b = await installation()
   t.after(async () => { await Promise.all([a.close(), b.close()]) })
   const entityId = (await a.owner.command('entity.save', entity)).id
@@ -100,9 +101,9 @@ test('Ironclad Dashboard CSV imports reviewed metadata with repeatable, company-
   const original = archive.importJournal.find(journal => journal.batchId === preview.batchId).originals.find(item => item.name === filename)
   assert.deepEqual(Buffer.from(original.original.base64, 'base64'), csv)
   assert.equal((await a.owner.command('import.preview', input)).counts.import, 12)
-})
+}
 
-test('Ironclad Dashboard review resolves ambiguous columns and confirms terms only after the original arrives', async t => {
+async function ironcladDashboardReviewResolves(t) {
   const app = await installation()
   t.after(() => app.close())
   const { owner } = app
@@ -136,9 +137,9 @@ test('Ironclad Dashboard review resolves ambiguous columns and confirms terms on
   assert.equal(JSON.parse(confirmed.citation).importedSource.recordId, 'rec-evidence')
   const applied = await batch(owner, preview.batchId)
   await owner.command('import.undo', { batchId: applied.id, version: applied.version, reason: 'Test' }, { error: 'IMPORT_DEPENDENCY' })
-})
+}
 
-test('Ironclad Dashboard CSV reviews, applies and undoes the documented 250-row batch', async t => {
+async function ironcladDashboardCSVReviews(t) {
   const app = await installation()
   t.after(() => app.close())
   const { owner } = app
@@ -151,4 +152,10 @@ test('Ironclad Dashboard CSV reviews, applies and undoes the documented 250-row 
   assert.equal((await owner.state()).agreements.length, 250)
   assert.equal(await finish(owner, 'import.undo', preview.batchId), 'undone')
   assert.equal((await owner.state()).agreements.length, 0)
-})
+}
+
+test("MOVE-002 reviews and applies up to 250 Ironclad CSV rows and confirms only cited originals", () => exerciseScenarios([
+  ['Ironclad Dashboard CSV imports reviewed metadata with repeatable, company-scoped results', ironcladDashboardCSVImports],
+  ['Ironclad Dashboard review resolves ambiguous columns and confirms terms only after the original arrives', ironcladDashboardReviewResolves],
+  ['Ironclad Dashboard CSV reviews, applies and undoes the documented 250-row batch', ironcladDashboardCSVReviews],
+]))

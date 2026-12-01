@@ -3,6 +3,7 @@ import { readFile } from 'node:fs/promises'
 import test from 'node:test'
 import { file } from './files.mjs'
 import { installation } from './harness.mjs'
+import { exerciseScenarios } from './scenarios.mjs'
 
 const fixture = await readFile(new URL('../fixtures/icertis-search-results/Agreements.csv', import.meta.url))
 const payload = {
@@ -25,7 +26,7 @@ const move = async (owner, type, id, args, done) => {
   assert.fail(type + ' did not finish')
 }
 
-test('Icertis Search Results CSV imports restricted metadata through review, guarded apply and undo', async () => {
+async function icertisSearchResultsCSV() {
   const company = await installation()
   const otherCompany = await installation({ bindings: { OWNER_EMAIL: 'other-owner@example.test' } })
   try {
@@ -109,9 +110,9 @@ test('Icertis Search Results CSV imports restricted metadata through review, gua
   } finally {
     await Promise.all([company.close(), otherCompany.close()])
   }
-})
+}
 
-test('Icertis CSV requires an explicit disposition for every column and applies the selected date format to custom fields', async t => {
+async function icertisCSVRequiresAn(t) {
   const { owner, close } = await installation()
   t.after(close)
   const { id } = await owner.command('field.save', {
@@ -142,9 +143,9 @@ test('Icertis CSV requires an explicit disposition for every column and applies 
   assert.equal(state.agreements.length, 1)
   assert.equal(state.terms[0].status, 'proposed')
   assert.equal(JSON.parse(state.terms[0].value), '2026-11-25')
-})
+}
 
-test('Icertis apply can resume even when another review includes its remaining rows', async t => {
+async function icertisApplyCanResume(t) {
   const { owner, close } = await installation()
   t.after(close)
   const header = 'Agreement Code,Agreement Name,Contract Type,Second Party'
@@ -166,4 +167,10 @@ test('Icertis apply can resume even when another review includes its remaining r
   await move(owner, 'import.apply', first.batchId, { fingerprint: first.fingerprint }, 'applied')
   assert.equal((await search(owner, 'ICI-LARGE-99')).length, 1)
   await apply(overlap, 1, { error: 'IMPORT_STALE' })
-})
+}
+
+test("MOVE-003 reviews, applies, resumes and undoes restricted Icertis CSV imports", () => exerciseScenarios([
+  ['Icertis Search Results CSV imports restricted metadata through review, guarded apply and undo', icertisSearchResultsCSV],
+  ['Icertis CSV requires an explicit disposition for every column and applies the selected date format to custom fields', icertisCSVRequiresAn],
+  ['Icertis apply can resume even when another review includes its remaining rows', icertisApplyCanResume],
+]))

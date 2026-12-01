@@ -4,6 +4,7 @@ import { createHmac, randomUUID } from 'node:crypto'
 import { installation } from './harness.mjs'
 import { applyBulk, prepareBulk } from './repository-bulk-fixture.mjs'
 import { executed, find, library, team } from './setup.mjs'
+import { exerciseScenarios } from './scenarios.mjs'
 
 const minuteCron = '* * * * *'
 const now = Date.parse('2026-12-01T12:00:00Z')
@@ -11,7 +12,7 @@ const endpoint = 'https://synthetic-locket.invalid/lifecycle'
 const configuration = { endpoint, enabled: true, revision: 0, consent: true }
 const requestPayload = { title: 'Webhook verification agreement', type: 'nda', party: { name: 'Test Company', kind: 'customer' } }
 
-test('INT-002 signs committed request, approval and execution webhooks and logs a same-ID retry', async t => {
+async function signsCommittedRequestApproval(t) {
   const requests = []
   const h = await installation({
     bindings: { TEST_NOW: String(now) },
@@ -104,9 +105,9 @@ test('INT-002 signs committed request, approval and execution webhooks and logs 
   const workspace = await h.owner.state()
   assert.ok(workspace.audit.some(entry => entry.agreement_id === id && entry.action === 'webhook.delivery_failed' && entry.summary.includes('HTTP 503')))
   assert.equal(h.mails.filter(mail => mail.subject === 'A Locket connection needs attention').length, 1)
-})
+}
 
-test('INT-002 protects owner settings and drops pending webhooks on access or destination changes', async t => {
+async function protectsOwnerSettingsAnd(t) {
   const requests = []
   const h = await installation({
     bindings: { TEST_NOW: String(now) },
@@ -162,9 +163,9 @@ test('INT-002 protects owner settings and drops pending webhooks on access or de
   assert.equal(cancelled.status, 'cancelled')
   assert.equal(cancelled.cancellation, 'configuration_changed')
   assert.equal(cancelled.history.length, 1)
-})
+}
 
-test('INT-002 retains the outcome when an owner disables a delivery in flight', async t => {
+async function retainsTheOutcomeWhen(t) {
   const arrived = Promise.withResolvers()
   const release = Promise.withResolvers()
   let sends = 0
@@ -201,4 +202,10 @@ test('INT-002 retains the outcome when an owner disables a delivery in flight', 
   assert.ok(state.audit.some(entry => entry.agreement_id === id && entry.action === 'webhook.delivery_failed'))
   const replay = await h.owner.command('connection.lifecycle-webhook', configuration, { commandId: configureId })
   assert.equal(Object.hasOwn(replay, 'signingKey'), false)
-})
+}
+
+test("INT-002 signs lifecycle webhooks, retries with stable IDs and retains in-flight outcomes", () => exerciseScenarios([
+  ['INT-002 signs committed request, approval and execution webhooks and logs a same-ID retry', signsCommittedRequestApproval],
+  ['INT-002 protects owner settings and drops pending webhooks on access or destination changes', protectsOwnerSettingsAnd],
+  ['INT-002 retains the outcome when an owner disables a delivery in flight', retainsTheOutcomeWhen],
+]))

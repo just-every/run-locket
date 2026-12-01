@@ -4,6 +4,7 @@ import { PDFDocument } from 'pdf-lib'
 import { installation } from './harness.mjs'
 import { docx, file, find, library, outForSignature, pdf, team } from './setup.mjs'
 import { entity } from '../fixtures/ironclad/archive.mjs'
+import { exerciseScenarios } from './scenarios.mjs'
 
 async function pagedPdf(pages) {
   const document = await PDFDocument.create()
@@ -14,7 +15,7 @@ async function pagedPdf(pages) {
   return document.save()
 }
 
-test('OBL-001 extracts signed passages locally and schedules only the obligations a person confirms and assigns', async t => {
+async function extractsSignedPassagesLocally(t) {
   const h = await installation()
   t.after(() => h.close())
   await h.setTime(Date.parse('2026-01-29T15:00:00Z'))
@@ -123,9 +124,9 @@ test('OBL-001 extracts signed passages locally and schedules only the obligation
   const { nextId } = await change(requester, report, 'done')
   const next = (await own(requester)).find(([rowId]) => rowId === nextId)
   assert.deepEqual(next, [nextId, '2026-04-30', 'quarterly'])
-})
+}
 
-test('OBL-001 reads explicitly signed imports and leaves unreadable and unsigned files without proposals', async t => {
+async function readsExplicitlySignedImports(t) {
   const h = await installation()
   t.after(() => h.close())
   async function importFile(sourceId, bytes, signed, filename = 'agreement.pdf') {
@@ -151,9 +152,9 @@ test('OBL-001 reads explicitly signed imports and leaves unreadable and unsigned
   const unreadable = await importFile('Scanned archive', await pagedPdf([[]]), true)
   await h.owner.command('obligation.extract', unreadable, { error: 'UNREADABLE_PDF' })
   assert.deepEqual((await h.owner.state()).obligations.map(o => o.id), ids)
-})
+}
 
-test('OBL-001 refuses ambiguous Ironclad originals and keeps signed proposals in their own installation', async t => {
+async function refusesAmbiguousIroncladOriginals(t) {
   const h = await installation()
   t.after(() => h.close())
   const other = await installation()
@@ -188,4 +189,10 @@ test('OBL-001 refuses ambiguous Ironclad originals and keeps signed proposals in
   await other.owner.command('obligation.extract', explicit, { error: 'NOT_FOUND' })
   assert.equal((await other.owner.request('/api/locket/files/' + source.artifactId)).status, 404)
   assert.deepEqual((await other.owner.state()).obligations, [])
-})
+}
+
+test("OBL-001 extracts cited obligations from unambiguous signed PDFs and confirms assignees", () => exerciseScenarios([
+  ['OBL-001 extracts signed passages locally and schedules only the obligations a person confirms and assigns', extractsSignedPassagesLocally],
+  ['OBL-001 reads explicitly signed imports and leaves unreadable and unsigned files without proposals', readsExplicitlySignedImports],
+  ['OBL-001 refuses ambiguous Ironclad originals and keeps signed proposals in their own installation', refusesAmbiguousIroncladOriginals],
+]))

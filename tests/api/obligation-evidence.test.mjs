@@ -6,6 +6,7 @@ import { file, pdf } from './files.mjs'
 import {remediationFixture,certificate} from './remediation-fixture.mjs'
 import { obligationLifecycleJourney } from './obligation-lifecycle-journey.mjs'
 import {erasureRequest,erasureConfirmation} from './erasure-fixture.mjs'
+import { exerciseScenarios } from './scenarios.mjs'
 
 const at = iso => Date.parse(iso)
 const to = (h, email, subject) => h.mails.filter(m => m.to[0] === email && m.subject === subject)
@@ -84,7 +85,7 @@ test('OBL-002 evidence before done, overdue owner notice, escalation to the resp
   await obligationLifecycleJourney(h)
 })
 
-test('AGENT-008 owner approves exact requests and finite chases, rejects insufficient insurance and completes only with matching original evidence',async t=>{
+async function ownerApprovesExactRequests(t) {
  const h=await installation({bindings:{POSTMARK_INBOUND_SECRET:'synthetic-locket-81',POSTMARK_REPLY_DOMAIN:'replies.example.test'}});t.after(()=>h.close())
  const {a,o,requirement}=await remediationFixture(h)
  await h.owner.command('obligation.update',{agreementId:a.id,obligationId:o.id,action:'done',file:file('bypass.pdf',certificate('1000000'))},{error:'REMEDIATION_REQUIRED'})
@@ -129,9 +130,9 @@ test('AGENT-008 owner approves exact requests and finite chases, rejects insuffi
  const recurringRows=(await h.owner.state()).obligations.filter(x=>x.series_id===recurring.id)
  assert.deepEqual(recurringRows.map(x=>[x.due_date,x.lifecycle_status,x.evidence_artifact_id]),[['2026-08-31','done',recurringProof.artifactId],['2027-08-31','upcoming',null]])
 
-})
+}
 
-test('AGENT-008 uncertain installation mail is attempted once and the owner can withdraw future chases without waiving the obligation',async t=>{
+async function uncertainInstallationMailIs(t) {
  const h=await installation({bindings:{POSTMARK_INBOUND_SECRET:'synthetic-locket-81',POSTMARK_REPLY_DOMAIN:'replies.example.test'},mailResponse:mail=>mail.subject==='Request outcome unknown'?new Response('Unknown provider outcome',{status:503}):Response.json({id:'synthetic-locket-41'})});t.after(()=>h.close())
  const {o,requirement}=await remediationFixture(h)
  const drafted=await h.owner.command('remediation.prepare',{requirementId:requirement.id,target:'supplier',draftFromRequirement:true,occurrences:[{sendAt:at('2026-08-04T15:00:00Z')}]})
@@ -151,9 +152,9 @@ test('AGENT-008 uncertain installation mail is attempted once and the owner can 
  assert.equal(to(h,'broker@example.test','Request outcome unknown').length,1)
  assert.equal(state.remediation.occurrences.find(row=>row.request_id===drafted.id).status,'cancelled')
  assert.equal(state.obligations.find(row=>row.id===o.id).status,'confirmed')
-})
+}
 
-test('AGENT-008 unreadable fields need human review and revoked contact approval cannot send',async t=>{
+async function unreadableFieldsNeedHuman(t) {
  const h=await installation({bindings:{POSTMARK_INBOUND_SECRET:'synthetic-locket-81',POSTMARK_REPLY_DOMAIN:'replies.example.test'}});t.after(()=>h.close())
  const {a,o,requirement}=await remediationFixture(h)
  const returned=await h.owner.command('remediation.evidence',{requirementId:requirement.id,file:file('manual-review.pdf',pdf('Scanned certificate requires original document review'))})
@@ -169,10 +170,10 @@ test('AGENT-008 unreadable fields need human review and revoked contact approval
  await h.scheduled(at('2026-08-04T15:00:00Z'))
  assert.equal(to(h,'broker@example.test','Replace insurance').length,0)
  assert.equal((await h.owner.state()).remediation.occurrences.filter(x=>x.request_id===request.id).length,0,'erasure removes pending schedules rather than retaining mutable copies')
-})
+}
 
 
-test('AGENT-008 recipient replies and opt-outs stop every future chase; legal hold retains erased schedules without authorizing mail',async t=>{
+async function recipientRepliesAndOpt(t) {
  const bindings={POSTMARK_INBOUND_SECRET:'synthetic-locket-81',POSTMARK_REPLY_DOMAIN:'replies.example.test'},h=await installation({bindings});t.after(()=>h.close())
  const {a,o,requirement}=await remediationFixture(h)
  const prepare=async()=>{
@@ -202,7 +203,14 @@ test('AGENT-008 recipient replies and opt-outs stop every future chase; legal ho
  await h.scheduled(at('2026-08-07T15:00:00Z'))
  assert.equal(h.mails.filter(m=>m.to.includes('broker@example.test')).length,1,'retaining held evidence does not authorize contacting an erased recipient')
  assert.equal((await h.owner.state()).obligations.find(x=>x.id===o.id).status,'confirmed')
-})
+}
+
+test("AGENT-008 pursues approved obligation evidence and stops withdrawn or uncertain contact", () => exerciseScenarios([
+  ['AGENT-008 owner approves exact requests and finite chases, rejects insufficient insurance and completes only with matching original evidence', ownerApprovesExactRequests],
+  ['AGENT-008 uncertain installation mail is attempted once and the owner can withdraw future chases without waiving the obligation', uncertainInstallationMailIs],
+  ['AGENT-008 unreadable fields need human review and revoked contact approval cannot send', unreadableFieldsNeedHuman],
+  ['AGENT-008 recipient replies and opt-outs stop every future chase; legal hold retains erased schedules without authorizing mail', recipientRepliesAndOpt],
+]))
 
 test('a role with hidden fields reads no obligation wording, quote or evidence note that may repeat a hidden value', async t => {
   const h = await installation(); t.after(() => h.close())

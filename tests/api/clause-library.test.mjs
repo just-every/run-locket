@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { installation } from './harness.mjs'
 import { file, pdf, docx } from './files.mjs'
+import { exerciseScenarios } from './scenarios.mjs'
 
 const wording = {
   preferred: 'Each party indemnifies the other for its negligence.',
@@ -104,7 +105,7 @@ test('DRAFT-003 guards insertion, tracks clauses retained through execution and 
   assert.deepEqual(await readClauses(h.owner), [])
 })
 
-test('DRAFT-004 authors four source fields and an optional paragraph, previews and approves immutable Word then a requester generates without losing formatting',async t=>{
+async function authorsFourSourceFields(t) {
  const {wordTemplateFixture}=await import('./word-template-fixture.mjs'),{mkdtemp,writeFile,rm}=await import('node:fs/promises'),{tmpdir}=await import('node:os'),{join}=await import('node:path'),{execFileSync}=await import('node:child_process')
  const h=await installation();t.after(()=>h.close())
  const counsel=await h.invite('synthetic-locket-word-counsel@example.test','counsel'),requester=await h.invite('synthetic-locket-word-requester@example.test','requester'),f=wordTemplateFixture()
@@ -141,9 +142,9 @@ test('DRAFT-004 authors four source fields and an optional paragraph, previews a
  assert.equal(archive.records.lk_word_templates[0].id,draft.versionId)
  assert.deepEqual(Buffer.from(archive.files.find(a=>a.id===original.id).base64,'base64'),bytes)
  assert.ok(s.audit.some(a=>a.action==='template.word.preview'))
-})
+}
 
-test('DRAFT-004 refuses forged or overlapping markings, stale previews, unapproved use and unsafe Word sources without changing originals',async t=>{
+async function refusesForgedOrOverlapping(t) {
  const {wordTemplateFixture}=await import('./word-template-fixture.mjs'),{zip}=await import('./files.mjs')
  const h=await installation();t.after(()=>h.close())
  const viewer=await h.invite('synthetic-locket-word-viewer@example.test','viewer'),f=wordTemplateFixture()
@@ -174,7 +175,12 @@ test('DRAFT-004 refuses forged or overlapping markings, stale previews, unapprov
  assert.equal((await h.owner.state()).templateVersions.find(v=>v.id===draft.versionId).status,'approved')
  await h.owner.command('template.decide',{versionId:draft.versionId,decision:'retire'})
  await h.owner.command('request.create',{title:'Retired',type:'nda',party:{name:'Synthetic',kind:'partner'},templateVersionId:draft.versionId,fields:f.fields},{error:'TEMPLATE_NOT_APPROVED'})
-})
+}
+
+test("DRAFT-004 previews, approves and populates immutable Word templates with validated fields", () => exerciseScenarios([
+  ['DRAFT-004 authors four source fields and an optional paragraph, previews and approves immutable Word then a requester generates without losing formatting', authorsFourSourceFields],
+  ['DRAFT-004 refuses forged or overlapping markings, stale previews, unapproved use and unsafe Word sources without changing originals', refusesForgedOrOverlapping],
+]))
 
 
 test('DRAFT-002 populated Word MSA keeps conditional wording and three price rows, requires the reviewed PDF and pins its approval for signing',async t=>{

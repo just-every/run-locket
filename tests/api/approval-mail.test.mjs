@@ -4,6 +4,7 @@ import { randomUUID } from 'node:crypto'
 import { installation } from './harness.mjs'
 import { file, pdf } from './files.mjs'
 import { approvalRuleFixture, ruleRequest } from './approval-rule-fixture.mjs'
+import { exerciseScenarios } from './scenarios.mjs'
 
 const find = async (client, id) => (await client.state()).agreements.find(a => a.id === id)
 async function review(client, { restricted = false, title = 'Confidential acquisition 940271' } = {}) {
@@ -15,7 +16,7 @@ async function review(client, { restricted = false, title = 'Confidential acquis
 const payload = (a, recipientId) => ({ agreementId: a.id, version: a.version, versionId: a.current_version_id, recipientId })
 const delivery = async (client, a, recipientId, commandId) => (await (await client.request('/api/locket/commands', { method: 'POST', body: { commandId, type: 'approval.email', payload: payload(a, recipientId) } })).json()).mailReceipt
 
-test('APPROVE-003 / MOBILE-001 / SEC-002 emails a generic authenticated review link once, then records the exact version through the normal approval command', async t => {
+async function emailsAGenericAuthenticated(t) {
   const chats = []
   const h = await installation({bindings:{MAIL_PROVIDER:'postmark',APPROVAL_SLACK_TOKEN:'synthetic-locket-1',APPROVAL_TEAMS_TOKEN:'synthetic-locket-2',APPROVAL_NOOK_TOKEN:'synthetic-locket-3',APPROVAL_NOOK_ORIGIN:'https://nook.example.test'},outboundResponse:async request=>{
     const body=await request.json();chats.push({url:request.url,body})
@@ -173,9 +174,9 @@ test('APPROVE-003 / MOBILE-001 / SEC-002 emails a generic authenticated review l
 
 
 
-})
+}
 
-test('MOBILE-001 / NOTIFY-001 approval email checks sender, recipient role, current version, self-approval and restricted visibility on the server', async t => {
+async function approvalEmailChecksSender(t) {
   const h = await installation(); t.after(() => h.close())
   const requester = await h.invite('requester@example.test', 'requester'), approver = await h.invite('approver@example.test', 'approver')
   const viewer = await h.invite('viewer@example.test', 'viewer'), agent = await h.invite('agent@example.test', 'agent')
@@ -205,9 +206,9 @@ test('MOBILE-001 / NOTIFY-001 approval email checks sender, recipient role, curr
   const ownerId = (await h.owner.state()).actor.id
   const owned = await requester.command('approval.email', payload(privateAgreement, ownerId))
   assert.equal((await delivery(requester, privateAgreement, ownerId, owned.id)).status, 'accepted')
-})
+}
 
-test('MOBILE-001 / NOTIFY-001 local suppression and uncertain provider outcomes never claim sending or resend on replay', async t => {
+async function localSuppressionAndUncertain(t) {
   const h = await installation({ bindings: { AUTH_LOCAL: 'true' } }); t.after(() => h.close())
   const a = await review(h.owner), ownerId = (await h.owner.state()).actor.id, commandId = randomUUID()
   const sent = await h.owner.command('approval.email', payload(a, ownerId), { commandId })
@@ -255,9 +256,15 @@ test('MOBILE-001 / NOTIFY-001 local suppression and uncertain provider outcomes 
   await missing.owner.command('approval.email',payload(unavailable,missingOwner))
   const unconfigured=(await missing.owner.state()).connections.find(c=>c.id==='mail');assert.equal(unconfigured.status,'failing');assert.equal(unconfigured.reason,'mail_outcome_unknown');assert.equal(unconfigured.alert_status,'uncertain');assert.equal(missing.mails.length,0,'Invalid mail configuration makes no provider attempt')
 
-})
+}
 
-test('Chat status updates verify current conversation members before disclosing generic approval and execution links', async t => {
+test("APPROVE-003 / MOBILE-001 approval links, authority and delivery outcomes", () => exerciseScenarios([
+  ['APPROVE-003 / MOBILE-001 / SEC-002 emails a generic authenticated review link once, then records the exact version through the normal approval command', emailsAGenericAuthenticated],
+  ['MOBILE-001 / NOTIFY-001 approval email checks sender, recipient role, current version, self-approval and restricted visibility on the server', approvalEmailChecksSender],
+  ['MOBILE-001 / NOTIFY-001 local suppression and uncertain provider outcomes never claim sending or resend on replay', localSuppressionAndUncertain],
+]))
+
+async function chatStatusUpdatesVerify(t) {
  const posts=[],audiences={slack:['synthetic-locket-person'],teams:['synthetic-locket-person']}
  const h=await installation({bindings:{APPROVAL_SLACK_TOKEN:'synthetic-locket-1',APPROVAL_TEAMS_TOKEN:'synthetic-locket-2'},outboundResponse:async request=>{
   const u=new URL(request.url),channel=u.hostname==='slack.com'?'slack':'teams'
@@ -316,9 +323,9 @@ test('Chat status updates verify current conversation members before disclosing 
  assert.ok(archive.records.lk_chat_deliveries.some(d=>d.status==='accepted'))
  assert.ok(archive.records.lk_chat_deliveries.some(d=>d.code==='audience_unverified'),'Unsupported Nook membership fails closed')
  assert.equal((await requester.state()).chatNotifications.identities.length,0)
-})
+}
 
-test('Chat delivery claims preserve consent, uncertain outcomes, complete membership and current access across retries',async t=>{
+async function chatDeliveryClaimsPreserve(t) {
  let mode='ok',posts=0,ownerId
  const h=await installation({bindings:{APPROVAL_SLACK_TOKEN:'synthetic-locket-1'},outboundResponse:async request=>{
   if(request.url.includes('auth.test'))return Response.json({ok:true,user_id:'synthetic-locket-bot',bot_id:'synthetic-locket-service'})
@@ -348,7 +355,12 @@ test('Chat delivery claims preserve consent, uncertain outcomes, complete member
  await h.owner.command('notification.chat.preferences',{version:1,channels:[]})
  await h.owner.command('notification.preferences',{inApp:true,email:true,digest:false,timezone:'America/New_York'})
  await h.owner.command('comment.add',mention);assert.equal(posts,3)
-})
+}
+
+test("Chat status updates verify current access and preserve delivery consent", () => exerciseScenarios([
+  ['Chat status updates verify current conversation members before disclosing generic approval and execution links', chatStatusUpdatesVerify],
+  ['Chat delivery claims preserve consent, uncertain outcomes, complete membership and current access across retries', chatDeliveryClaimsPreserve],
+]))
 
 test('Signed Slack commands and shortcuts launch native requests only for the mapped current person and consume each launch once',async t=>{
  const {slackLaunch,launchToken}=await import('./chat-fixture.mjs'),replies=[]

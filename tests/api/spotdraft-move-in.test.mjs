@@ -4,6 +4,7 @@ import { readFile } from 'node:fs/promises'
 import test from 'node:test'
 import { docx, file, pdf } from './files.mjs'
 import { installation } from './harness.mjs'
+import { exerciseScenarios } from './scenarios.mjs'
 
 const filename = 'repository-report.csv'
 const link = 'https://app.spotdraft.com/contracts/v2/640101'
@@ -13,7 +14,7 @@ const dryRun = (client, overrides = {}) => client.command('import.preview', { ..
 const findBatch = async (client, id) => (await client.state()).imports.find(batch => batch.id === id)
 const apply = (client, batch, options) => client.command('import.apply', { batchId: batch.id, version: batch.version, fingerprint: batch.fingerprint }, options)
 
-test('SpotDraft report imports restricted agreements and retains the exact CSV through undo', async t => {
+async function spotDraftReportImportsRestricted(t) {
   const h = await installation()
   t.after(() => h.close())
   const viewer = await h.invite('reader@example.test', 'viewer')
@@ -87,9 +88,9 @@ test('SpotDraft report imports restricted agreements and retains the exact CSV t
   assert.equal(original.sha256, createHash('sha256').update(bytes).digest('hex'))
   assert.deepEqual(Buffer.from(original.original.base64, 'base64'), bytes)
   assert.equal((await dryRun(h.owner)).counts.import, 12)
-})
+}
 
-test('SpotDraft source identities and journals are isolated by installation', async t => {
+async function spotDraftSourceIdentitiesAnd(t) {
   const first = await installation()
   t.after(() => first.close())
   const second = await installation({ bindings: { OWNER_EMAIL: 'another-company@example.test' } })
@@ -106,9 +107,9 @@ test('SpotDraft source identities and journals are isolated by installation', as
   await apply(second.owner, await findBatch(second.owner, local.batchId))
   assert.ok((await second.owner.state()).agreements.some(a => a.title === 'Second company hosting'))
   assert.ok(!(await first.owner.state()).agreements.some(a => a.title === 'Second company hosting'))
-})
+}
 
-test('SpotDraft rejects incompatible CSV headers and uses the chosen slash-date order', async t => {
+async function spotDraftRejectsIncompatibleCSV(t) {
   const h = await installation()
   t.after(() => h.close())
   const header = 'Contract Link,Contract Name,Counterparty Name,Expiration Date'
@@ -119,9 +120,15 @@ test('SpotDraft rejects incompatible CSV headers and uses the chosen slash-date 
   const dry = await h.owner.command('import.preview', report(`\uFEFF${header}\r\n${dated}\r\n`))
   const batch = await findBatch(h.owner, dry.batchId)
   assert.deepEqual(JSON.parse(batch.preview).rows[0].terms, [{ key: 'end_date', value: '2027-05-04', column: 'Expiration Date' }])
-})
+}
 
-test('SpotDraft confirms metadata on the imported record against the exact original', async t => {
+test("MOVE-004 reviews SpotDraft CSV input, restricts imports and preserves exact source custody", () => exerciseScenarios([
+  ['SpotDraft report imports restricted agreements and retains the exact CSV through undo', spotDraftReportImportsRestricted],
+  ['SpotDraft source identities and journals are isolated by installation', spotDraftSourceIdentitiesAnd],
+  ['SpotDraft rejects incompatible CSV headers and uses the chosen slash-date order', spotDraftRejectsIncompatibleCSV],
+]))
+
+async function spotDraftConfirmsMetadataOn(t) {
   const h = await installation()
   t.after(() => h.close())
   const viewer = await h.invite('other@example.test', 'viewer')
@@ -172,9 +179,9 @@ test('SpotDraft confirms metadata on the imported record against the exact origi
   await h.owner.command('import.spotdraft.document', { ...attach, agreementId: retail.id, file: file('retail.docx', retailOriginal) })
   const retailEnd = state.terms.find(t => t.agreement_id === retail.id && t.key === 'end_date')
   await h.owner.command('term.decide', { agreementId: retail.id, termId: retailEnd.id, decision: 'confirm', citation: { quote: 'end on September 14, 2028' } })
-})
+}
 
-test('SpotDraft detects stale reviews before writing agreements and keeps cancelled originals', async t => {
+async function spotDraftDetectsStaleReviews(t) {
   const h = await installation()
   t.after(() => h.close())
   const dry = await dryRun(h.owner)
@@ -192,9 +199,9 @@ test('SpotDraft detects stale reviews before writing agreements and keeps cancel
   assert.equal(refreshed.counts.import, 12)
   await apply(h.owner, await findBatch(h.owner, refreshed.batchId))
   assert.equal((await h.owner.state()).agreements.find(a => a.title.startsWith('Managed hosting')).party_id, kept.id)
-})
+}
 
-test('SpotDraft batches resume or cancel after partial apply without interleaving', async t => {
+async function spotDraftBatchesResumeOr(t) {
   const h = await installation()
   t.after(() => h.close())
   const report = (start, count) => file(filename, Buffer.from([
@@ -227,4 +234,10 @@ test('SpotDraft batches resume or cancel after partial apply without interleavin
   assert.equal(result.status, 'applied')
   assert.ok(result.job.checkpoint > checkpoint)
   assert.equal((await h.owner.state()).agreements.length, 100)
-})
+}
+
+test("MOVE-004 confirms against the original, fences stale batches and resumes or cancels safely", () => exerciseScenarios([
+  ['SpotDraft confirms metadata on the imported record against the exact original', spotDraftConfirmsMetadataOn],
+  ['SpotDraft detects stale reviews before writing agreements and keeps cancelled originals', spotDraftDetectsStaleReviews],
+  ['SpotDraft batches resume or cancel after partial apply without interleaving', spotDraftBatchesResumeOr],
+]))

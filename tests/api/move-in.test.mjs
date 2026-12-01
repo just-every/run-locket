@@ -8,6 +8,7 @@ import { readFile } from 'node:fs/promises'
 import { installation } from './harness.mjs'
 import { file, pdf } from './files.mjs'
 import { autoClause, effectiveClause, renewalPdf } from './renewal-pdf-fixture.mjs'
+import { exerciseScenarios } from './scenarios.mjs'
 
 const sha = bytes => createHash('sha256').update(bytes).digest('hex')
 const MSA = '3F2A9C10-5B7E-4D21-9A6B-1C2D3E4F5A60', NDA = '7C1B2D3E-8F90-4A1B-BC2D-3E4F5A6B7C80'
@@ -26,7 +27,7 @@ async function archive() {
   }
 }
 
-test('REPO-004 DocuSign move-in keeps cited renewal terms pending and withdraws a superseded deadline', async t => {
+async function docuSignMoveInKeeps(t) {
   const h = await installation({ bindings: { TEST_NOW: String(Date.parse('2026-10-29T12:00:00Z')) } })
   t.after(() => h.close())
   const { payload } = await archive()
@@ -63,9 +64,9 @@ test('REPO-004 DocuSign move-in keeps cited renewal terms pending and withdraws 
   const complete = (await h.owner.state()).renewals.find(r => r.id === old.id)
   assert.equal(complete.deadline_date, '2027-01-30')
   assert.equal(complete.auto_renew, 1)
-})
+}
 
-test('DocuSign archive move-in: dry run, apply with originals, duplicates, undo and dependency refusal', async t => {
+async function docuSignArchiveMoveIn(t) {
   const h = await installation(); t.after(() => h.close())
   const counsel = await h.invite('counsel@example.test', 'counsel')
   const { payload, files } = await archive()
@@ -160,4 +161,9 @@ test('DocuSign archive move-in: dry run, apply with originals, duplicates, undo 
   s = await h.owner.state()
   assert.deepEqual(s.agreements.map(a => a.id).sort(), [...before.agreements.map(a => a.id), own.id].sort())
   assert.equal(s.imports.find(b => b.id === rerun.id).status, 'applied')
-})
+}
+
+test("DocuSign archive move-in preserves originals, gates terms, and guards undo", () => exerciseScenarios([
+  ['REPO-004 DocuSign move-in keeps cited renewal terms pending and withdraws a superseded deadline', docuSignMoveInKeeps],
+  ['DocuSign archive move-in: dry run, apply with originals, duplicates, undo and dependency refusal', docuSignArchiveMoveIn],
+]))

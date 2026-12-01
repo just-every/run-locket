@@ -5,6 +5,7 @@ import { installation } from './harness.mjs'
 import { team, library, executed } from './setup.mjs'
 import { file, pdf } from './files.mjs'
 import { erasureSubject, erasureRequest, erasureConfirmation, erasureFixture } from './erasure-fixture.mjs'
+import { exerciseScenarios } from './scenarios.mjs'
 
 const quote = 'This agreement runs from January 1, 2026 to December 31, 2027.'
 const acme = {
@@ -82,7 +83,7 @@ test('REPO-010 counterparty details, notice address and signatories, three linke
   assert.ok(!seen.undated.includes(hidden.id))
 })
 
-test('ERASE-001 verified contact erasure preserves execution and audit, counsel holds fence every deletion door, owner approves expired draft retention', async t => {
+async function verifiedContactErasurePreserves(t) {
  const h=await installation();t.after(()=>h.close())
  const counsel=await h.invite('synthetic-locket-1@example.test','counsel'),viewer=await h.invite('synthetic-locket-2@example.test','viewer')
  const contact=await h.invite(erasureSubject.email,'viewer'),x=await erasureFixture(h)
@@ -220,10 +221,10 @@ test('ERASE-001 verified contact erasure preserves execution and audit, counsel 
  row=s.agreements.find(r=>r.id===a.id)
  await h.owner.command('hold.set',{agreementId:a.id,version:row.version,holdVersion:0,active:true,reason:'Owner preservation',reviewOn:'2026-12-31'})
  await h.owner.command('hold.set',{agreementId:a.id,version:row.version,holdVersion:1,active:false,reason:'Owner reviewed preservation obligation'})
-})
+}
 
 
-test('Erasure re-entry checks match whole addresses and recheck reviewed imports before apply', async t => {
+async function erasureReEntryChecks(t) {
  const h=await installation();t.after(()=>h.close())
  const email='ann@example.test'
  await h.owner.command('party.save',{name:'synthetic-locket-30',kind:'supplier',contacts:[{name:'Ann',email}]})
@@ -252,9 +253,9 @@ test('Erasure re-entry checks match whole addresses and recheck reviewed imports
  const proposal=await h.owner.command('proposal.prepare',{kind:'intake',payload:{title:'synthetic-locket-50',type:'nda',party:{name:'synthetic-locket-50',kind:'supplier',contacts:[{name:'Joann',email:'joann@example.test'}]}},evidence:['synthetic-locket-50 reviewed request']})
  await h.owner.command('proposal.decide',{proposalId:proposal.id,decision:'approve'})
  assert.equal((await h.owner.state()).imports.find(b=>b.id===batch.batchId).status,'previewed')
-})
+}
 
-test('Erased-address custody survives session-secret rotation and legacy replacement addresses become random',async t=>{
+async function erasedAddressCustodySurvives(t) {
  const secret='synthetic-locket-36-session-secret-before-rotation'
  const h=await installation({bindings:{SESSION_SECRET:secret}});t.after(()=>h.close())
  const email='synthetic-locket-36@example.test'
@@ -294,9 +295,15 @@ test('Erased-address custody survives session-secret rotation and legacy replace
   assert.ok(archive.records.lk_erasure_keys.length===1)
   assert.ok(!JSON.stringify(state).includes(archive.records.lk_erasure_keys[0].key_hex))
  }
-})
+}
 
-test('Expiry reminders filter held, previewed and already-reminded drafts before the 100 limit',async t=>{
+test("ERASE-001 preserves execution evidence and prevents erased contacts re-entering", () => exerciseScenarios([
+  ['ERASE-001 verified contact erasure preserves execution and audit, counsel holds fence every deletion door, owner approves expired draft retention', verifiedContactErasurePreserves],
+  ['Erasure re-entry checks match whole addresses and recheck reviewed imports before apply', erasureReEntryChecks],
+  ['Erased-address custody survives session-secret rotation and legacy replacement addresses become random', erasedAddressCustodySurvives],
+]))
+
+async function expiryRemindersFilterHeld(t) {
  const h=await installation();t.after(()=>h.close())
  await h.owner.command('retention.configure',{days:1,version:0})
  for(let i=0;i<101;i++){
@@ -336,9 +343,9 @@ test('Expiry reminders filter held, previewed and already-reminded drafts before
  const added=state.notifications.items.filter(n=>n.kind==='draft_retention'&&!before.has(n.id))
  assert.equal(added.length,3,'previewed rows cannot crowd out later unreviewed drafts')
  assert.ok(added.every(n=>!reviewedFirst.candidates.some(a=>a.id===n.agreement_id)))
-})
+}
 
-test('Imported contracted originals remain retained after counterparty markup and every draft deletion preview',async t=>{
+async function importedContractedOriginalsRemain(t) {
  const h=await installation();t.after(()=>h.close())
  const email='synthetic-locket-43@example.test',party=await h.owner.command('party.save',{name:'synthetic-locket-43',kind:'supplier',contacts:[{name:'synthetic-locket-43',email}]})
  const bytes=pdf('synthetic-locket-43 imported contracted original')
@@ -361,10 +368,15 @@ test('Imported contracted originals remain retained after counterparty markup an
  const expired=await h.owner.command('retention.preview',{})
  assert.ok(!expired.candidates.some(d=>d.id===a.id))
  assert.deepEqual(Buffer.from(await(await h.owner.request('/api/locket/files/'+artifact.id)).arrayBuffer()),bytes)
-})
+}
+
+test("Draft retention skips held and imported originals and bounds expiry reminders", () => exerciseScenarios([
+  ['Expiry reminders filter held, previewed and already-reminded drafts before the 100 limit', expiryRemindersFilterHeld],
+  ['Imported contracted originals remain retained after counterparty markup and every draft deletion preview', importedContractedOriginalsRemain],
+]))
 
 
-test('Scoped privacy delegates intersect current access, preserve owner authority and lose preview replay after revocation',async t=>{
+async function scopedPrivacyDelegatesIntersect(t) {
  const h=await installation();t.after(()=>h.close())
  const delegate=await h.invite('synthetic-locket-60@example.test','viewer'),agent=await h.invite('synthetic-locket-61@example.test','agent')
  const x=await erasureFixture(h),state=await h.owner.state()
@@ -404,9 +416,9 @@ test('Scoped privacy delegates intersect current access, preserve owner authorit
  await h.owner.command('person.erase',erasureConfirmation(ownerPreview,'synthetic-locket-63@example.test',[]))
  const exported=await(await h.owner.request('/api/locket/export')).json()
  assert.equal(exported.records.lk_privacy_scopes.length,scopes.length)
-})
+}
 
-test('Compressed PDF-only personal data appears in the exact erasure draft disposition',async t=>{
+async function compressedPDFOnlyPersonal(t) {
  const h=await installation();t.after(()=>h.close())
  const {PDFDocument,StandardFonts}=await import('pdf-lib'),doc=await PDFDocument.create(),font=await doc.embedFont(StandardFonts.Helvetica)
  doc.addPage().drawText('synthetic-locket-64@example.test',{x:40,y:700,font,size:12})
@@ -418,9 +430,9 @@ test('Compressed PDF-only personal data appears in the exact erasure draft dispo
  assert.ok(preview.drafts.some(d=>d.id===draft.id))
  await h.owner.command('person.erase',erasureConfirmation(preview,'synthetic-locket-64@example.test',[{agreementId:draft.id,action:'delete',reason:'request_scope'}]))
  assert.ok(!(await h.owner.state()).agreements.some(a=>a.id===draft.id))
-})
+}
 
-test('Historical erasures pause personal-data entry until owner-verified private address recovery',async t=>{
+async function historicalErasuresPausePersonal(t) {
  const h=await installation();t.after(()=>h.close())
  const viewer=await h.invite('synthetic-locket-66@example.test','viewer')
  // Synthetic historical migration state, before encrypted address blocks existed.
@@ -439,4 +451,10 @@ test('Historical erasures pause personal-data entry until owner-verified private
  assert.equal(state.erasureRecovery.length,0)
  assert.ok(!JSON.stringify(state).includes(recovery.email))
  assert.ok(state.audit.some(a=>a.action==='erasure.recover'))
-})
+}
+
+test("ERASE-001 enforces delegated scope, recognizes PDF evidence and recovers historical blocks", () => exerciseScenarios([
+  ['Scoped privacy delegates intersect current access, preserve owner authority and lose preview replay after revocation', scopedPrivacyDelegatesIntersect],
+  ['Compressed PDF-only personal data appears in the exact erasure draft disposition', compressedPDFOnlyPersonal],
+  ['Historical erasures pause personal-data entry until owner-verified private address recovery', historicalErasuresPausePersonal],
+]))

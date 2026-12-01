@@ -123,7 +123,6 @@ export function redactWorkspace<T extends Record<string,any>>(workspace:T,hidden
  // at redaction, mutate originals or reveal it through labels, quotes or history;
  // obligation wording, citations and evidence notes are withheld with them.
  w.redactedRenditions=[]
- w.versions=workspace.versions.map((v:any)=>redactVersion(v,hidden,approved.find(r=>r.version_id===v.id)?.text))
  for(const key of ['pdfRenditions','summaries','proposalSources','billingProposals','executionFollowups','executionRetrievals','renewalGenerations','renewalHistory','renewalTerminations','calendarEvents','familyAnalyses','renewalBriefs','renewalMandates','renewalRounds','accountingLinks','accountingSchedules','accountingReads','accountingAllocations','versionAudiences','commentAudiences','legalHolds','artifacts','comments','deviations','approvals','packages','executions','requestForms','proposals','noticeSources','noticePlans','noticeLetters','noticeDispatches','noticeEvents','noticeTracking','notices','audit','familyTerms','obligations','ownerObligations'])w[key]=[]
  if(workspace.emailIntake)w.emailIntake={address:null,messages:[],held:[]}
  if(workspace.signature)w.signature={...workspace.signature,packets:[],renditions:[],dispatches:[],canCoordinate:[]}

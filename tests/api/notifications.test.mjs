@@ -3,6 +3,7 @@ import test from 'node:test'
 import { randomUUID } from 'node:crypto'
 import { installation } from './harness.mjs'
 import { team,find,file,pdf } from './setup.mjs'
+import { exerciseScenarios } from './scenarios.mjs'
 
 const at = Date.parse
 const prefs = (client, values={}) => client.command('notification.preferences',{inApp:true,email:true,digest:false,timezone:'America/New_York',...values})
@@ -93,7 +94,7 @@ test('NOTIFY-001 assignments, explicit mentions, approval requests and signature
   assert.equal((await snapshot(people.counsel)).items.filter(n=>n.kind==='signature'&&n.agreement_id===a.id).length,4)
 })
 
-test('NOTIFY-001 / APPROVE-004 self-only cross-door preferences and routing snapshots, own channel preferences, 9am local daily batching, current access and uncertain outcomes govern every send',async t=>{
+async function selfOnlyCrossDoor(t) {
   const h=await installation();t.after(()=>h.close())
   await h.setTime(at('2026-10-20T16:00:00Z')) // 09:00 Los Angeles
   const counsel=await h.invite('counsel@example.test','counsel'),viewer=await h.invite('viewer@example.test','viewer'),agent=await h.invite('agent@example.test','agent')
@@ -151,9 +152,9 @@ test('NOTIFY-001 / APPROVE-004 self-only cross-door preferences and routing snap
   await agent.command('notification.preferences',{inApp:true,email:true,digest:false,timezone:'America/New_York'},{error:'FORBIDDEN'})
   await h.owner.command('comment.add',{agreementId:a.id,versionId:a.current_version_id,body:'No agent mentions.',mentionIds:[agent.id]},{error:'RECIPIENT'})
   assert.equal((await snapshot(agent)).items.length,0)
-})
+}
 
-test('NOTIFY-001 approval mail joins one shared daily digest and uncertain provider calls are never automatically repeated',async t=>{
+async function approvalMailJoinsOne(t) {
   const h=await installation();t.after(()=>h.close())
   await h.setTime(at('2026-10-20T16:00:00Z'))
   const ownerId=(await h.owner.state()).actor.id
@@ -215,4 +216,9 @@ test('NOTIFY-001 approval mail joins one shared daily digest and uncertain provi
   assert.equal(failed.mails.length,calls)
   const receipt=(await(await failed.owner.request('/api/locket/export')).json()).records.lk_notification_deliveries[0]
   assert.equal(receipt.status,'uncertain');assert.equal(receipt.provider_message_id,null)
-})
+}
+
+test("NOTIFY-001 / APPROVE-004 scoped routing, preferences, and shared daily approval digest", () => exerciseScenarios([
+  ['NOTIFY-001 / APPROVE-004 self-only cross-door preferences and routing snapshots, own channel preferences, 9am local daily batching, current access and uncertain outcomes govern every send', selfOnlyCrossDoor],
+  ['NOTIFY-001 approval mail joins one shared daily digest and uncertain provider calls are never automatically repeated', approvalMailJoinsOne],
+]))

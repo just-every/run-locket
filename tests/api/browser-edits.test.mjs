@@ -1,3 +1,4 @@
+import { exerciseScenarios } from './scenarios.mjs'
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { installation } from './harness.mjs'
@@ -5,7 +6,7 @@ import { file, docx } from './files.mjs'
 import { erasureRequest, erasureConfirmation } from './erasure-fixture.mjs'
 import { structuralWordReviewFixture, uploadedWordReview, wordReviewFixture } from './word-review-fixture.mjs'
 
-test('Word review preserves twelve authored revisions, resolves nine and rejects three, round-trips comments and replies, and strips private outgoing content',async t=>{
+async function wordReviewPreservesTwelve(t) {
  const h=await installation();t.after(()=>h.close())
  const x=await uploadedWordReview(h),view=async id=>(await(await h.owner.request('/api/locket/word-review?versionId='+id)).json())
  let model=await view(x.uploaded.versionId),state=await h.owner.state(),a=state.agreements.find(row=>row.id===x.a.id)
@@ -53,9 +54,9 @@ test('Word review preserves twelve authored revisions, resolves nine and rejects
  const archive=await(await h.owner.request('/api/locket/export')).json()
  assert.deepEqual(Buffer.from(archive.files.find(row=>row.id===original.id).base64,'base64'),x.bytes)
  assert.equal(JSON.parse(archive.records.lk_versions.find(row=>row.id===changed.versionId).fields).wordReview.decidedBy,state.actor.id)
-})
+}
 
-test('Word review refuses stale and unauthorized changes, mismatched move decisions and inaccessible originals',async t=>{
+async function wordReviewRefusesStale(t) {
  const h=await installation();t.after(()=>h.close());const x=await uploadedWordReview(h),a=x.a
  const viewer=await h.invite('synthetic-locket-28@example.test','viewer'),agent=await h.invite('synthetic-locket-29@example.test','agent')
  const payload={agreementId:a.id,version:a.version,versionId:x.uploaded.versionId,decisions:x.decisions}
@@ -70,9 +71,9 @@ test('Word review refuses stale and unauthorized changes, mismatched move decisi
  await h.owner.command('word.review',payload,{error:'NOT_CURRENT'})
  const result=await h.owner.request('/api/locket/word-review?versionId='+changed.versionId)
  assert.equal(result.status,200)
-})
+}
 
-test('Word review resolves paragraph breaks and table rows, recalculates comment anchors and keeps the original',async t=>{
+async function wordReviewResolvesParagraph(t) {
  const h=await installation();t.after(()=>h.close())
  const x=await uploadedWordReview(h,structuralWordReviewFixture())
  const view=async id=>(await h.owner.request('/api/locket/word-review?versionId='+id)).json()
@@ -124,13 +125,19 @@ test('Word review resolves paragraph breaks and table rows, recalculates comment
  const download=await h.owner.request('/api/locket/files/'+original.sourceArtifactId)
  assert.equal(download.headers.get('x-locket-sha256'),createHash('sha256').update(x.bytes).digest('hex'))
  assert.deepEqual(Buffer.from(await download.arrayBuffer()),x.bytes)
-})
+}
+
+test("NEG-002 Word review preserves original files, complete tracked changes and comments", () => exerciseScenarios([
+  ['Word review preserves twelve authored revisions, resolves nine and rejects three, round-trips comments and replies, and strips private outgoing content', wordReviewPreservesTwelve],
+  ['Word review refuses stale and unauthorized changes, mismatched move decisions and inaccessible originals', wordReviewRefusesStale],
+  ['Word review resolves paragraph breaks and table rows, recalculates comment anchors and keeps the original', wordReviewResolvesParagraph],
+]))
 
 const original = '1. Payment\nInvoices are due within 30 days.\n2. Liability\nLiability is capped at $100,000.\n3. Confidentiality\nBoth parties protect confidential information.'
 const edited = original.replace('30 days', '45 days').replace('$100,000', '$200,000')
 const create = h => h.owner.command('request.create', {title:'Northwind services agreement',type:'nda',party:{name:'Northwind Technology Inc.',kind:'supplier'},file:file('northwind.docx',docx(original.split('\n')))})
 
-test('NEG-004 records two attributed browser edits, exact comparison, selected mention, counsel reply/resolution and archive', async t => {
+async function recordsTwoAttributedBrowser(t) {
   const h = await installation(); t.after(() => h.close())
   const counsel = await h.invite('counsel@example.test','counsel')
   const request = await create(h)
@@ -164,9 +171,9 @@ test('NEG-004 records two attributed browser edits, exact comparison, selected m
   const archive=await (await h.owner.request('/api/locket/export')).json()
   assert.deepEqual(archive.records.lk_comments,state.comments)
   assert.deepEqual(JSON.parse(archive.records.lk_versions.find(x=>x.id===v.id).fields).browserEdits,changes)
-})
+}
 
-test('NEG-004 refuses stale/unchanged edits, wrong passages, closed/cross-version threads and unauthorized writes', async t => {
+async function refusesStaleUnchangedEdits(t) {
   const h=await installation();t.after(()=>h.close())
   const request=await create(h), state=await h.owner.state(), a=state.agreements.find(x=>x.id===request.id)
   const p={agreementId:a.id,version:a.version,versionId:a.current_version_id,text:edited}
@@ -191,13 +198,18 @@ test('NEG-004 refuses stale/unchanged edits, wrong passages, closed/cross-versio
   await h.owner.command('request.update',{agreementId:a.id,version:current.version,restricted:true})
   assert.equal((await viewer.state()).comments.length,0)
   assert.equal((await viewer.request(`/api/locket/compare?from=${p.versionId}&to=${changed.versionId}`)).status,404)
-})
+}
+
+test("NEG-004 attributable browser edits, comparisons and guarded comment threads", () => exerciseScenarios([
+  ['NEG-004 records two attributed browser edits, exact comparison, selected mention, counsel reply/resolution and archive', recordsTwoAttributedBrowser],
+  ['NEG-004 refuses stale/unchanged edits, wrong passages, closed/cross-version threads and unauthorized writes', refusesStaleUnchangedEdits],
+]))
 
 // Counterparty calls use the real public capability door, without Base cookies.
 import { randomUUID, createHash } from 'node:crypto'
 import { exchangeFixture, counterpartyText, freshToken } from './exchange-fixture.mjs'
 
-test('NEG-006 sends a clean external v2 through Postmark, accepts an exact v3 markup and audits scoped account-free use',async t=>{
+async function sendsACleanExternal(t) {
   const h=await installation({bindings:{POSTMARK_SERVER_TOKEN:'synthetic-locket-1',POSTMARK_INBOUND_SECRET:'synthetic-locket-16',POSTMARK_REPLY_DOMAIN:'synthetic-locket.test'}});t.after(()=>h.close())
   const x=await exchangeFixture(h,{channel:'email'})
   const mail=h.mails.find(mail=>(mail.provider==='postmark'||mail.postmark)&&mail.text?.includes('/exchange#'))??h.mails.find(mail=>mail.text?.includes('/exchange#'))
@@ -273,9 +285,9 @@ test('NEG-006 sends a clean external v2 through Postmark, accepts an exact v3 ma
   await h.setTime(x.payload.expiresAt+1)
   for(const action of ['open','download','comment','upload'])assert.equal((await x.request(action,action==='upload'?upload:comment)).status,404)
   assert.equal((await inboundRequest()).status,404,'expired capabilities also refuse email reply retries')
-})
+}
 
-test('NEG-006 refuses internal versions, unsafe disclosure, forged scope, revoked links and removed sender authority',async t=>{
+async function refusesInternalVersionsUnsafe(t) {
   const h=await installation();t.after(()=>h.close())
   const x=await exchangeFixture(h)
   const viewer=await h.invite('synthetic-locket-10@example.test','viewer'),agent=await h.invite('synthetic-locket-11@example.test','agent'),counsel=await h.invite('synthetic-locket-12@example.test','counsel')
@@ -311,9 +323,14 @@ test('NEG-006 refuses internal versions, unsafe disclosure, forged scope, revoke
   await h.owner.command('person.erase',erasureConfirmation(erasePreview,eraseEmail,erasePreview.drafts.map(d=>({agreementId:d.id,action:'retain',reason:d.held?'legal_hold':'business_retention'}))))
   assert.equal((await scoped('open',otherToken)).status,404,'frozen renderings containing erased comments cannot be reopened by another contact')
   assert.ok(!(await h.owner.state()).comments.some(c=>c.external_author_email==='synthetic-locket-3@example.test'))
-})
+}
 
-test('Accepted findings become three reviewer-attributed browser and Word redlines with edited wording, reasons and retained model provenance',async t=>{
+test("NEG-006 sends the exact external revision with scoped access and keeps returned originals", () => exerciseScenarios([
+  ['NEG-006 sends a clean external v2 through Postmark, accepts an exact v3 markup and audits scoped account-free use', sendsACleanExternal],
+  ['NEG-006 refuses internal versions, unsafe disclosure, forged scope, revoked links and removed sender authority', refusesInternalVersionsUnsafe],
+]))
+
+async function acceptedFindingsBecomeThree(t) {
  const h=await installation();t.after(()=>h.close());const {reviewRedlinesFixture}=await import('./review-redlines-fixture.mjs'),x=await reviewRedlinesFixture(h)
  const a=await x.current(),payload={agreementId:a.id,version:a.version,versionId:x.v.id,changes:x.changes},commandId=crypto.randomUUID()
  const result=await h.owner.command('review.redlines',payload,{commandId});assert.deepEqual(await h.owner.command('review.redlines',payload,{commandId}),result)
@@ -330,9 +347,9 @@ test('Accepted findings become three reviewer-attributed browser and Word redlin
  const source=state.artifacts.find(row=>row.version_id===x.v.id&&row.role==='original');assert.deepEqual(Buffer.from(await(await h.owner.request('/api/locket/files/'+source.id)).arrayBuffer()),x.bytes)
  const archive=await(await h.owner.request('/api/locket/export')).json();assert.deepEqual(JSON.parse(archive.records.lk_versions.find(row=>row.id===v.id).fields).reviewRedlines,fields.reviewRedlines)
  assert.ok(state.audit.some(e=>e.action==='review.redlines'));assert.equal(archive.records.lk_exchanges.length,0)
-})
+}
 
-test('Review redlines refuse unaccepted, overlapping, stale and unauthorized application without sending or changing originals',async t=>{
+async function reviewRedlinesRefuseUnaccepted(t) {
  const h=await installation();t.after(()=>h.close());const {reviewRedlinesFixture}=await import('./review-redlines-fixture.mjs'),x=await reviewRedlinesFixture(h,{decide:false})
  let a=await x.current();await h.owner.command('review.redlines',{agreementId:a.id,version:a.version,versionId:x.v.id,changes:[]},{error:'INVALID'})
  const quote='Invoices are due within 60 days.',start=x.v.text.indexOf(quote),manual=await h.owner.command('deviation.add',{agreementId:a.id,versionId:x.v.id,clauseKey:'payment',result:'breached',start,end:start+quote.length,quote,explanation:'Manual finding awaiting proposal acceptance.',proposedWording:'Invoices are due within 30 days.',questions:[]})
@@ -347,9 +364,14 @@ test('Review redlines refuse unaccepted, overlapping, stale and unauthorized app
  await h.owner.command('review.redlines',p)
  await h.owner.command('review.redlines',p,{error:'NOT_CURRENT'})
  assert.equal((await(await h.owner.request('/api/locket/export')).json()).records.lk_exchanges.length,0)
-})
+}
 
-test('Exchange capabilities end when the contact, external comment or sending session is withdrawn',async t=>{
+test("Accepted findings become scoped, attributed browser and Word redlines", () => exerciseScenarios([
+  ['Accepted findings become three reviewer-attributed browser and Word redlines with edited wording, reasons and retained model provenance', acceptedFindingsBecomeThree],
+  ['Review redlines refuse unaccepted, overlapping, stale and unauthorized application without sending or changing originals', reviewRedlinesRefuseUnaccepted],
+]))
+
+async function exchangeCapabilitiesEndWhen(t) {
  for(const boundary of ['contact','comment','signout','revocation']){
   const h=await installation();t.after(()=>h.close())
   const sender=await h.invite('synthetic-locket-'+boundary+'@example.test','counsel'),x=await exchangeFixture(h,{sender})
@@ -369,9 +391,9 @@ test('Exchange capabilities end when the contact, external comment or sending se
   }
   for(const action of ['open','download','comment','upload'])assert.equal((await x.request(action,{commandId:randomUUID(),payload:{body:'synthetic-locket-30'}})).status,404,boundary+' '+action)
  }
-})
+}
 
-test('Rejected, uncertain and rate-limited exchange mail attempts retain honest outcomes and never resend',async t=>{
+async function rejectedUncertainAndRate(t) {
  for(const outcome of ['rejected','uncertain','rate_limited']){
   const h=await installation({bindings:{POSTMARK_SERVER_TOKEN:'synthetic-locket-31'},mailResponse:mail=>mail.From?(outcome==='rejected'?Response.json({ErrorCode:422},{status:422}):outcome==='rate_limited'?Response.json({ErrorCode:429},{status:429}):Response.json({ErrorCode:0})):Response.json({id:'synthetic-locket-32'})})
   try{
@@ -382,7 +404,12 @@ test('Rejected, uncertain and rate-limited exchange mail attempts retain honest 
    const state=await h.owner.state();assert.ok(state.audit.some(e=>e.action==='exchange.email.'+outcome))
   }finally{await h.close()}
  }
-})
+}
+
+test("NEG-006 stops withdrawn exchanges and preserves provider outcomes", () => exerciseScenarios([
+  ['Exchange capabilities end when the contact, external comment or sending session is withdrawn', exchangeCapabilitiesEndWhen],
+  ['Rejected, uncertain and rate-limited exchange mail attempts retain honest outcomes and never resend', rejectedUncertainAndRate],
+]))
 
 test('Scoped integration tokens permit only named native doors and end on explicit revocation or creator sign-out',async t=>{
  const h=await installation();t.after(()=>h.close())

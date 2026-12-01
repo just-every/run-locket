@@ -4,6 +4,7 @@ import { installation } from './harness.mjs'
 import { executed, library, team } from './setup.mjs'
 import { file, pdf } from './files.mjs'
 import { postEvent, signedEvent, webhookKey } from './notice-fixture.mjs'
+import { exerciseScenarios } from './scenarios.mjs'
 
 const at = iso => Date.parse(iso)
 const to = (h, email, subject) => h.mails.filter(m => m.to[0] === email && (!subject || m.subject === subject))
@@ -16,7 +17,7 @@ async function confirm(client, agreementId, terms, quote) {
   }
 }
 
-test('RENEW-002 emails the four reminders at 9:00 Chicago time, escalates an undecided renewal at 30 days to its approver and the owner, and retries a bounced reminder to the alternate recipient', async t => {
+async function emailsTheFourReminders(t) {
   const key = webhookKey()
   const h = await installation({ bindings: { NOTICE_RESEND_WEBHOOK_SECRET: key } }); t.after(() => h.close())
   await h.setTime(at('2026-07-10T15:00:00Z'))
@@ -70,9 +71,9 @@ test('RENEW-002 emails the four reminders at 9:00 Chicago time, escalates an und
   assert.ok(activity.some(e => e.action === 'deadline.alternate.accepted' && e.summary.includes('to counsel (alternate recipient): the mail provider accepted it; mailbox delivery is unconfirmed')))
   // The responsible person's view never carries recipient addresses.
   assert.ok(!('recipient_email' in sent[0]))
-})
+}
 
-test('RENEW-002 / NOTIFY-001 uses the owner-configured offsets, reminds obligation owners in their own zone, batches a daily digest, stops once a renewal is decided and records complaints', async t => {
+async function usesTheOwnerConfigured(t) {
   const key = webhookKey()
   const h = await installation({ bindings: { NOTICE_RESEND_WEBHOOK_SECRET: key } }); t.after(() => h.close())
   await h.setTime(at('2026-07-10T15:00:00Z'))
@@ -127,4 +128,9 @@ test('RENEW-002 / NOTIFY-001 uses the owner-configured offsets, reminds obligati
   assert.deepEqual(s.deadlineReminders.events.filter(e => e.reminder_id === digest.id).map(e => e.status), ['complained'])
   assert.equal(s.deadlineReminders.sent.filter(r => r.kind === 'alternate').length, 0)
   assert.ok(s.audit.some(e => e.action === 'deadline.digest.accepted' && e.command_id === digest.id))
-})
+}
+
+test("RENEW-002 / NOTIFY-001 scoped local-time deadline reminders, escalation, and digests", () => exerciseScenarios([
+  ['RENEW-002 emails the four reminders at 9:00 Chicago time, escalates an undecided renewal at 30 days to its approver and the owner, and retries a bounced reminder to the alternate recipient', emailsTheFourReminders],
+  ['RENEW-002 / NOTIFY-001 uses the owner-configured offsets, reminds obligation owners in their own zone, batches a daily digest, stops once a renewal is decided and records complaints', usesTheOwnerConfigured],
+]))

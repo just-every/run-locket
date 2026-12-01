@@ -44,7 +44,7 @@ export async function agreementResourceJourney({ mcpAsOwner, mcpAsViewer, owner,
   assert.equal(listing.status, 200)
   assert.equal(listing.body.result.cacheScope, 'private')
   assert.deepEqual(listing.body.result.resourceTemplates.map(item => item.uriTemplate), [
-    'locket://agreements/{id}', 'locket://versions/{id}',
+    'locket://agreements/{id}', 'locket://approvals/{id}', 'locket://versions/{id}',
   ])
 
   const title = 'Restricted supply request'

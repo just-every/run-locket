@@ -5,6 +5,7 @@ import { PDFDocument } from 'pdf-lib'
 import { installation } from './harness.mjs'
 import { docx, file, pdf, zip } from './files.mjs'
 import { erasureConfirmation, erasureRequest } from './erasure-fixture.mjs'
+import { exerciseScenarios } from './scenarios.mjs'
 
 const sha = bytes => createHash('sha256').update(bytes).digest('hex')
 const clock = Date.parse('2026-10-17T12:00:00Z')
@@ -157,7 +158,7 @@ test('REPO-003 reviews and imports a local PDF and Word ZIP with exact originals
   assert.equal(retry.counts.import, 1)
 })
 
-test('REPO-003 blocks a previously erased address on the readable page of a mixed PDF', async t => {
+async function blocksAPreviouslyErased(t) {
   const h = await installation()
   t.after(() => h.close())
   const { owner } = h
@@ -178,9 +179,9 @@ test('REPO-003 blocks a previously erased address on the readable page of a mixe
   const state = await owner.state()
   assert.equal(state.imports.length, 1)
   assert.deepEqual(state.agreements, [])
-})
+}
 
-test('REPO-003 resumes a reviewed ZIP or discards its unused checkpoint after a conflict', async t => {
+async function resumesAReviewedZIP(t) {
   const h = await installation()
   t.after(() => h.close())
   const { owner } = h
@@ -213,4 +214,9 @@ test('REPO-003 resumes a reviewed ZIP or discards its unused checkpoint after a 
   assert.equal((await apply(retry)).status, 'applying')
   assert.equal((await apply(retry)).status, 'applied')
   assert.equal((await owner.state()).artifacts.length, members.length)
-})
+}
+
+test("REPO-003 fences erased data and safely resumes or discards reviewed repository ZIP batches", () => exerciseScenarios([
+  ['REPO-003 blocks a previously erased address on the readable page of a mixed PDF', blocksAPreviouslyErased],
+  ['REPO-003 resumes a reviewed ZIP or discards its unused checkpoint after a conflict', resumesAReviewedZIP],
+]))

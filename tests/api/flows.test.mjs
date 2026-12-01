@@ -7,6 +7,7 @@ import { createHash, createHmac, randomUUID } from 'node:crypto'
 import { installation } from './harness.mjs'
 import { agreement, approved, docx, executed, file, find, library, outForSignature, pdf, submitted, team } from './setup.mjs'
 import { autoClause, effectiveClause, endClause, renewalPdf } from './renewal-pdf-fixture.mjs'
+import { exerciseScenarios } from './scenarios.mjs'
 
 const sha = bytes => createHash('sha256').update(bytes).digest('hex')
 const download = async (client, id) => Buffer.from(await (await client.request(`/api/locket/files/${id}`)).arrayBuffer())
@@ -297,7 +298,7 @@ test('REVIEW-002 checks the current draft locally and routes only counsel-accept
   await tm.counsel.command('review.decide', { agreementId: draft.id, proposalId: revised[0].id, decision: 'accept' }, { error: 'STALE' })
 })
 
-test('07 approvals route exceptions to the right authority and pin the exact version and context', async t => {
+async function approvalsRouteExceptionsTo(t) {
   const h = await installation(); t.after(() => h.close())
   const tm = await team(h)
   const lib = await library(h, tm)
@@ -330,9 +331,9 @@ test('07 approvals route exceptions to the right authority and pin the exact ver
   a = await find(tm.requester, id)
   await tm.requester.command('request.update', { agreementId: id, version: a.version, value: '99000' })
   assert.equal((await find(tm.owner, id)).status, 'in_review')
-})
+}
 
-test('08 an approved version becomes a signature-ready PDF and routing manifest for the existing provider', async t => {
+async function anApprovedVersionBecomes(t) {
   const h = await installation(); t.after(() => h.close())
   const tm = await team(h)
   const lib = await library(h, tm)
@@ -368,9 +369,9 @@ test('08 an approved version becomes a signature-ready PDF and routing manifest 
   await tm.approver.command('approval.decide', { agreementId: word.id, version: w.version, versionId: w.current_version_id, kind: 'commercial', decision: 'approved' })
   w = await find(tm.requester, word.id)
   await tm.requester.command('package.prepare', { agreementId: word.id, version: w.version, provider: 'adobe-acrobat-sign', recipients: [{ name: 'W', email: 'w@example.test', action: 'sign' }] }, { error: 'NEEDS_PDF' })
-})
+}
 
-test('09 execution ingests the signed file and certificate and reconciles envelope, signers and document', async t => {
+async function executionIngestsTheSigned(t) {
   const h = await installation(); t.after(() => h.close())
   const tm = await team(h)
   const lib = await library(h, tm)
@@ -406,7 +407,13 @@ test('09 execution ingests the signed file and certificate and reconciles envelo
   await executionFollowupRefusals(t)
   await acrobatRetrievalJourney(t)
   await dropboxRetrievalJourney(t)
-})
+}
+
+test("08–10 preserve the approved package, reconcile execution and confirm sourced terms", () => exerciseScenarios([
+  ['07 approvals route exceptions to the right authority and pin the exact version and context', approvalsRouteExceptionsTo],
+  ['08 an approved version becomes a signature-ready PDF and routing manifest for the existing provider', anApprovedVersionBecomes],
+  ['09 execution ingests the signed file and certificate and reconciles envelope, signers and document', executionIngestsTheSigned],
+]))
 
 test('10 terms and obligations are confirmed against the executed text, and corrections keep history', async t => {
   const h = await installation(); t.after(() => h.close())
@@ -521,7 +528,7 @@ test('AGENT-003 / RENEW-001 the renewal queue computes notice deadlines in the a
   await tm.approver.command('notice.approve', { noticeId: accepted2.outcome.noticeId }, { error: 'SELF_APPROVAL' })
 })
 
-test('12 search returns only agreements the person may access, and the owner exports every record and file', async t => {
+async function searchReturnsOnlyAgreements(t) {
   const h = await installation(); t.after(() => h.close())
   const tm = await team(h)
   const viewer = await h.invite('viewer@example.test', 'viewer')
@@ -547,9 +554,9 @@ test('12 search returns only agreements the person may access, and the owner exp
   assert.deepEqual(archive.records.lk_agreements.map(x => x.id).sort(), [secret.id, open.id].sort())
   assert.equal(archive.files.length, (await h.owner.state()).artifacts.length)
   for (const f of archive.files) assert.equal(sha(Buffer.from(f.base64, 'base64')), f.sha256)
-})
+}
 
-test('AUDIT-001 approvals, restricted reads and downloads filter and export the same attributed trail', async t => {
+async function approvalsRestrictedReadsAnd(t) {
   const h = await installation(); t.after(() => h.close())
   const tm = await team(h)
   const viewer = await h.invite('audit-viewer@example.test', 'viewer')
@@ -613,7 +620,12 @@ test('AUDIT-001 approvals, restricted reads and downloads filter and export the 
   assert.ok(!(await viewer.state()).audit.some(x => x.agreement_id === secret.id))
   const archive = await (await tm.owner.request('/api/locket/export')).json()
   assert.deepEqual(archive.records.lk_audit.map(x => x.id).sort(), (await trail(tm.owner)).map(x => x.id).sort())
-})
+}
+
+test("12 and AUDIT-001 scope repository reads and export exact records and audit history", () => exerciseScenarios([
+  ['12 search returns only agreements the person may access, and the owner exports every record and file', searchReturnsOnlyAgreements],
+  ['AUDIT-001 approvals, restricted reads and downloads filter and export the same attributed trail', approvalsRestrictedReadsAnd],
+]))
 
 test('configurable supplier forms preview conditions and routes, publish immutable versions and enforce launch membership', async t => {
   const { supplierForm } = await import('./intake-form-fixture.mjs')
@@ -1479,7 +1491,7 @@ test('Accepted Platter and PandaDoc sources retain exact custody and become nati
   }
 })
 
-test('REPO-004 uses the signed PDF for page-cited proposals and waits for human-confirmed renewal values', async t => {
+async function usesTheSignedPDF(t) {
   const h = await installation({ bindings: { TEST_NOW: String(Date.parse('2026-10-29T12:00:00Z')) } })
   t.after(() => h.close())
   const tm = await team(h), lib = await library(h, tm)
@@ -1532,9 +1544,9 @@ test('REPO-004 uses the signed PDF for page-cited proposals and waits for human-
   s = await tm.owner.state()
   assert.equal(s.renewals.find(r => r.agreement_id === id).deadline_date, '2031-11-01')
   assert.ok(s.terms.filter(row => row.agreement_id === id).every(row => row.confirmed_by === tm.approver.id))
-})
+}
 
-test('REPO-004 skips ambiguous, unreadable and unsigned sources and keeps earlier review decisions', async t => {
+async function skipsAmbiguousUnreadableAnd(t) {
   const { nativePdfImport } = await import('./pdf-rendition-fixture.mjs')
   const h = await installation()
   t.after(() => h.close())
@@ -1583,7 +1595,12 @@ test('REPO-004 skips ambiguous, unreadable and unsigned sources and keeps earlie
     ['Renewal type: automatic.', 'This Agreement will not renew after the initial term.'],
   ), 'conflicting-renewal-type'))
   assert.deepEqual(await h.owner.command('term.suggest-renewal', { agreementId: conflicting.id, version: 1 }), { status: 'no_new_terms', count: 0 })
-})
+}
+
+test("REPO-004 signed-PDF renewal proposals require confirmation and reject ambiguous sources", () => exerciseScenarios([
+  ['REPO-004 uses the signed PDF for page-cited proposals and waits for human-confirmed renewal values', usesTheSignedPDF],
+  ['REPO-004 skips ambiguous, unreadable and unsigned sources and keeps earlier review decisions', skipsAmbiguousUnreadableAnd],
+]))
 
 test('REPO-002 stored embedded PDF text becomes a source-bound rendition and human-confirmed cited terms', async t => {
  const {embeddedPdf,pdfClause,nativePdfImport}=await import('./pdf-rendition-fixture.mjs')

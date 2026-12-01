@@ -5,6 +5,7 @@ import { PDFDocument, StandardFonts } from 'pdf-lib'
 import { erasureConfirmation, erasureRequest } from './erasure-fixture.mjs'
 import { docx, file, pdf } from './files.mjs'
 import { installation } from './harness.mjs'
+import { exerciseScenarios } from './scenarios.mjs'
 
 const inbound = '/api/locket/email-intake/inbound'
 const intakeAddress = 'requests@company.example.test'
@@ -25,7 +26,7 @@ async function assertFile(client, artifact, original) {
   assert.deepEqual(Buffer.from(await response.arrayBuffer()), original)
 }
 
-test('INTAKE-003 verifies relay admission, keeps exact forwarded files, threads one reply and holds unknown senders', async t => {
+async function verifiesRelayAdmissionKeeps(t) {
   const secret = randomBytes(32).toString('hex')
   const h = await installation({ bindings: { LOCKET_EMAIL_INTAKE_ADDRESS: intakeAddress, LOCKET_EMAIL_INTAKE_SECRET: secret } })
   t.after(() => h.close())
@@ -124,9 +125,9 @@ test('INTAKE-003 verifies relay admission, keeps exact forwarded files, threads 
   assert.equal(deleted.emailIntake.messages.length, 0)
   assert.equal(deleted.emailIntake.held.length, 2)
   assert.equal((await h.owner.request('/api/locket/files/' + original.id)).status, 404)
-})
+}
 
-test('INTAKE-003 holds new email when a published form requires native intake', async t => {
+async function holdsNewEmailWhen(t) {
   const secret = randomBytes(32).toString('hex')
   const h = await installation({ bindings: { LOCKET_EMAIL_INTAKE_ADDRESS: intakeAddress, LOCKET_EMAIL_INTAKE_SECRET: secret } })
   t.after(() => h.close())
@@ -145,9 +146,9 @@ test('INTAKE-003 holds new email when a published form requires native intake', 
   const state = await h.owner.state()
   assert.equal(state.agreements.length, 0)
   assert.match(state.emailIntake.held[0].reason, /normal intake form/)
-})
+}
 
-test('INTAKE-003 keeps the originals in owner review when Word or entity selection blocks draft creation', async t => {
+async function keepsTheOriginalsIn(t) {
   const secret = randomBytes(32).toString('hex')
   const h = await installation({ bindings: { LOCKET_EMAIL_INTAKE_ADDRESS: intakeAddress, LOCKET_EMAIL_INTAKE_SECRET: secret } })
   t.after(() => h.close())
@@ -190,9 +191,9 @@ test('INTAKE-003 keeps the originals in owner review when Word or entity selecti
   const heldFiles = state.artifacts.filter(artifact => artifact.source_id === held[0].id)
   assert.equal(heldFiles.length, 1)
   await assertFile(h.owner, heldFiles[0], appendix)
-})
+}
 
-test('INTAKE-003 keeps supporting PDFs visible to the draft erasure review', async t => {
+async function keepsSupportingPDFsVisible(t) {
   const secret = randomBytes(32).toString('hex')
   const h = await installation({ bindings: { LOCKET_EMAIL_INTAKE_ADDRESS: intakeAddress, LOCKET_EMAIL_INTAKE_SECRET: secret } })
   t.after(() => h.close())
@@ -222,4 +223,11 @@ test('INTAKE-003 keeps supporting PDFs visible to the draft erasure review', asy
     { agreementId: draft.id, action: 'delete', reason: 'request_scope' },
   ]))
   assert.equal((await h.owner.request('/api/locket/files/' + supporting.id)).status, 404)
-})
+}
+
+test("INTAKE-003 admits authenticated email, retains originals and isolates held mail and replies", () => exerciseScenarios([
+  ['INTAKE-003 verifies relay admission, keeps exact forwarded files, threads one reply and holds unknown senders', verifiesRelayAdmissionKeeps],
+  ['INTAKE-003 holds new email when a published form requires native intake', holdsNewEmailWhen],
+  ['INTAKE-003 keeps the originals in owner review when Word or entity selection blocks draft creation', keepsTheOriginalsIn],
+  ['INTAKE-003 keeps supporting PDFs visible to the draft erasure review', keepsSupportingPDFsVisible],
+]))

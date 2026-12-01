@@ -3,9 +3,10 @@ import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
 import { installation } from './harness.mjs'
 import { bulkAgreement, bulkClock, bulkFixture, bulkTerms } from './bulk-reminders-fixture.mjs'
+import { exerciseScenarios } from './scenarios.mjs'
 
 const preview = (client, ids, ownerId) => client.command('renewal.bulk.preview', { agreementIds: ids, ownerId, offsets: [90, 60, 30, 7] })
-test('RENEW-004 reviews 40 imported agreements, stores 34 current-term schedules, audits every outcome and never claims delivery', async t => {
+async function reviewsImportedAgreementsStores(t) {
   const h = await installation({ bindings: { TEST_NOW: String(bulkClock) } }); t.after(() => h.close())
   const fixture = await bulkFixture(h.owner)
   const ownerId = (await h.owner.state()).actor.id
@@ -41,9 +42,9 @@ test('RENEW-004 reviews 40 imported agreements, stores 34 current-term schedules
     assert.ok(events.every(e => e.actor_id === ownerId && e.actor_role === 'owner' && e.at === bulkClock && e.agreement_id && e.summary))
   }
   assert.equal(s.terms.find(r => r.agreement_id === fixture.old[0] && r.key === 'end_date' && r.status === 'confirmed').value, '2023-02-28')
-})
+}
 
-test('RENEW-004 rejects changed previews, wrong roles, hidden agreements and another actor’s preview; expired agreements are skipped', async t => {
+async function rejectsChangedPreviewsWrong(t) {
   const h = await installation({ bindings: { TEST_NOW: String(bulkClock) } }); t.after(() => h.close())
   const ownerId = (await h.owner.state()).actor.id
   const approver = await h.invite('bulk-approver@example.test', 'approver')
@@ -115,4 +116,9 @@ test('RENEW-004 rejects changed previews, wrong roles, hidden agreements and ano
   assert.ok((await(await h.owner.request('/api/locket/export')).json()).records.lk_bulk_reminder_operations.some(j=>j.id===operation.id))
 
 
-})
+}
+
+test("RENEW-004 reviews bulk reminder schedules under current access and term revisions", () => exerciseScenarios([
+  ['RENEW-004 reviews 40 imported agreements, stores 34 current-term schedules, audits every outcome and never claims delivery', reviewsImportedAgreementsStores],
+  ['RENEW-004 rejects changed previews, wrong roles, hidden agreements and another actor’s preview; expired agreements are skipped', rejectsChangedPreviewsWrong],
+]))

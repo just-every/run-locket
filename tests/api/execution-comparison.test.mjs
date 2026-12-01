@@ -3,6 +3,7 @@ import test from 'node:test'
 import { installation } from './harness.mjs'
 import { file, pdf } from './files.mjs'
 import { executionFieldsPdf } from './execution-fields-fixture.mjs'
+import { exerciseScenarios } from './scenarios.mjs'
 
 const agreement = async (client, id) => (await client.state()).agreements.find(a => a.id === id)
 const textCheck = result => result.checks.find(c => c.check === 'text')
@@ -27,7 +28,7 @@ async function sent(h, label, { pages = 1, restricted = false, makePdf = pdf, re
   return { a, approved, text, pkg, payload }
 }
 
-test('SIGN-002 records signer changes on the same envelope and reconciles the current signer', async t => {
+async function recordsSignerChangesOn(t) {
   const h = await installation(); t.after(() => h.close())
   const otherCompany = await installation(); t.after(() => otherCompany.close())
   const outsider = await h.invite('unrelated-approver@example.test', 'approver')
@@ -98,9 +99,9 @@ test('SIGN-002 records signer changes on the same envelope and reconciles the cu
       await h.owner.command('package.signer.correct', { ...payload, version, name: 'Another signer' }, { error: 'STATUS' })
     }
   }
-})
+}
 
-test('SIGN-002 signer changes end pending execution consent and renewed retrieval uses the current signer', async t => {
+async function signerChangesEndPending(t) {
   let returned, completed = false, reads = 0
   const replacement = { name: 'Robin Delegate', email: 'robin@example.test' }
   const h = await installation({
@@ -155,7 +156,12 @@ test('SIGN-002 signer changes end pending execution consent and renewed retrieva
   assert.equal(state.executionRetrievals.find(r => r.id === renewed.id).status, 'reconciled')
   assert.equal(state.agreements.find(r => r.id === a.id).status, 'executed')
   assert.equal(state.executionFollowups.find(r => r.id === followup.id).status, 'cancelled')
-})
+}
+
+test("SIGN-002 signer changes reconcile the same envelope and invalidate earlier consent", () => exerciseScenarios([
+  ['SIGN-002 records signer changes on the same envelope and reconciles the current signer', recordsSignerChangesOn],
+  ['SIGN-002 signer changes end pending execution consent and renewed retrieval uses the current signer', signerChangesEndPending],
+]))
 
 // A valid PDF page containing only graphics: preserve the object lengths and
 // xref offsets while replacing the text drawing stream with a filled rectangle.
@@ -163,7 +169,7 @@ function graphicsPdf() {
   return Buffer.from(pdf('Scanned page without a text layer').toString('latin1').replace(/stream\n([^]*?)\nendstream/g, (_, stream) => `stream\n${'q 0 g 20 20 100 100 re f Q'.padEnd(stream.length, ' ')}\nendstream`), 'latin1')
 }
 
-test('AGENT-006 changed liability text holds execution until counsel accepts; archive and new citations use the signed evidence', async t => {
+async function changedLiabilityTextHolds(t) {
   const h = await installation(); t.after(() => h.close())
   const counsel = await h.invite('counsel@example.test', 'counsel')
   const f = await sent(h, 'Changed liability', { restricted: true })
@@ -227,9 +233,9 @@ test('AGENT-006 changed liability text holds execution until counsel accepts; ar
   s = await agreement(h.owner, scanned.a.id)
   const unread = await h.owner.command('term.propose', { agreementId: s.id, key: 'governing_law', value: 'Delaware', citation: { quote: 'Liability cap is USD 100000.' } })
   assert.deepEqual(JSON.parse((await h.owner.state()).terms.find(x => x.id === unread.id).citation), { source: 'version-text', versionId: s.current_version_id, quote: 'Liability cap is USD 100000.', page: null, signedText: 'unreadable', executionId: held.executionId })
-})
+}
 
-test('AGENT-006 executes matching PDF text and holds missing pages or unreadable returns', async t => {
+async function executesMatchingPDFText(t) {
   const h = await installation(); t.after(() => h.close())
   for (const whitespace of [false, true]) {
     const f = await sent(h, whitespace ? 'Whitespace only' : 'Clean signed return')
@@ -261,9 +267,9 @@ test('AGENT-006 executes matching PDF text and holds missing pages or unreadable
     assert.ok(textCheck(held).comparison.reason)
     assert.equal((await agreement(h.owner, f.a.id)).status, 'out_for_signature')
   }
-})
+}
 
-test('AGENT-006 authority, restricted evidence and stale revisions remain enforced', async t => {
+async function authorityRestrictedEvidenceAnd(t) {
   const h = await installation(); t.after(() => h.close())
   const viewer = await h.invite('viewer@example.test', 'viewer')
   const agent = await h.invite('agent@example.test', 'agent')
@@ -290,10 +296,10 @@ test('AGENT-006 authority, restricted evidence and stale revisions remain enforc
   assert.ok(!state.executions.some(e => e.id === held.executionId))
   const evidence = (await h.owner.state()).executions.find(e => e.id === held.executionId)
   assert.equal((await viewer.request(`/api/locket/files/${evidence.signed_artifact_id}`)).status, 404)
-})
+}
 
 
-test('AGENT-006 required signature/initial fields hold incomplete returns and retain unverified structural evidence', async t => {
+async function requiredSignatureInitialFields(t) {
   const h = await installation(); t.after(() => h.close())
   const counsel = await h.invite('field-counsel@example.test', 'counsel')
   const viewer = await h.invite('field-viewer@example.test', 'viewer')
@@ -341,4 +347,11 @@ test('AGENT-006 required signature/initial fields hold incomplete returns and re
     assert.deepEqual(JSON.parse(archive.records.lk_executions.find(e => e.id === execution.id).checks), result.checks)
     assert.deepEqual(Buffer.from(archive.files.find(f => f.id === execution.signed_artifact_id).base64, 'base64'), returned)
   }
-})
+}
+
+test("AGENT-006 checks exact signed PDF text, structure, required fields and authority", () => exerciseScenarios([
+  ['AGENT-006 changed liability text holds execution until counsel accepts; archive and new citations use the signed evidence', changedLiabilityTextHolds],
+  ['AGENT-006 executes matching PDF text and holds missing pages or unreadable returns', executesMatchingPDFText],
+  ['AGENT-006 authority, restricted evidence and stale revisions remain enforced', authorityRestrictedEvidenceAnd],
+  ['AGENT-006 required signature/initial fields hold incomplete returns and retain unverified structural evidence', requiredSignatureInitialFields],
+]))

@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { installation } from './harness.mjs'
 import { file, pdf } from './files.mjs'
+import { exerciseScenarios } from './scenarios.mjs'
 
 const find = async (client, id) => (await client.state()).agreements.find(a => a.id === id)
 const at = iso => Date.parse(iso)
@@ -14,7 +15,7 @@ async function inReview(client, title) {
 const ask = (client, a, recipientId) => client.command('approval.email', { agreementId: a.id, version: a.version, versionId: a.current_version_id, recipientId })
 const reminders = (h, to, subject = 'Reminder: approval waiting in Locket') => h.mails.filter(m => m.subject === subject && m.to[0] === to)
 
-test('APPROVE-004 / NOTIFY-001 reminds the approver after 1 business day then daily in their zone, escalates to the delegate after 3, limits manual reminders to one per 4 hours and stops once approved', async t => {
+async function remindsTheApproverAfter(t) {
   const h = await installation(); t.after(() => h.close())
   await h.setTime(at('2026-10-12T14:00:00Z')) // Monday 10:00 ET, 09:00 CT
   const requester = await h.invite('requester@example.test', 'requester')
@@ -90,9 +91,9 @@ test('APPROVE-004 / NOTIFY-001 reminds the approver after 1 business day then da
   assert.equal(s.approvalReminders.pending.filter(p => p.agreementId === a.id).length, 0)
   assert.equal(s.approvalReminders.sent.filter(r => r.agreement_id === a.id).length, 6)
   assert.ok(!('recipient_email' in s.approvalReminders.sent[0]))
-})
+}
 
-test('APPROVE-004 uses the owner-configured intervals, skips US federal holidays, escalates to the escalation contact or else the owner, and computes business days in each approver zone and stops when declined or withdrawn', async t => {
+async function usesTheOwnerConfigured(t) {
   const h = await installation(); t.after(() => h.close())
   await h.setTime(at('2025-11-25T15:00:00Z')) // Tuesday before Thanksgiving, 10:00 ET
   const requester = await h.invite('requester@example.test', 'requester')
@@ -145,4 +146,9 @@ test('APPROVE-004 uses the owner-configured intervals, skips US federal holidays
   assert.equal(reminders(h, 'pacific@example.test').length, 1)
   const second = (await h.owner.state()).audit.filter(e => e.action === 'approval.reminder.accepted' && e.summary.startsWith('Reminder 2'))
   assert.deepEqual(second.map(e => e.agreement_id), [restricted.id])
-})
+}
+
+test("APPROVE-004 / NOTIFY-001 approval reminders, calendars, escalation and preferences", () => exerciseScenarios([
+  ['APPROVE-004 / NOTIFY-001 reminds the approver after 1 business day then daily in their zone, escalates to the delegate after 3, limits manual reminders to one per 4 hours and stops once approved', remindsTheApproverAfter],
+  ['APPROVE-004 uses the owner-configured intervals, skips US federal holidays, escalates to the escalation contact or else the owner, and computes business days in each approver zone and stops when declined or withdrawn', usesTheOwnerConfigured],
+]))

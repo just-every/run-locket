@@ -7,8 +7,9 @@ import { installation } from './harness.mjs'
 import { reconciliationBindings, reconciliationFake, reconciliationFixture, isCreditMail, installationMailReceipt } from './reconciliation-fixture.mjs'
 import { noticeFixture, prepare, signedEvent, postEvent, webhookKey } from './notice-fixture.mjs'
 import { serviceLevelBindings,serviceLevelFake,serviceLevelFixture,serviceLevelPolicy } from './service-level-fixture.mjs'
+import { exerciseScenarios } from './scenarios.mjs'
 
-test('AGENT-002 confirms signed SLA, preserves exact Uptime evidence, records supplier breach and sends one owner-approved USD 1000 claim',async t=>{
+async function confirmsSignedSLAPreserves(t) {
  const calls=[],h=await installation({bindings:serviceLevelBindings,outboundResponse:serviceLevelFake(calls)})
  t.after(()=>h.close())
  const f=await serviceLevelFixture(h,{restricted:true,separateOwner:true}),agent=await h.invite('synthetic-locket-agent@example.test','agent'),outside=await h.invite('synthetic-locket-outside@example.test','viewer')
@@ -60,9 +61,9 @@ test('AGENT-002 confirms signed SLA, preserves exact Uptime evidence, records su
  assert.equal(archive.records.lk_service_level_reads[0].response_sha256,read.response_sha256)
  assert.ok(!JSON.stringify(archive).includes('synthetic-locket-1'))
  assert.deepEqual(Buffer.from(await(await h.owner.request(`/api/locket/files/${read.artifact_id}`)).arrayBuffer()),bytes)
-})
+}
 
-test('AGENT-002 refuses unconfirmed formulas and incomplete, wrong-policy or unavailable monitoring without inventing a zero or credit',async t=>{
+async function refusesUnconfirmedFormulasAnd(t) {
  let mode='ok';const calls=[],h=await installation({bindings:serviceLevelBindings,outboundResponse:serviceLevelFake(calls,()=>mode)})
  t.after(()=>h.close())
  const f=await serviceLevelFixture(h,{confirm:false,link:false,native:false})
@@ -92,9 +93,9 @@ test('AGENT-002 refuses unconfirmed formulas and incomplete, wrong-policy or una
  assert.equal(metrics.observedMs,metrics.windowMs-1500);assert.equal(metrics.upMs+metrics.notPassingMs,metrics.observedMs)
  assert.equal(metrics.denominatorPolicy,serviceLevelPolicy)
  assert.equal(h.mails.filter(isCreditMail).length,0)
-})
+}
 
-test('AGENT-002 cached results and evidence respect source scope; changed formulas, owner authority and claim deadlines block supplier contact',async t=>{
+async function cachedResultsAndEvidence(t) {
  const h=await installation({bindings:serviceLevelBindings,outboundResponse:serviceLevelFake([])})
  t.after(()=>h.close())
  const f=await serviceLevelFixture(h,{restricted:true}),viewer=await h.invite('synthetic-locket-viewer@example.test','requester')
@@ -133,9 +134,9 @@ test('AGENT-002 cached results and evidence respect source scope; changed formul
  assert.equal((await viewer.request(`/api/locket/files/${original.artifact_id}`)).status,404)
  await viewer.command('service-level.read',payload,{commandId:viewerCommand,error:'NOT_FOUND'})
  await h.owner.command('service-level.read',payload,{commandId})
-})
+}
 
-test('AGENT-002 uncertain provider outcomes never resend and erasure preserves exact monitoring evidence while respecting legal holds',async t=>{
+async function uncertainProviderOutcomesNever(t) {
  const h=await installation({bindings:serviceLevelBindings,outboundResponse:serviceLevelFake([]),mailResponse:m=>isCreditMail(m)?new Response('Provider outcome unknown',{status:503}):installationMailReceipt(m)})
  t.after(()=>h.close())
  const f=await serviceLevelFixture(h),r=await f.read();await f.save(r.claimId);await f.approve(r.claimId)
@@ -156,9 +157,16 @@ test('AGENT-002 uncertain provider outcomes never resend and erasure preserves e
  await h.owner.command('person.erase',erasureConfirmation(preview,email,[]))
  assert.notEqual((await f.claim(r.claimId)).recipient,email)
  assert.deepEqual(Buffer.from(await(await h.owner.request(`/api/locket/files/${read.artifact_id}`)).arrayBuffer()),before)
-})
+}
 
-test('AGENT-001 QuickBooks above-cap bills require counsel, finance and exact finding-owner approval; the installation mail door sends once and rejected evidence stays suppressed',async t=>{
+test("AGENT-002 Uptime evidence, guarded SLA claims and uncertain delivery", () => exerciseScenarios([
+  ['AGENT-002 confirms signed SLA, preserves exact Uptime evidence, records supplier breach and sends one owner-approved USD 1000 claim', confirmsSignedSLAPreserves],
+  ['AGENT-002 refuses unconfirmed formulas and incomplete, wrong-policy or unavailable monitoring without inventing a zero or credit', refusesUnconfirmedFormulasAnd],
+  ['AGENT-002 cached results and evidence respect source scope; changed formulas, owner authority and claim deadlines block supplier contact', cachedResultsAndEvidence],
+  ['AGENT-002 uncertain provider outcomes never resend and erasure preserves exact monitoring evidence while respecting legal holds', uncertainProviderOutcomesNever],
+]))
+
+async function quickBooksAboveCapBills(t) {
  let mode='ok';const calls=[],h=await installation({bindings:reconciliationBindings,outboundResponse:reconciliationFake(calls,()=>mode)})
  t.after(()=>h.close())
  const f=await reconciliationFixture(h,{restricted:true,separateOwner:true}),outsider=await h.invite('synthetic-locket-outside@example.test','viewer')
@@ -206,9 +214,9 @@ test('AGENT-001 QuickBooks above-cap bills require counsel, finance and exact fi
  assert.equal(archive.records.lk_reconciliation_dispatches[0].message_text,finding.message_text)
  assert.match(archive.records.lk_reconciliation_findings.find(r=>r.id===other.id).rejection_reason,/duplicates/)
  assert.ok(!JSON.stringify(archive).includes('synthetic-locket-1'))
-})
+}
 
-test('AGENT-001 refuses wrong roles, unconsented reads, changed exact messages, stale sources and revoked finance authority',async t=>{
+async function refusesWrongRolesUnconsented(t) {
  const h=await installation({bindings:reconciliationBindings,outboundResponse:reconciliationFake([])})
  t.after(()=>h.close())
  const f=await reconciliationFixture(h,{interpret:false}),viewer=await h.invite('synthetic-locket-viewer@example.test','viewer')
@@ -238,9 +246,9 @@ test('AGENT-001 refuses wrong roles, unconsented reads, changed exact messages, 
  await h.owner.command('accounting.link',{agreementId:f.source.id,version:(await f.current()).version,vendorId:'42',consent:true})
  await h.owner.command('reconciliation.email',await f.sendPayload(candidate.id),{error:'STALE'})
  assert.equal((await h.owner.state()).reconciliationDispatches.length,0)
-})
+}
 
-test('AGENT-001 unavailable accounting is never zero; uncertain and rejected installation mail outcomes never resend',async t=>{
+async function unavailableAccountingIsNever(t) {
  let mode='refused',outcome='uncertain';const h=await installation({bindings:reconciliationBindings,outboundResponse:reconciliationFake([],()=>mode),mailResponse:m=>isCreditMail(m)?(outcome==='uncertain'?new Response('Unknown provider outcome',{status:503}):Response.json({message:'Provider refused'},{status:422})):installationMailReceipt(m)})
  t.after(()=>h.close())
  const f=await reconciliationFixture(h)
@@ -261,9 +269,15 @@ test('AGENT-001 unavailable accounting is never zero; uncertain and rejected ins
   outcome='rejected'
  }
  assert.equal(h.mails.filter(isCreditMail).length,2)
-})
+}
 
-test('RENEW-006 approved exact PDF/recipient email, signed provider events, retries, archive and manual certified-mail evidence', async t => {
+test("AGENT-001 QuickBooks reconciliation, exact approval and guarded mail outcomes", () => exerciseScenarios([
+  ['AGENT-001 QuickBooks above-cap bills require counsel, finance and exact finding-owner approval; the installation mail door sends once and rejected evidence stays suppressed', quickBooksAboveCapBills],
+  ['AGENT-001 refuses wrong roles, unconsented reads, changed exact messages, stale sources and revoked finance authority', refusesWrongRolesUnconsented],
+  ['AGENT-001 unavailable accounting is never zero; uncertain and rejected installation mail outcomes never resend', unavailableAccountingIsNever],
+]))
+
+async function approvedExactPDFRecipient(t) {
   const key = webhookKey(), h = await installation({ bindings: { NOTICE_RESEND_WEBHOOK_SECRET: key } })
   t.after(() => h.close())
   const fixture = await noticeFixture(h.owner)
@@ -326,9 +340,9 @@ test('RENEW-006 approved exact PDF/recipient email, signed provider events, retr
   assert.equal(archive.records.lk_notice_events.length, 3)
   assert.deepEqual(Buffer.from(archive.files.find(f => f.id === letter.artifact_id).base64, 'base64'), pdf)
   assert.equal((await h.request('/api/locket/state')).status, 401)
-})
+}
 
-test('RENEW-006 restricted evidence stays hidden and suppressed/rejected sends never claim sent or delivered', async t => {
+async function restrictedEvidenceStaysHidden(t) {
   const key = webhookKey(), h = await installation({ bindings: { NOTICE_RESEND_WEBHOOK_SECRET: key }, mailResponse: message => message.attachments ? Response.json({ message: 'Rejected' }, { status: 422 }) : Response.json({ id: crypto.randomUUID() }) })
   t.after(() => h.close())
   const { agreementId, renewalId } = await noticeFixture(h.owner, 'Restricted', { restricted: true })
@@ -353,9 +367,14 @@ test('RENEW-006 restricted evidence stays hidden and suppressed/rejected sends n
   assert.equal(ls.notices[0].status, 'approved')
   assert.equal(ls.noticeEvents.length, 0)
   assert.equal(local.mails.length, 0)
-})
+}
 
-test('AGENT-003 selected passage and 45-day termination decision to scheduled frozen PDF, bounce, separately approved courier and predeadline delivery evidence', async t => {
+test("RENEW-006 sends approved notices and preserves scoped delivery evidence", () => exerciseScenarios([
+  ['RENEW-006 approved exact PDF/recipient email, signed provider events, retries, archive and manual certified-mail evidence', approvedExactPDFRecipient],
+  ['RENEW-006 restricted evidence stays hidden and suppressed/rejected sends never claim sent or delivered', restrictedEvidenceStaysHidden],
+]))
+
+async function selectedPassageAndDay(t) {
   const key=webhookKey(),h=await installation({bindings:{NOTICE_RESEND_WEBHOOK_SECRET:key}})
   t.after(()=>h.close())
   const {agentFixture,approveAgent}=await import('./notice-fixture.mjs')
@@ -415,9 +434,9 @@ test('AGENT-003 selected passage and 45-day termination decision to scheduled fr
   assert.equal(archive.records.lk_notice_sources[0].quote,'Give 60 days notice.')
   assert.deepEqual(archive.records.lk_notice_plans.map(p=>p.id).sort(),s.noticePlans.map(p=>p.id).sort())
   assert.ok(s.audit.some(a=>a.action==='notice.agent.alternate'))
-})
+}
 
-test('AGENT-003 missing acknowledgment alerts before deadline; uncertain sends never retry; changed source, role and late schedules refuse sending', async t=>{
+async function missingAcknowledgmentAlertsBefore(t) {
   const key=webhookKey(),h=await installation({bindings:{NOTICE_RESEND_WEBHOOK_SECRET:key},mailResponse:m=>{if(m.attachments)return new Response('Provider outcome unknown',{status:500});return Response.json({id:crypto.randomUUID()})}})
   t.after(()=>h.close())
   const {agentFixture,approveAgent}=await import('./notice-fixture.mjs')
@@ -452,10 +471,15 @@ test('AGENT-003 missing acknowledgment alerts before deadline; uncertain sends n
   assert.equal(h.mails.filter(m=>m.attachments).length,current)
   const renewedOwner=await h.signIn('owner@example.test')
   assert.equal((await renewedOwner.state()).noticePlans.find(p=>p.id===late.id).status,'cancelled')
-})
+}
+
+test("AGENT-003 carries an approved notice to delivery and handles late or uncertain attempts", () => exerciseScenarios([
+  ['AGENT-003 selected passage and 45-day termination decision to scheduled frozen PDF, bounce, separately approved courier and predeadline delivery evidence', selectedPassageAndDay],
+  ['AGENT-003 missing acknowledgment alerts before deadline; uncertain sends never retry; changed source, role and late schedules refuse sending', missingAcknowledgmentAlertsBefore],
+]))
 
 
-test('RENEW-005 prepares one cited accounting brief at lead time and opens the current intake-routed renewal with exact PDF custody',async t=>{
+async function preparesOneCitedAccounting(t) {
  const {accountingBindings,accountingFake,renewalBriefFixture}=await import('./renewal-brief-fixture.mjs')
  const calls=[],h=await installation({bindings:{...accountingBindings,TEST_NOW:String(Date.parse('2026-10-17T14:00:00Z'))},outboundResponse:accountingFake(calls)})
  t.after(()=>h.close())
@@ -524,9 +548,9 @@ test('RENEW-005 prepares one cited accounting brief at lead time and opens the c
  assert.equal(archive.records.lk_accounting_links[0].vendor_id,'42')
  assert.ok(archive.records.lk_agreement_groups.some(g=>g.agreement_id===opened.id&&g.audience_id===group.id))
  assert.ok(!JSON.stringify(archive).includes('synthetic-locket-1'))
-})
+}
 
-test('RENEW-005 refuses stale, inaccessible and unauthorized workflows; failed accounting never saves a zero-spend brief',async t=>{
+async function refusesStaleInaccessibleAnd(t) {
  const {accountingBindings,accountingFake,renewalBriefFixture}=await import('./renewal-brief-fixture.mjs')
  let mode='refused';const calls=[],h=await installation({bindings:{...accountingBindings,TEST_NOW:String(Date.parse('2026-10-17T14:00:00Z'))},outboundResponse:accountingFake(calls,()=>mode)})
  t.after(()=>h.close())
@@ -565,10 +589,15 @@ test('RENEW-005 refuses stale, inaccessible and unauthorized workflows; failed a
   }finally{await isolated.close()}
  }
 
-})
+}
+
+test("RENEW-005 prepares cited renewal briefs with scoped current accounting evidence", () => exerciseScenarios([
+  ['RENEW-005 prepares one cited accounting brief at lead time and opens the current intake-routed renewal with exact PDF custody', preparesOneCitedAccounting],
+  ['RENEW-005 refuses stale, inaccessible and unauthorized workflows; failed accounting never saves a zero-spend brief', refusesStaleInaccessibleAnd],
+]))
 
 
-test('AGENT-002 native supplier response, resolution and delivery reports retain exact evidence and send one capped owner-approved credit per metric',async t=>{
+async function nativeSupplierResponseResolution(t) {
  const h=await installation({bindings:servicePerformanceBindings});t.after(()=>h.close())
  const f=await servicePerformanceFixture(h,{confirm:false})
  assert.equal((await f.current()).status,'executed')
@@ -595,9 +624,9 @@ test('AGENT-002 native supplier response, resolution and delivery reports retain
  const archive=await(await h.owner.request('/api/locket/export')).json()
  assert.equal(archive.records.lk_service_performance_claims.length,3);assert.equal(archive.records.lk_service_performance_reports.length,3)
  assert.equal(archive.records.lk_service_performance_breaches.length,3)
-})
+}
 
-test('AGENT-002 supplier reports refuse business clocks, unauthorized uploads and malformed timestamps; missing completion and stale formulas never authorize contact',async t=>{
+async function supplierReportsRefuseBusiness(t) {
  const h=await installation({bindings:servicePerformanceBindings});t.after(()=>h.close())
  const f=await servicePerformanceFixture(h)
  await f.counsel.command('service-performance.confirm',{...await f.confirmPayload(),clock:'business'},{error:'SLA_CLOCK'})
@@ -612,9 +641,9 @@ test('AGENT-002 supplier reports refuse business clocks, unauthorized uploads an
  await f.counsel.command('service-performance.confirm',await f.confirmPayload())
  await h.owner.command('service-level.email',await f.sendPayload(result.claimId),{error:'STALE'})
  assert.equal(h.mails.filter(isCreditMail).length,0)
-})
+}
 
-test('AGENT-002 exact scoped Linen MCP evidence supports observed response time while business clocks, closure-derived resolution and delivery remain unknown',async t=>{
+async function exactScopedLinenMCP(t) {
  const ticket=linenTicket(),responseAt='2026-09-01T12:00:00.000Z'
  ticket.response_at=responseAt;ticket.sla.firstResponse.metAt=responseAt
  let selected=ticket
@@ -641,9 +670,15 @@ test('AGENT-002 exact scoped Linen MCP evidence supports observed response time 
  const failed=(await h.owner.state()).connections.find(c=>c.id==='linen');assert.equal(failed.status,'failing');assert.ok(failed.last_sync_at);assert.equal(failed.alert_status,'accepted')
  await h.owner.command('service-performance.tickets',payload);assert.equal((await h.owner.state()).connections.find(c=>c.id==='linen').status,'healthy')
  assert.equal((await h.owner.state()).serviceLevels.performanceClaims.length,1)
-})
+}
 
-test('LINK-001 confirmed payment obligation becomes one exact pending Pantry draft until accepted there',async t=>{
+test("AGENT-002 supplier performance claims from native reports and scoped Linen evidence", () => exerciseScenarios([
+  ['AGENT-002 native supplier response, resolution and delivery reports retain exact evidence and send one capped owner-approved credit per metric', nativeSupplierResponseResolution],
+  ['AGENT-002 supplier reports refuse business clocks, unauthorized uploads and malformed timestamps; missing completion and stale formulas never authorize contact', supplierReportsRefuseBusiness],
+  ['AGENT-002 exact scoped Linen MCP evidence supports observed response time while business clocks, closure-derived resolution and delivery remain unknown', exactScopedLinenMCP],
+]))
+
+async function confirmedPaymentObligationBecomes(t) {
  const {pantryBindings,pantryFake,scheduleFixture}=await import('./accounting-schedule-fixture.mjs')
  const calls=[];let mode='draft'
  const h=await installation({bindings:pantryBindings,outboundResponse:pantryFake(calls,()=>mode)});t.after(()=>h.close())
@@ -684,9 +719,9 @@ test('LINK-001 confirmed payment obligation becomes one exact pending Pantry dra
  assert.deepEqual(decisions.map(a=>a.action).sort(),['accounting.schedule.check','accounting.schedule.check','accounting.schedule.prepare','accounting.schedule.send'])
  assert.ok(decisions.every(a=>a.actor_id===actor.id&&a.actor_role==='owner'&&Number.isSafeInteger(a.at)))
  assert.ok(!JSON.stringify(archive).includes(pantryBindings.PANTRY_TOKEN))
-})
+}
 
-test('LINK-001 refuses unconfirmed, stale and unconsented schedules and never retries an unknown outbound outcome',async t=>{
+async function refusesUnconfirmedStaleAnd(t) {
  const {pantryBindings,pantryFake,scheduleFixture}=await import('./accounting-schedule-fixture.mjs')
  const calls=[];let mode='unknown'
  const h=await installation({bindings:pantryBindings,outboundResponse:pantryFake(calls,()=>mode)});t.after(()=>h.close())
@@ -708,7 +743,12 @@ test('LINK-001 refuses unconfirmed, stale and unconsented schedules and never re
  assert.equal(calls.length,1)
  await (await import('./accounting-schedule-fixture.mjs')).accountingDestinationChanges()
  await accountingCompletionRevocation()
-})
+}
+
+test("LINK-001 confirmed payments and exact, scoped Pantry draft handoff", () => exerciseScenarios([
+  ['LINK-001 confirmed payment obligation becomes one exact pending Pantry draft until accepted there', confirmedPaymentObligationBecomes],
+  ['LINK-001 refuses unconfirmed, stale and unconsented schedules and never retries an unknown outbound outcome', refusesUnconfirmedStaleAnd],
+]))
 
 async function accountingCompletionRevocation(){
  const {pantryBindings,pantryFake,scheduleFixture}=await import('./accounting-schedule-fixture.mjs')
@@ -774,7 +814,7 @@ async function accountingCompletionRevocation(){
  }
 }
 
-test('LINK-001 eight QuickBooks bills become 84 percent contract consumption only after exact owner allocation, with shared-vendor cents fenced',async t=>{
+async function eightQuickBooksBillsBecome(t) {
  const {accountingBindings,accountingFake}=await import('./renewal-brief-fixture.mjs')
  const {scheduleFixture}=await import('./accounting-schedule-fixture.mjs')
  const h=await installation({bindings:accountingBindings,outboundResponse:accountingFake([])});t.after(()=>h.close())
@@ -801,9 +841,9 @@ test('LINK-001 eight QuickBooks bills become 84 percent contract consumption onl
  const archive=await(await h.owner.request('/api/locket/export')).json()
  assert.equal(archive.records.lk_accounting_allocations.length,8)
  assert.equal(JSON.parse(archive.records.lk_accounting_reads[0].content).bills.length,8)
-})
+}
 
-test('LINK-001 provider reads retain exact bills, customer revenue and separate payments with fresh allocation and contract schedule comparisons',async t=>{
+async function providerReadsRetainExact(t) {
  const {accountingReadFake,netsuiteBindings}=await import('./accounting-read-fixture.mjs')
  const {pantryBindings,scheduleFixture}=await import('./accounting-schedule-fixture.mjs')
  await accountingAmbiguousComparison()
@@ -849,7 +889,7 @@ test('LINK-001 provider reads retain exact bills, customer revenue and separate 
    await h.owner.command('accounting.compare',comparisonPayload,{commandId:comparisonCommandId,error:'STALE'})
   }finally{await h.close()}
  }
-})
+}
 
 async function accountingAmbiguousComparison(){
  const {accountingReadFake}=await import('./accounting-read-fixture.mjs')
@@ -873,7 +913,7 @@ async function accountingAmbiguousComparison(){
  }finally{await h.close()}
 }
 
-test('LINK-001 incomplete provider evidence preserves snapshots and finite recurring drafts need separate exact consent for every occurrence',async t=>{
+async function incompleteProviderEvidencePreserves(t) {
  await accountingErasureAndHold()
  const {accountingReadFake,netsuiteBindings}=await import('./accounting-read-fixture.mjs')
  const {pantryBindings,pantryFake,scheduleFixture}=await import('./accounting-schedule-fixture.mjs')
@@ -954,7 +994,13 @@ test('LINK-001 incomplete provider evidence preserves snapshots and finite recur
    assert.equal(calls.filter(c=>c.method==='POST').length,2)
   }finally{await h.close()}
  }
-})
+}
+
+test("LINK-001 QuickBooks allocation and complete evidence for recurring draft approvals", () => exerciseScenarios([
+  ['LINK-001 eight QuickBooks bills become 84 percent contract consumption only after exact owner allocation, with shared-vendor cents fenced', eightQuickBooksBillsBecome],
+  ['LINK-001 provider reads retain exact bills, customer revenue and separate payments with fresh allocation and contract schedule comparisons', providerReadsRetainExact],
+  ['LINK-001 incomplete provider evidence preserves snapshots and finite recurring drafts need separate exact consent for every occurrence', incompleteProviderEvidencePreserves],
+]))
 
 async function accountingErasureAndHold(){
  const {accountingReadFake}=await import('./accounting-read-fixture.mjs')
