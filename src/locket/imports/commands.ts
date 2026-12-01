@@ -2,10 +2,11 @@
 // the import-kit journal, and undo while nothing has used the imported records.
 import { readD1ImportOriginals, applyD1ImportBatches, canonicalJson, createD1ImportJob, planD1Import, rollbackD1Import, sha256 as kitSha256, undoD1Import, type D1ImportContext, type SourceBundle, type TargetEffect } from '../../modules/import-kit/src/d1/index'
 import { authority, may, requireRole } from '../access'
-import { refuseErasedAddress } from '../erasure-addresses'
+import { guardRecordedAddresses, refuseErasedAddress } from '../erasure-addresses'
 import { decodeBase64, DOCX, encodeBase64, fileInput, isDocx, isPdf, PDF, storeArtifact } from '../artifacts'
 import type { Ctx, Handler } from '../commands'
 import { docxText } from '../docx'
+import { pdfPageTexts } from '../execution-comparison'
 import { queuePdfRendition } from '../pdf-renditions'
 import { agreementGuards, bump, versionDigest, visibleAgreement } from '../records'
 import { agreementReference, fail, integer, json, oneOf, parse, sql, text, type Actor } from '../model'
@@ -380,7 +381,8 @@ const attachIroncladOriginal: Handler = async (c, p) => {
   const agreement = await visibleAgreement(c, p.agreementId)
   const sourceQuery = `SELECT f.id, f.source_id FROM lk_artifacts f JOIN lk_import_batches b
     ON b.id=json_extract(f.provenance,'$.batch')
-    WHERE f.agreement_id=? AND f.role='import_source' AND f.source_system='ironclad' AND b.status='applied'`
+    WHERE f.agreement_id=? AND f.role='import_source' AND f.source_system='ironclad' AND b.status='applied'
+      AND json_extract(b.preview,'$.undoing') IS NOT 1`
   const source = await c.db.prepare(sourceQuery).bind(agreement.id).first<{ id: string; source_id: string }>()
   if (!source || agreement.status !== 'imported' || agreement.current_version_id) {
     fail('IMPORT_EVIDENCE', 'Choose an applied Ironclad Dashboard agreement that still needs its original.', 409)
@@ -389,7 +391,10 @@ const attachIroncladOriginal: Handler = async (c, p) => {
   const file = fileInput(p.file)
   const pdf = isPdf(file)
   if (!pdf && !isDocx(file)) fail('FILE_TYPE', 'Supply the original PDF or DOCX.', 415)
+  const pages = pdf ? await pdfPageTexts(file.bytes).catch(() => []) : null
+  if (pages?.length === 0) fail('FILE_TYPE', 'The original PDF could not be read.', 415)
   const body = pdf ? null : await docxText(file.bytes)
+  const privacy = await guardRecordedAddresses(c, { filename: file.filename, base64: encodeBase64(file.bytes), text: pages ?? body })
   const versionId = crypto.randomUUID()
   const artifact = await storeArtifact({ ...file, mediaType: pdf ? PDF : DOCX }, {
     agreementId: agreement.id, versionId, role: 'original', sourceSystem: 'ironclad', sourceId: source.source_id,
@@ -408,7 +413,7 @@ const attachIroncladOriginal: Handler = async (c, p) => {
       ...(pdf ? [queuePdfRendition(agreement.id, versionId, artifact.id, artifact.sha256, digest, c.now)] : []),
       bump(c, agreement, 'current_version_id=?', versionId),
     ],
-    checks: [...checks, unique, sql(`EXISTS(SELECT 1 FROM (${sourceQuery}) WHERE id=?)`, agreement.id, source.id)],
+    checks: [...checks, ...privacy, unique, sql(`EXISTS(SELECT 1 FROM (${sourceQuery}) WHERE id=?)`, agreement.id, source.id)],
     audit: [{ action: 'import.attachOriginal', agreementId: agreement.id, summary: `Attached original Ironclad record document ${file.filename}.` }],
   }
 }

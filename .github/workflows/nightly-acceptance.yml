@@ -50,16 +50,7 @@ jobs:
           LOCKET_BROWSER_OUTPUT: ${{ runner.temp }}/locket-acceptance
         run: >-
           node tests/browser/campaign-live.mjs
-          analytics.spec.ts approval-reminders.spec.ts audit.spec.ts
-          browser-edits.spec.ts bulk-reminders.spec.ts clause-library.spec.ts
-          clickwrap.spec.ts counterparties.spec.ts deadline-reminders.spec.ts
-          entities.spec.ts families.spec.ts ironclad-move-in.spec.ts journey.spec.ts mobile-approval.spec.ts
-          notice-agent-live.spec.ts notice-agent.spec.ts notices.spec.ts
-          notifications-policy.spec.ts notifications.spec.ts obligation-evidence.spec.ts
-          outcome-report.spec.ts playbook-recommendations.spec.ts portfolio.spec.ts
-          remediation.spec.ts renewal-lifecycle.spec.ts reports.spec.ts review-redlines.spec.ts
-          saved-views.spec.ts search.spec.ts service-levels.spec.ts service-performance.spec.ts
-          signature-packets.spec.ts us-defaults.spec.ts --shard=${{ matrix.shard }}/8
+          --shard=${{ matrix.shard }}/8
       - name: Keep clause screenshots
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2

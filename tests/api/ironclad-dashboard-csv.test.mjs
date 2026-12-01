@@ -1,6 +1,8 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
+import { PDFDocument } from 'pdf-lib'
+import { erasureConfirmation, erasureRequest } from './erasure-fixture.mjs'
 import { installation } from './harness.mjs'
 import { docx, file } from './files.mjs'
 import { entity } from '../fixtures/ironclad/archive.mjs'
@@ -120,6 +122,15 @@ async function ironcladDashboardReviewResolves(t) {
   const input = { agreementId: agreement.id, version: agreement.version, file: file('original.docx', original) }
   const counsel = await app.invite('counsel@example.test', 'counsel')
   await counsel.command('import.attachOriginal', input, { error: 'FORBIDDEN' })
+  await owner.command('import.attachOriginal', { ...input, file: file('invalid.pdf', Buffer.from('%PDF-invalid')) }, { error: 'FILE_TYPE' })
+  const address = 'removed-ironclad-contact@example.test'
+  await owner.command('party.save', { name: 'Former Ironclad contact', kind: 'other', email: address })
+  const erasure = await owner.command('person.erase.preview', erasureRequest(address))
+  await owner.command('person.erase', erasureConfirmation(erasure, address, []))
+  const pdfWithAddress = await PDFDocument.create()
+  pdfWithAddress.addPage().drawText(`Former contact ${address}`)
+  pdfWithAddress.addPage()
+  await owner.command('import.attachOriginal', { ...input, file: file('removed-contact.pdf', await pdfWithAddress.save()) }, { error: 'ERASED_CONTACT' })
   const attached = await owner.command('import.attachOriginal', input)
   const afterAttach = await owner.state()
   assert.equal(afterAttach.agreements[0].status, 'imported')

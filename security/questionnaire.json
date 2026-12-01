@@ -15,7 +15,7 @@
     }
   },
   "answers": {
-    "dataFlows": "Contract records, originals, audit and attachments are stored in the buyer installation; enabled providers receive the data required by the authorized operation. Account location does not guarantee data residency: buyers must verify Cloudflare processing locations and configure and review every provider. Public exchange links expose the reviewed rendition and designated external comments to the bearer; reply addresses grant a separate inbound-only capability. Calendar connections store personal access tokens in the installation database and send agreement references, titles, deadline kinds, times and authenticated installation links. Cloudflare storage access and export custody remain buyer responsibilities.",
+    "dataFlows": "Contract records, originals, audit and attachments are stored in the buyer installation; enabled providers receive the data required by the authorized operation. Account location does not guarantee data residency: buyers must verify Cloudflare processing locations and configure and review every provider. Public exchange links expose the reviewed rendition and designated external comments to the bearer; reply addresses grant a separate inbound-only capability. An enabled lifecycle webhook sends event kind, agreement ID and time for eligible unrestricted agreements to the HTTPS endpoint chosen by the owner. Calendar connections store personal access tokens in the installation database and send agreement references, titles, deadline kinds, times and authenticated installation links. Cloudflare storage access and export custody remain buyer responsibilities.",
     "encryption": "HTTPS protects provider transport. Cloudflare provides platform storage encryption. Operators must protect account access, local disks, private configuration and complete export archives. Application code does not claim customer-managed encryption keys or end-to-end encryption.",
     "access": "Native owner and invited roles enforce current session, record, group and field access on server reads and guarded writes. Owner-created API tokens delegate explicit doors, expire within thirty days, and cease when the creator session ends. Owner-approved workforce SAML sign-in and SCIM provisioning create only non-owner accounts whose roles follow immutable owner-approved group mappings; managed deactivation or membership changes revoke their sessions immediately. Public exchange capability possession does not verify identity.",
     "audit": "Native business commands, restricted reads, file downloads and exports retain attributed audit records. Public exchange activity identifies a designated contact by bearer possession; inbound sender addresses are not identity proof. Buyers must control database access and independent audit retention.",
@@ -79,6 +79,18 @@
       "enabledByDefault": false,
       "configuration": "Owner configures the connection and authorizes its use.",
       "responsibility": "The buyer selects and contracts with each operator, determines processing terms and locations, grants minimum credentials and revokes access. A buyer-operated sibling service is not automatically a separate third-party processor."
+    },
+    {
+      "name": "Buyer-configured inbound mail relay",
+      "data": "Verified sender indication, message identifiers, sender mailbox, subject, text and original attachments delivered to the installation for intake or owner review.",
+      "bindings": [
+        "LOCKET_EMAIL_INTAKE_ADDRESS",
+        "LOCKET_EMAIL_INTAKE_SECRET"
+      ],
+      "connectors": [],
+      "enabledByDefault": false,
+      "configuration": "The buyer configures the intake address, relay and separate shared secret. The relay sends the authenticated envelope to the installation over HTTPS.",
+      "responsibility": "The buyer controls sender verification, relay operation, credentials, retention and the terms of any external mail provider it selects."
     },
     {
       "name": "SendGrid",

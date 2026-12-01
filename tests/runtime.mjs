@@ -6,7 +6,36 @@ import { createServer } from 'node:net'
 import { mkdtemp, readFile, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { checkReleaseHistory } from '../scripts/release-history.mjs'
+import { checkQuestionnaire } from '../scripts/security-questionnaire.mjs'
 import { escapeHtml } from '../src/modules/operator-auth/http.mjs'
+
+function verifyReleaseHistory() {
+  const day = 86_400_000
+  const published = Date.parse('2026-10-01T00:00:00Z')
+  const release = { tag_name: 'v0.1.0', published_at: new Date(published).toISOString() }
+  const current = { releases: [release], advisories: [], fixes: [], now: published + 31 * day }
+  assert.deepEqual(checkReleaseHistory(current), [])
+  assert.ok(checkReleaseHistory({ ...current, now: published + 31 * day + 1 }).length)
+  assert.ok(checkReleaseHistory({ ...current, releases: [] }).length)
+  const advisory = { ghsa_id: 'synthetic-locket-1', state: 'published', vulnerabilities: [{ first_patched_version: { identifier: '0.1.0' } }] }
+  const fix = { ghsa: advisory.ghsa_id, fixedRelease: release.tag_name, mergedAt: new Date(published - 7 * day).toISOString() }
+  const proof = { ...current, advisories: [advisory], fixes: [fix] }
+  assert.deepEqual(checkReleaseHistory(proof), [])
+  assert.ok(checkReleaseHistory({ ...proof, fixes: [] }).length)
+  assert.ok(checkReleaseHistory({ ...proof, fixes: [{ ...fix, mergedAt: new Date(published - 7 * day - 1).toISOString() }] }).length)
+  const next = { tag_name: 'v0.2.0', published_at: new Date(published + 32 * day).toISOString() }
+  assert.ok(checkReleaseHistory({ ...current, releases: [release, next], now: published + 32 * day }).length)
+}
+
+const deploy = JSON.parse(await readFile(new URL('../deploy.json', import.meta.url)))
+const questionnaire = JSON.parse(await readFile(new URL('../security/questionnaire.json', import.meta.url)))
+verifyReleaseHistory()
+assert.deepEqual(checkQuestionnaire(deploy, questionnaire), [])
+const uncovered = { ...deploy, secrets: [...deploy.secrets, { binding: 'SYNTHETIC_NEW_CONNECTOR' }] }
+assert.ok(checkQuestionnaire(uncovered, questionnaire).length)
+assert.ok(checkQuestionnaire(deploy, { ...questionnaire, answers: { ...questionnaire.answers, backup: '' } }).length)
+console.log('OPS-001 passed: release cadence, timely security fixes and questionnaire coverage')
 
 const socket = createServer()
 await new Promise(resolve => socket.listen(0, '127.0.0.1', resolve))

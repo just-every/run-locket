@@ -5,7 +5,9 @@ import { authority, may, newAgreementPolicySql, requireRole, roleSql } from './a
 import { createRequest } from './agreements'
 import { fileInput, isDocx, isPdf, storeArtifact } from './artifacts'
 import { guardSql, runCommand, type Ctx, type Handler, type Outcome } from './commands'
+import { docxText } from './docx'
 import { guardRecordedAddresses } from './erasure-addresses'
+import { originalPdfTextPages } from './execution-comparison'
 import { canonical, fail, list, object, optionalText, Problem, sha256, sql, text, type Actor } from './model'
 import { agreementGuards, bump, visibleAgreement } from './records'
 
@@ -131,7 +133,10 @@ async function receive(env: Bindings, message: InboundMessage) {
   const primary = message.files.findIndex(file => isDocx(file) || isPdf(file))
   let reason = !message.verified ? dispositions.unverified : !actor ? dispositions.operator
     : message.parent ? parent ? null : dispositions.thread : primary < 0 ? dispositions.format : null
-  const privacy = await guardRecordedAddresses({ db, env }, { sender: message.sender, subject: message.subject, body: message.body, files: message.rawFiles })
+  const privacy = await guardRecordedAddresses({ db, env }, {
+    sender: message.sender, subject: message.subject, body: message.body, files: message.rawFiles,
+  }, () => Promise.all(message.files.map(file => isPdf(file) ? originalPdfTextPages(file.bytes)
+    : isDocx(file) ? docxText(file.bytes).catch(() => null) : null)))
 
   if (!reason && actor) {
     const handler: Handler = async c => {

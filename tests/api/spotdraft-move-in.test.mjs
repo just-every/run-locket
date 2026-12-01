@@ -3,6 +3,7 @@ import { createHash } from 'node:crypto'
 import { readFile } from 'node:fs/promises'
 import test from 'node:test'
 import { docx, file, pdf } from './files.mjs'
+import { erasureConfirmation, erasureRequest } from './erasure-fixture.mjs'
 import { installation } from './harness.mjs'
 import { exerciseScenarios } from './scenarios.mjs'
 
@@ -142,6 +143,11 @@ async function spotDraftConfirmsMetadataOn(t) {
   await viewer.command('import.spotdraft.document', attach, { error: 'FORBIDDEN' })
   await h.owner.command('import.spotdraft.document', { ...attach, executed: false }, { error: 'IMPORT_EVIDENCE' })
   await h.owner.command('import.spotdraft.document', { ...attach, file: file('invalid.pdf', Buffer.from('%PDF-invalid')) }, { error: 'FILE_TYPE' })
+  const address = 'removed-spotdraft-contact@example.test'
+  await h.owner.command('party.save', { name: 'Former SpotDraft contact', kind: 'other', email: address })
+  const erasure = await h.owner.command('person.erase.preview', erasureRequest(address))
+  await h.owner.command('person.erase', erasureConfirmation(erasure, address, []))
+  await h.owner.command('import.spotdraft.document', { ...attach, file: file('removed-contact.docx', docx([`Former contact ${address}`])) }, { error: 'ERASED_CONTACT' })
   const attached = await h.owner.command('import.spotdraft.document', attach)
   const download = await h.owner.request(`/api/locket/files/${attached.artifactId}`)
   assert.equal(download.headers.get('x-locket-sha256'), attached.sha256)
@@ -214,6 +220,11 @@ async function spotDraftBatchesResumeOr(t) {
   const first = await apply(h.owner, await findBatch(h.owner, dry.batchId))
   assert.equal(first.status, 'applying')
   assert.ok(first.job.checkpoint > 0)
+  const [partial] = (await h.owner.state()).agreements
+  assert.ok(partial, 'The first checkpoint created at least one agreement')
+  await h.owner.command('import.spotdraft.document', {
+    agreementId: partial.id, version: partial.version, executed: true, file: file('partial.pdf', pdf('Partial import original')),
+  }, { error: 'IMPORT_EVIDENCE' })
   await apply(h.owner, await findBatch(h.owner, other.batchId), { error: 'STALE' })
   const concurrent = await dryRun(h.owner, { manifest: report(900000, 1) })
   await apply(h.owner, await findBatch(h.owner, concurrent.batchId), { error: 'IMPORT_PROGRESS' })

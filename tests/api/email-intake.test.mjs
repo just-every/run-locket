@@ -222,6 +222,12 @@ async function keepsSupportingPDFsVisible(t) {
   await h.owner.command('person.erase', erasureConfirmation(preview, subjectEmail, [
     { agreementId: draft.id, action: 'delete', reason: 'request_scope' },
   ]))
+  const reentry = await relay(h, secret)({
+    from: 'owner@example.test', recipient: intakeAddress, senderVerified: true, messageId: '<new-erasure@company.example.test>',
+    attachments: [file('Contract.docx', docx(['Agreement'])), file('Appendix.pdf', appendix)],
+  })
+  assert.equal(reentry.status, 409)
+  assert.equal((await reentry.json()).error.code, 'ERASED_CONTACT')
   assert.equal((await h.owner.request('/api/locket/files/' + supporting.id)).status, 404)
 }
 

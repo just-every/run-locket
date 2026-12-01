@@ -88,7 +88,7 @@
       "executable": false
     },
     ".github/workflows/nightly-acceptance.yml": {
-      "sha256": "fd9456e828940af12b80558c75ff87368ecf6bd6f879b97506687ac29fbe9e26",
+      "sha256": "73d823756e3066684b2784798564ad9ebc466e91782e80ff2f4084ec0c194732",
       "executable": false
     },
     ".github/workflows/rer-managed.yml": {
@@ -132,7 +132,7 @@
       "executable": false
     },
     "API.md": {
-      "sha256": "101b30c526ac33a762ad42b0125504e830e2c78df4b77a471b69ec941fba0947",
+      "sha256": "733603578f745a8f9d876b43bddcebf3290ac2f53355225887b75b49e6f3632f",
       "executable": false
     },
     "base-copies.json": {
@@ -1648,7 +1648,7 @@
       "executable": false
     },
     "security/questionnaire.json": {
-      "sha256": "b4ef0260168069f1ebfa5710c10e958921a4ea42459ec5b4c5b716182ee7c534",
+      "sha256": "185aaba82e9a7e31713f18cfee9a9a16782ee16231d3725a1a11f5903434bbd9",
       "executable": false
     },
     "security/QUESTIONNAIRES.md": {
@@ -1708,7 +1708,7 @@
       "executable": false
     },
     "src/agent-door/records.ts": {
-      "sha256": "5a64d245a8441b1d8196b9548eff8644858f1fe208e3f14070093f30b23ed9ff",
+      "sha256": "6f8d5caa6434aa9fe33b05bece0deb66a2f800fe152d336f346cb67ceb4e1358",
       "executable": false
     },
     "src/agent-door/resources.ts": {
@@ -2148,7 +2148,7 @@
       "executable": false
     },
     "src/locket/email-intake.ts": {
-      "sha256": "7c3e7e9f802a29c2429f9d08cdb28984b56eb1fb4efc19bacb087dedeff76e29",
+      "sha256": "6092f83d68324fc7146e5aa5ac8841dc15a035c413d3b45c1e9af811519ea5a9",
       "executable": false
     },
     "src/locket/entities.ts": {
@@ -2272,7 +2272,7 @@
       "executable": false
     },
     "src/locket/imports/commands.ts": {
-      "sha256": "6ea0fa64802454fb211ef080c01fced8166a1bcdc02c26bcfe6a259e917500d1",
+      "sha256": "db471352cf2bc8426bc961ce76dcf45ef8b75c03171aca0bab63f6b82ae6be3f",
       "executable": false
     },
     "src/locket/imports/csv.ts": {
@@ -2316,7 +2316,7 @@
       "executable": false
     },
     "src/locket/imports/spotdraft-document.ts": {
-      "sha256": "a24a5df0fd9dcc7c67533e5a0bd11e33883f528cdee17e1f986971e9ef22bc36",
+      "sha256": "b1158e358f2fc4e53c11b3ae1a348245efaf69aa1ed94aec99c735f0ff1b4ca0",
       "executable": false
     },
     "src/locket/imports/spotdraft.ts": {
@@ -5960,7 +5960,7 @@
       "executable": false
     },
     "tests/api/email-intake.test.mjs": {
-      "sha256": "dfe3817630bbb7139166e0c636036367e8e9bca0bc52ca6d42e88711f1c3a939",
+      "sha256": "7a83f84d71787c77ac58f89755a7a595142f971d2730e1afee47d6d3aec63f6c",
       "executable": false
     },
     "tests/api/enterprise-move-fixture.mjs": {
@@ -6044,7 +6044,7 @@
       "executable": false
     },
     "tests/api/ironclad-dashboard-csv.test.mjs": {
-      "sha256": "92afc32c7297d106abee178dc8f62549443acabad85b535917cd235b2cd9f4d3",
+      "sha256": "3d9fc6f3957c540407760cd51035b0ac36067339a153e5244ab7f1df13141ec1",
       "executable": false
     },
     "tests/api/ironclad-inheritance-journey.mjs": {
@@ -6228,7 +6228,7 @@
       "executable": false
     },
     "tests/api/spotdraft-move-in.test.mjs": {
-      "sha256": "1aeed8a367608e709d569f8c00ae5c8f64e5b6c695e9d79d9a3a256e588ea84d",
+      "sha256": "36bdff5a4b68c6053a82ca7c3f0ee787d4dd9830aa976b0cad4bac1cc4b9f489",
       "executable": false
     },
     "tests/api/us-defaults.test.mjs": {
@@ -6632,7 +6632,7 @@
       "executable": false
     },
     "tests/runtime.mjs": {
-      "sha256": "5519554f403c77f60cd6ffcf0277e33aea6b5c6402ba4c33a94569abf9d4b2fb",
+      "sha256": "e1a156902a7fb8dab91df0701a6c90abd3684b47355ca7435a1ebba2080255d8",
       "executable": false
     },
     "tsconfig.json": {

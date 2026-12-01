@@ -1,7 +1,8 @@
 import { may, requireRole } from '../access'
-import { DOCX, PDF, fileInput, isDocx, isPdf, readArtifactBytes, storeArtifact } from '../artifacts'
+import { DOCX, PDF, encodeBase64, fileInput, isDocx, isPdf, readArtifactBytes, storeArtifact } from '../artifacts'
 import type { Ctx, Handler } from '../commands'
 import { docxText } from '../docx'
+import { guardRecordedAddresses } from '../erasure-addresses'
 import { pdfPageTexts, quotedPage } from '../execution-comparison'
 import { fail, integer, object, sha256, sql, text } from '../model'
 import { queuePdfRendition } from '../pdf-renditions'
@@ -18,16 +19,21 @@ export const attachSpotDraftDocument: Handler = async (c, p) => {
   if (a.status !== 'imported' || !source || a.current_version_id !== source.id) {
     fail('STATUS', 'Attach the original to an imported SpotDraft agreement still on its report version.', 409)
   }
+  const applied = sql(`EXISTS(SELECT 1 FROM ik_provenance p JOIN lk_import_batches b ON b.job_id=p.job_id
+    WHERE p.target_kind='agreement' AND p.target_id=? AND p.reversed=0 AND b.kit=? AND b.status='applied'
+      AND json_extract(b.preview,'$.undoing') IS NOT 1)`, a.id, SPOTDRAFT)
+  if (!(await c.db.prepare(`SELECT 1 WHERE ${applied.sql}`).bind(...applied.params).first())) {
+    fail('IMPORT_EVIDENCE', 'Finish applying the SpotDraft report before attaching an original.', 409)
+  }
   if (p.executed !== true) fail('IMPORT_EVIDENCE', 'Confirm that this is the executed agreement before attaching it as evidence.', 409)
   const file = fileInput(p.file)
   const pdf = isPdf(file)
   if (!pdf && !isDocx(file)) fail('FILE_TYPE', 'The original agreement must be a PDF or DOCX file.', 415)
   file.mediaType = pdf ? PDF : DOCX
-  if (pdf) {
-    const pages = await pdfPageTexts(file.bytes).catch(() => [])
-    if (pages.length === 0) fail('FILE_TYPE', 'The original PDF could not be read.', 415)
-  }
+  const pages = pdf ? await pdfPageTexts(file.bytes).catch(() => []) : null
+  if (pages?.length === 0) fail('FILE_TYPE', 'The original PDF could not be read.', 415)
   const body = pdf ? null : await docxText(file.bytes)
+  const privacy = await guardRecordedAddresses(c, { filename: file.filename, base64: encodeBase64(file.bytes), text: pages ?? body })
   const hash = await sha256(file.bytes)
   const available = sql(`NOT EXISTS(SELECT 1 FROM lk_artifacts
     WHERE (sha256=? AND role IN ('original','signed')) OR (source_system=? AND source_id=?))`, hash, SPOTDRAFT, source.sourceId)
@@ -43,7 +49,7 @@ export const attachSpotDraftDocument: Handler = async (c, p) => {
   return {
     allowed: may.imports,
     result: { versionId: id, artifactId: artifact.id, sha256: hash },
-    checks: [...agreementGuards(c, a, p), available],
+    checks: [...agreementGuards(c, a, p), applied, available, ...privacy],
     writes: [
       ...artifact.writes,
       sql('INSERT INTO lk_versions VALUES(?,?,?,?,?,?,?,?,?,?,?,?)',

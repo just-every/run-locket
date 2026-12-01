@@ -14,7 +14,6 @@ export type NativeRecord = Record<string, unknown>
 
 const agreementFields = ['id','reference','title','type','party_id','value_cents','currency','owner_id','requester_id','status','restricted','needed_by','start_date','timezone','parent_id','relation','current_version_id','entity_id','created_at','updated_at','version']
 const project = (row: NativeRecord, fields: string[]) => Object.fromEntries(fields.filter(key => Object.hasOwn(row, key)).map(key => [key, row[key]]))
-export const projectAgreement = (row: NativeRecord) => project(row, agreementFields)
 
 /** Use the exact native workspace visibility and field projection, then select a
  * single record. Never return opaque provider, queue or credential state. */
