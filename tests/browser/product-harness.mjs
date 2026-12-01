@@ -37,6 +37,7 @@ export async function clickCommand(page, button, type) {
   ])
   const receipt = await response.json()
   assert.equal(receipt.ok, true, `${type} returned ${receipt.error?.code ?? response.status()}`)
+  await page.locator('main[aria-busy="false"]').waitFor()
   return receipt.result
 }
 

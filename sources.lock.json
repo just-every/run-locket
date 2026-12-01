@@ -6316,7 +6316,7 @@
       "executable": false
     },
     "tests/browser/enterprise-move-in.spec.ts": {
-      "sha256": "dc3d6516e942cbe6eb7f4891293d4eef51139aeb0a82f3f3ff5c6220171afcfd",
+      "sha256": "2106995916dd22a85cada9afb4c1fabc46166699d0e5280ac8cabc11abe921a0",
       "executable": false
     },
     "tests/browser/entities.spec.ts": {
@@ -6336,7 +6336,7 @@
       "executable": false
     },
     "tests/browser/execution-comparison.spec.ts": {
-      "sha256": "d3b26691a9a1b45162f00eaab65fc9ac4267f67bbec83ebfd688221251ea5453",
+      "sha256": "9fb9bf468e8188adf4044238d604b44d79299202b3b236deea16cf663fc950a4",
       "executable": false
     },
     "tests/browser/families.spec.ts": {
@@ -6452,7 +6452,7 @@
       "executable": false
     },
     "tests/browser/product-harness.mjs": {
-      "sha256": "9c48772f1c8fa4f6cd72b427e0d6ef1b71823dec59c685085e24bfe3a1099675",
+      "sha256": "a9000096cea9eeba2a7482b61ed8d974b07ae01cd321a59b3fcf4e9c40d662dc",
       "executable": false
     },
     "tests/browser/proposal-pricing-journey.mjs": {
@@ -6524,7 +6524,7 @@
       "executable": false
     },
     "tests/browser/runtime.mjs": {
-      "sha256": "345115b709245249fedbb8cbbb2e9a214ce79f2adede8274ea61810baa8c4cb0",
+      "sha256": "2cffef81138691c80c0cf1fb98c919e96f3130eb5187b8c6e64e906d94e816d8",
       "executable": false
     },
     "tests/browser/saved-views.spec.ts": {

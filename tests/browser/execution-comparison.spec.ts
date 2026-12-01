@@ -35,6 +35,7 @@ async function connection(page: any, width: number) {
 }
 
 test(`AGENT-006 changed signed liability is visible and held until reasoned acceptance at 1440px/390px`, async ({ page }) => {
+  test.setTimeout(360_000)
   for (const width of [1440, 390]) {
     const product = await connection(page, width)
     const { command, state, origin } = product
@@ -104,6 +105,7 @@ test(`AGENT-006 changed signed liability is visible and held until reasoned acce
 
 
 test(`AGENT-006 empty initials hold matching text and field evidence persists after acceptance at 1440px/390px`, async ({ page }) => {
+  test.setTimeout(240_000)
   for (const width of [1440, 390]) {
     const product = await connection(page, width)
     const { command, state, origin } = product

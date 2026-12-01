@@ -2,7 +2,7 @@ import { test, expect } from '@playwright/test'
 import { mkdir, mkdtemp, writeFile, rm } from 'node:fs/promises'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
-import { productPage } from './product-harness.mjs'
+import { clickCommand, productPage } from './product-harness.mjs'
 import { enterpriseFixture } from '../api/enterprise-move-fixture.mjs'
 
 test.use({ignoreHTTPSErrors:true})
@@ -30,7 +30,7 @@ test('MOVE-003 reviews editable source mappings, applies original custody and sh
       const root=join(directory,kit)
       for(const [path,bytes] of Object.entries(f.files)){const target=join(root,path);await mkdir(join(target,'..'),{recursive:true});await writeFile(target,bytes as Uint8Array)}
       await form.getByLabel('Documents folder',{exact:true}).setInputFiles(root)
-      await form.getByRole('button',{name:'Review source',exact:true}).click()
+      await clickCommand(page, form.getByRole('button',{name:'Review source',exact:true}), 'import.preview')
       await expect(page.getByText(/30 source records · 0 to import/)).toBeVisible()
       await expect(page.getByText(/Unmapped fields:/)).toContainText('Business Unit')
       await page.reload();await expect(page.getByRole('button',{name:'Review revised mapping',exact:true})).toBeVisible({timeout:30_000})
@@ -44,7 +44,7 @@ test('MOVE-003 reviews editable source mappings, applies original custody and sh
       await mappings.getByLabel('File role '+Object.keys(f.files)[0],{exact:true}).selectOption('version')
       await mappings.getByLabel('Documents in supporting_files',{exact:true}).selectOption('attachment')
       await snapshot(kit+'-mapping')
-      await mappings.getByRole('button',{name:'Review revised mapping',exact:true}).click()
+      await clickCommand(page, mappings.getByRole('button',{name:'Review revised mapping',exact:true}), 'import.remap')
       await expect(page.getByText('30 source records · 29 to import · 1 missing evidence · 0 duplicates · 0 unsigned or skipped',{exact:true})).toBeVisible()
       await expect(page.getByText(/Files without records:/)).toContainText('orphan.pdf')
       await snapshot(kit+'-review')

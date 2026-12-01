@@ -38,10 +38,18 @@ export async function setupBrowser(root, port) {
     OWNER_EMAIL: 'owner@example.test',
     CLICKWRAP_SIGNING_KEY: clickwrapKey,
   }), { mode: 0o600, flag: 'wx' })
+  const setup = () => command(join(root, 'node_modules/.bin/rer'), [
+    'setup', '--answers', '.acceptance-answers.json', '--non-interactive', '--port', String(port), '--no-queue', '--json',
+  ], root)
   try {
-    await command(join(root, 'node_modules/.bin/rer'), [
-      'setup', '--answers', '.acceptance-answers.json', '--non-interactive', '--port', String(port), '--no-queue', '--json',
-    ], root)
+    try {
+      await setup()
+    } catch (error) {
+      // Setup can fail while stopping its temporary app after the owner was
+      // claimed. Resume with the same saved answers and require setup-ready.
+      if (!error.message.includes('Your application is running locally failed (Error).')) throw error
+      await setup()
+    }
   } finally {
     await rm(answers, { force: true })
   }
