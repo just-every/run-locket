@@ -494,6 +494,7 @@ try {
   const notification = (await state()).notifications.items.find(n => !n.read_at)
   assert.ok(notification, 'NOTIFY-001 has a current event before export')
   await running.cmd('notification.read', { id: notification.id })
+  const webhooks = (await state()).lifecycleWebhooks
   const before = await (await running.request('/api/locket/export')).json()
   const eventRows = before.records.agent_door_events
   const events = eventRows.map(row => JSON.parse(row.event))
@@ -533,7 +534,6 @@ try {
   assert.deepEqual([JSON.parse(portableReport.citation).page, JSON.parse(portableReport.citation).quote], [2, report])
   const portableInsurance = before.records.lk_obligations.find(o => o.id === insuranceId)
   assert.deepEqual([portableInsurance.owner_id, portableInsurance.evidence, portableInsurance.status], ['', 'file', 'proposed'])
-  const webhooks = (await state()).lifecycleWebhooks
   assert.equal(webhooks.endpoint, endpoint)
   assert.ok(webhooks.deliveries.length > 0, 'INT-002 creates deliveries in the source installation')
   assert.ok(before.records.lk_lifecycle_webhook_deliveries.some(d => ['queued', 'retrying'].includes(d.status)), 'INT-002 source has unsent deliveries')
@@ -553,10 +553,18 @@ try {
   running = null
   const archive = join(parent, 'installation.rer')
   await command(source, ['export', '--output', archive, '--no-queue'])
+  // The minute trigger can record another webhook attempt while the source
+  // stops. Compare those tables against the actual archive cutoff.
+  const stoppedRecords = { lk_audit: [], lk_connection_health: [], lk_lifecycle_webhook_deliveries: [] }
   for await (const record of fileRecords(archive)) {
-    if (record.kind !== 'manifest') continue
-    assert.ok(record.excludedTables.includes('lk_personal_calendars'))
-    assert.ok(!record.tables.some(table => table.name === 'lk_personal_calendars'))
+    if (record.kind === 'manifest') {
+      assert.ok(record.excludedTables.includes('lk_personal_calendars'))
+      assert.ok(!record.tables.some(table => table.name === 'lk_personal_calendars'))
+    } else if (record.kind === 'part') {
+      for (const item of record.items) {
+        if (item.kind === 'row' && Object.hasOwn(stoppedRecords, item.table)) stoppedRecords[item.table].push(item.row)
+      }
+    }
   }
   await command(destination, ['import', '--input', archive, '--yes', '--no-queue'])
   // Compare portable rows before setup and sign-in update local auth settings.
@@ -570,16 +578,16 @@ try {
   const restoredRelay = await relayFor(destination, p2)
   running = await start(destination, p2)
   assert.equal((await running.request('/api/locket/state', 'GET', undefined, oldSession)).status, 401, 'restored operator evidence does not restore the source session')
+  const after = await (await running.request('/api/locket/export')).json()
   const restoredWebhooks = (await state()).lifecycleWebhooks
   assert.equal(restoredWebhooks.endpoint, null, 'INT-002 requires fresh webhook consent after restore')
   assert.deepEqual(restoredWebhooks.deliveries.map(d => d.id).sort(), webhooks.deliveries.map(d => d.id).sort(), 'INT-002 retains delivery history')
   assert.ok(restoredWebhooks.deliveries.every(d => !['queued', 'retrying', 'sending'].includes(d.status)), 'INT-002 restored history cannot dispatch')
   assert.equal((await running.request(subscriptionPath)).status, 404, 'restore requires a fresh subscription')
   assert.equal((await running.request(calendarPath, 'GET', undefined, '')).status, 404, 'the source link has no access to the restored installation')
-  const after = await (await running.request('/api/locket/export')).json()
   assert.deepEqual(after.records.agent_door_events, eventRows, 'BASE-AGENT-010 event IDs, payloads and cursor sequence survive restore')
   const ids = rows => [...rows].sort((x, y) => String(x.id ?? x.operator_id ?? x.agreement_id).localeCompare(String(y.id ?? y.operator_id ?? y.agreement_id)))
-  for (const table of Object.keys(before.records)) assert.deepEqual(ids(after.records[table]), ids(before.records[table]), `${table.startsWith('lk_notification') || table === 'lk_person_preferences' ? 'NOTIFY-001 ' : ''}${table} restored exactly`)
+  for (const [table, expected] of Object.entries({ ...before.records, ...stoppedRecords })) assert.deepEqual(ids(after.records[table]), ids(expected), `${table.startsWith('lk_notification') || table === 'lk_person_preferences' ? 'NOTIFY-001 ' : ''}${table} restored exactly`)
   assert.deepEqual(after.files.map(f => [f.id, f.sha256, f.base64]).sort(), before.files.map(f => [f.id, f.sha256, f.base64]).sort(), 'every file restored byte for byte')
   const restoredSearch = after.importJournal.find(j => j.batchId === search.batchId)
   assert.deepEqual(Buffer.from(restoredSearch.originals[0].original.base64, 'base64'), searchCsv)
