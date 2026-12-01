@@ -43,9 +43,13 @@ export async function compareExecutionPdf(approved: Uint8Array, signed: Uint8Arr
   return { ...out, status: out.differences.length ? 'changed' : 'matched' }
 }
 
-/** The signed PDF's page texts, or null when any page has no readable text (OCR is not available). */
-export async function readablePages(bytes: Uint8Array): Promise<string[] | null> {
-  try { const result = await pages(bytes); return result.length && result.every(page => normalized(page)) ? result : null }
+/** Preserve page numbers when a caller can use readable pages alongside blank ones. */
+export async function readablePages(bytes: Uint8Array, { allowBlankPages = false } = {}): Promise<string[] | null> {
+  try {
+    const result = await pages(bytes)
+    const readable = allowBlankPages ? result.some(page => normalized(page)) : result.length && result.every(page => normalized(page))
+    return readable ? result : null
+  }
   catch { return null }
 }
 
