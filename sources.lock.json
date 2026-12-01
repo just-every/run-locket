@@ -116,7 +116,7 @@
       "executable": false
     },
     "ACCEPTANCE.md": {
-      "sha256": "2485096ced6ccfcf43ff608bc110192f6196f63f41dade41202f7e7f524e11fd",
+      "sha256": "811dc53423bb84081da5578af09ba85d5d259b2140dd3ccaf649a2d873ff0389",
       "executable": false
     },
     "agent-surface.json": {
@@ -144,7 +144,7 @@
       "executable": false
     },
     "CONTRACT.md": {
-      "sha256": "0ad8d1624ce654839b6fc759b595eefc373fe156fb8063413c3ed15eed88093a",
+      "sha256": "fd8d511d64b82b5dd2cd9ecb48dfe44fbb9d4dca95bbd53f29edd1a23fc50b34",
       "executable": false
     },
     "DEMO.md": {
@@ -2588,7 +2588,7 @@
       "executable": false
     },
     "src/locket/search-passages.ts": {
-      "sha256": "a0913cb62742a835ce7c56e587a2fa2f9cb260b5377e68605740eddaad45132e",
+      "sha256": "71f80d7e39bbbbd08b58f02d766d54f6e7438cec692979e25d44e27493bf7217",
       "executable": false
     },
     "src/locket/service-level-claims.ts": {
@@ -5672,7 +5672,7 @@
       "executable": false
     },
     "src/ui/versions.tsx": {
-      "sha256": "2876e5231cacb634fead65eae9fecbd2a155e0a340abc783c8b04d6c3dad136a",
+      "sha256": "6971e7f379951f267270a20276275122404e12b423a0354e8eaa36d4e7c24432",
       "executable": false
     },
     "src/ui/vite-assets.d.ts": {
@@ -6284,7 +6284,7 @@
       "executable": false
     },
     "tests/browser/search.spec.ts": {
-      "sha256": "da83e02f76d7171d7f58556da6349cd670c176d5b42322ae4d5283c03d75742b",
+      "sha256": "0fb8f52d695d39389a73f0a1a2422e682d49aa645671f782bed0b7e2173c7abf",
       "executable": false
     },
     "tests/browser/service-levels.spec.ts": {

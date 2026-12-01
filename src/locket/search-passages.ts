@@ -27,10 +27,11 @@ export function pdfSearchPassages(renditions:PdfRendition[],versions:{id:string;
  return renditions.filter(r=>['ready','partial'].includes(r.status)).flatMap(r=>{
   const version=versions.find(v=>v.id===r.version_id)
   if(!version)return []
+  const reading = r.pages.some(page => page.ocr) ? { readingRevision: r.revision } : {}
   return searchPassages([{...version,text:r.text}],query).flatMap(hit=>{
    const page=r.pages.find(p=>p.status==='available'&&hit.start>=p.start&&hit.end<=p.end)
    const position=page?.anchors.find(a=>a.start<=hit.start&&a.end>=hit.end)
-   return page&&position?[{...hit,renditionId:r.id,...(r.pages.some(p=>p.ocr)?{readingRevision:r.revision}:{}),artifactId:r.artifact_id,sourceSha256:r.source_sha256,versionDigest:r.version_digest,page:page.page,position}]:[]
+   return page&&position?[{...hit,renditionId:r.id,...reading,artifactId:r.artifact_id,sourceSha256:r.source_sha256,versionDigest:r.version_digest,page:page.page,position}]:[]
   })
  })
 }
