@@ -41,7 +41,7 @@ export function normalizeRecords(raw: unknown, dashboardCsv = false): IroncladRe
     const row: IroncladRecord = {
       id: string(csv ? columns['record id'] : r.id), workflowId: string(csv ? columns['workflow id'] : (r.source as any)?.type === 'workflow' ? (r.source as any).workflowId : r.workflowId),
       name: string(csv ? columns['record name'] : r.name), type: named(csv ? columns['record type'] : r.recordType ?? r.type),
-      status: string(csv ? columns.status ?? columns.stage : r.status), properties: Object.fromEntries(Object.entries(properties)),
+      status: string(csv ? (dashboardCsv ? columns.stage : columns.status ?? columns.stage) : r.status), properties: Object.fromEntries(Object.entries(properties)),
       attachments: csv ? split(columns.attachments ?? columns['attachment filenames']) : Array.isArray(attachments) ? attachments.map(a => typeof a === 'string' ? a : string(a.path ?? a.filename ?? a.name)) : Object.values(attachments as object).map((a: any) => string(a.path ?? a.filename ?? a.name)),
       parentId: string(csv ? columns['parent record id'] ?? columns['parent id'] : r.parentId ?? identity(parents[0])),
       relation: string(csv ? columns.relation : r.relation ?? (r.parentLinkType === 'amendment' ? 'amends' : parents[0]?.relation)),
@@ -149,7 +149,7 @@ const defaults: Record<string, string> = {
   'agreement date': 'effective_date', agreementDate: 'effective_date', 'expiration date': 'end_date', expirationDate: 'end_date',
   'auto-renewal type': 'renewal_type', autoRenewalType: 'renewal_type', 'renewal term length': 'renewal_term_months', renewalTermLength: 'renewal_term_months',
   'number of renewals': 'renewals_allowed', numberOfRenewals: 'renewals_allowed', 'notice days': 'notice_days', noticeDays: 'notice_days',
-  counterpartyName: 'counterparty', counterparty: 'counterparty', 'counterparty name': 'counterparty', 'contract value': 'value', contractValue: 'value', title: 'title',
+  counterpartyName: 'counterparty', counterparty: 'counterparty', 'contract value': 'value', contractValue: 'value', title: 'title',
 }
 export function mappingCatalogue(input: IroncladInput, supplied?: unknown) {
   const eligible = input.records.filter(r => !r.issue)
@@ -158,7 +158,7 @@ export function mappingCatalogue(input: IroncladInput, supplied?: unknown) {
   const typeMap = object(raw.types ?? {}), propertyMap = object(raw.properties ?? {})
   const mapping: IroncladMapping = {
     types: Object.fromEntries(types.map(t => [t, string(typeMap[t]) || (/amend/i.test(t) ? 'amendment' : /order/i.test(t) ? 'order_form' : /nda/i.test(t) ? 'nda' : 'other')])),
-    properties: Object.fromEntries(properties.map(k => [k, string(propertyMap[k]) || defaults[k] || defaults[k.toLowerCase()] || 'unmapped'])),
+    properties: Object.fromEntries(properties.map(k => [k, string(propertyMap[k]) || (input.metadataOnly && k.toLowerCase() === 'counterparty name' ? 'counterparty' : defaults[k] || defaults[k.toLowerCase()]) || 'unmapped'])),
   }
   for (const t of Object.values(mapping.types)) if (!agreementTypes.includes(t as any)) fail('IRONCLAD_MAPPING', 'Choose a Locket agreement type for each source type.')
   for (const target of Object.values(mapping.properties)) if (!['unmapped', 'skip', ...propertyTargets].includes(target) && !target.startsWith('custom:')) fail('IRONCLAD_MAPPING', 'Choose a Locket field, a custom field or skip.')

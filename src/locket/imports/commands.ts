@@ -200,7 +200,7 @@ const applyImport: Handler = async (c, p) => {
   if (batch.status !== 'previewed') fail('STATUS', `This batch is already ${batch.status}.`, 409)
   if (p.fingerprint !== batch.fingerprint) fail('FINGERPRINT', 'Apply exactly the dry run you reviewed (its fingerprint did not match).', 409)
   const checks = reviewedChecks(batch)
-  for(const check of checks)if(!await c.db.prepare(`SELECT 1 WHERE ${check.sql}`).bind(...check.params).first())fail('STALE','Our entity or custom field definitions changed since this dry run. Review a new dry run before applying.',409)
+  for(const check of checks)if(!await c.db.prepare(`SELECT 1 WHERE ${check.sql}`).bind(...check.params).first())fail('STALE','A reviewed entity, field, counterparty or source record changed since this dry run. Review a new dry run before applying.',409)
   const originals=await readD1ImportOriginals(batch.job_id,importContext(c,batch.id,batch.kit,checks))
   c.erasureChecks=[...await refuseErasedAddress(c,'import.apply',{originals}),sql('EXISTS(SELECT 1 FROM lk_import_batches WHERE id=? AND version=? AND status=?)',batch.id,batch.version,'previewed')]
   const reviewed = parse<any>(batch.preview)

@@ -5,6 +5,36 @@ import {productPage} from './product-harness.mjs'
 import {ironcladArchive,entity,passage} from '../fixtures/ironclad/archive.mjs'
 
 test.use({ignoreHTTPSErrors:true,locale:'en-US',timezoneId:'America/New_York'})
+
+test('owner imports an Ironclad Dashboard CSV through Imports', async ({ page }) => {
+  const p = await productPage(page)
+  try {
+    await page.goto(p.origin + '/app#imports')
+    await page.getByLabel('Move-in kit', { exact: true }).selectOption('ironclad-records')
+    await page.getByLabel('Ironclad source', { exact: true }).selectOption('metadata')
+    await page.getByLabel('Batch name', { exact: true }).fill('Dashboard CSV cutover')
+    await page.getByLabel('Dashboard CSV', { exact: true }).setInputFiles('tests/fixtures/ironclad/dashboard-records.csv')
+    await page.getByRole('button', { name: 'Inspect Ironclad source', exact: true }).click()
+    const mapping = page.getByRole('region', { name: 'Ironclad mapping' })
+    await mapping.getByLabel('Property: Region', { exact: true }).selectOption('skip')
+    await mapping.getByRole('button', { name: 'Review Ironclad dry run', exact: true }).click()
+    await expect(page.getByText('Identical Record Id and values already appear in this export.')).toBeVisible()
+    await expect(page.getByText('Invalid source rows')).toBeVisible()
+    expect((await p.state()).agreements).toHaveLength(0)
+    await page.getByRole('button', { name: 'Apply this dry run (12 agreements)', exact: true }).click()
+    const batch = async () => (await p.state()).imports.find((item: any) => item.source_label === 'Dashboard CSV cutover')
+    while ((await batch())?.status === 'previewed') {
+      const progress = page.getByRole('button', { name: /Continue reviewed import/ })
+      if (!await progress.isVisible()) break
+      await progress.click()
+    }
+    await expect.poll(async () => (await batch())?.status).toBe('applied')
+    expect((await p.state()).agreements).toHaveLength(12)
+  } finally {
+    await p.close()
+  }
+})
+
 test('MOVE-002 owner reviews editable Ironclad mappings, imports fifty originals and cites terms before current-term scheduling',async({page})=>{
   test.setTimeout(300_000)
   const p=await productPage(page,{width:1440,bindings:{TEST_NOW:String(Date.parse('2026-10-29T12:00:00Z'))}})

@@ -2184,7 +2184,7 @@
       "executable": false
     },
     "src/locket/imports/commands.ts": {
-      "sha256": "0712f9fca36089bb5b04d93f807583f48aed1b2e7f11e3f9ed0ff69d47c59985",
+      "sha256": "95fa25a6e34b3306d758ed282889f5c8673454c901fa3afc7f58dcff791dca5e",
       "executable": false
     },
     "src/locket/imports/csv.ts": {
@@ -2212,7 +2212,7 @@
       "executable": false
     },
     "src/locket/imports/ironclad.ts": {
-      "sha256": "5609aa3e5182e2ae6b39ae5d3d925597f75e2fa08005caf03cb5dcb65b087200",
+      "sha256": "0a1de61aec1d2e2d31b63cb0111cab1a34069477bc301720661013d8d4c492d0",
       "executable": false
     },
     "src/locket/imports/spreadsheet.ts": {
@@ -2328,7 +2328,7 @@
       "executable": false
     },
     "src/locket/obligations.ts": {
-      "sha256": "0a2ebddffd69ae9633fc97ba8ada7d1e165638c336dfc4d063666ea5647ff94c",
+      "sha256": "2c9e530b97db6caccd620c615a6d0d45c8e9493fe6df21ceba22bed763bb7b0b",
       "executable": false
     },
     "src/locket/outcome-report-data.ts": {
@@ -5376,7 +5376,7 @@
       "executable": false
     },
     "src/ui/imports.tsx": {
-      "sha256": "b7d428d0901a1604362266957c99152ef2637453531d57ef1c2c58baac06e3a6",
+      "sha256": "904bc72c34bc962e4bce4bb36e760ac89c71c7c968be9e83f095f67bf36e0497",
       "executable": false
     },
     "src/ui/installation.tsx": {
@@ -5840,7 +5840,7 @@
       "executable": false
     },
     "tests/api/ironclad-dashboard-csv.test.mjs": {
-      "sha256": "38d7b8a917a421549866519ff92f0ea7f792d67f0b7da49a5eb99d7828f893d6",
+      "sha256": "72d9836aa73d78563ccb1d4ef5cc5b6447bad1b2e0e9895caeba52cded58a0c5",
       "executable": false
     },
     "tests/api/ironclad-inheritance-journey.mjs": {
@@ -6124,7 +6124,7 @@
       "executable": false
     },
     "tests/browser/ironclad-move-in.spec.ts": {
-      "sha256": "bdc43e4560022810376b19cb59648df48d2b940323e8210fac5ecb00f3d1ef4e",
+      "sha256": "dabdde58f9b3e858ecc601bc568cedbaf9a8e35aef972829cc0296cf08fa33f8",
       "executable": false
     },
     "tests/browser/journey.spec.ts": {

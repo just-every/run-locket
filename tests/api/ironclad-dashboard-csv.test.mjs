@@ -71,6 +71,7 @@ test('Ironclad Dashboard CSV imports reviewed metadata with repeatable, company-
   assert.equal(byRecord('rec-011').title, 'Cloud services,\nPhase II')
   const leapDay = state.terms.find(term => term.agreement_id === byRecord('rec-010').id && term.key === 'effective_date')
   assert.deepEqual([leapDay.value, leapDay.status], ['2024-02-29', 'proposed'])
+  await a.owner.command('term.decide', { agreementId: leapDay.agreement_id, termId: leapDay.id, decision: 'confirm', citation: { quote: 'Effective February 29', page: 1 } }, { error: 'IMPORT_EVIDENCE' })
   assert.equal((await search(a.owner, 'wf-003'))[0].id, akari.id)
 
   const duplicate = await a.owner.command('import.preview', { ...input, entityId: otherEntityId })
