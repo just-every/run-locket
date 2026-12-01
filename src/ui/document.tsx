@@ -57,6 +57,7 @@ export function DocumentPage({ state, a, base, shown: sourceShown, passage, lock
   const ocr = historical
     ? <p className="lk-note">Earlier PDF reading. <a href={versionHref}>Open current reading</a></p>
     : latest && (!passage.start || rendition) && <PdfOcrPanel key={latest.id} rendition={latest} state={state} locket={locket}
+      currentReadingHref={pinned ? versionHref : undefined}
       onCorrection={() => { if (pinned) window.location.hash = versionHref }} />
   const shown=useMemo(()=>rendition?{...sourceShown,text:rendition.text}:passage.renditionId?{...sourceShown,text:null}:sourceShown,[sourceShown,rendition,passage.renditionId])
   const marked = useRedline(rendition?null:base, shown)

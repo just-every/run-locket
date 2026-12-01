@@ -732,7 +732,9 @@ Read tools retain native visibility. Native resource adapters remain internal an
 `legacy.import`, `request.create` and `version.upload` queue PDFs for embedded-text
 reading. The minute trigger reads the stored bytes and saves page progress.
 When that pass finishes, agreement editors can run English OCR in their browser
-on pages without embedded text. The browser fetches the original, checks its
+from the current document reading on pages without embedded text. A run saves
+each page as it finishes. Stopping it leaves remaining pages available for the
+next run. The browser fetches the original, checks its
 SHA-256 and rasterizes and recognizes the page locally. The installation serves
 the worker and language data and receives the recognized lines, bounding boxes
 and confidence. Unsupported or unreadable pages report why they have no text.

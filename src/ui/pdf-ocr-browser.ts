@@ -15,25 +15,35 @@ async function sourceBytes(url: string, signal: AbortSignal) {
  return response.arrayBuffer()
 }
 
+async function withAbort<T>(signal: AbortSignal, operation: Promise<T>): Promise<T> {
+ let stop!: () => void
+ const aborted = new Promise<never>((_, reject) => {
+  stop = () => reject(signal.reason)
+  if (signal.aborted) stop()
+  else signal.addEventListener('abort', stop, { once: true })
+ })
+ try {
+  return await Promise.race([aborted, operation])
+ } finally {
+  signal.removeEventListener('abort', stop)
+ }
+}
+
 async function startOcrWorker(signal: AbortSignal) {
  const deadline = AbortSignal.any([signal, AbortSignal.timeout(30_000)])
  deadline.throwIfAborted()
  let fail!: (reason: unknown) => void
  const failure = new Promise<never>((_, reject) => { fail = reject })
- const stop = () => fail(deadline.reason)
- deadline.addEventListener('abort', stop, { once: true })
  const langPath = new URL('.', new URL(englishUrl, window.location.origin)).href
  const startup = createWorker('eng', OEM.LSTM_ONLY, {
   workerPath: ocrWorkerUrl, corePath: ocrCoreUrl, langPath, workerBlobURL: false, cacheMethod: 'none',
   errorHandler: error => fail(new Error(String(error))),
  })
  try {
-  return await Promise.race([startup, failure])
+  return await withAbort(deadline, Promise.race([startup, failure]))
  } catch (error) {
   void startup.then(worker => worker.terminate(), () => {})
   throw error
- } finally {
-  deadline.removeEventListener('abort', stop)
  }
 }
 
@@ -57,14 +67,14 @@ export async function recognizePdfPages(
  })
  let worker: Awaited<ReturnType<typeof createWorker>> | undefined
  try {
-  const pdf = await task.promise
+  const pdf = await withAbort(signal, task.promise)
   signal.throwIfAborted()
   worker = await startOcrWorker(signal)
-  await worker.setParameters({ tessedit_pageseg_mode: PSM.AUTO, user_defined_dpi: '216' })
+  await withAbort(signal, worker.setParameters({ tessedit_pageseg_mode: PSM.AUTO, user_defined_dpi: '216' }))
   for (const number of pages) {
    signal.throwIfAborted()
    onProgress(number)
-   const page = await pdf.getPage(number)
+   const page = await withAbort(signal, pdf.getPage(number))
    const canvas = document.createElement('canvas')
    try {
     const size = page.getViewport({ scale: 1 })
@@ -72,9 +82,14 @@ export async function recognizePdfPages(
     const viewport = page.getViewport({ scale })
     canvas.width = Math.ceil(viewport.width)
     canvas.height = Math.ceil(viewport.height)
-    await page.render({ canvas, viewport, annotationMode: AnnotationMode.DISABLE }).promise
+    const render = page.render({ canvas, viewport, annotationMode: AnnotationMode.DISABLE })
+    try {
+     await withAbort(signal, render.promise)
+    } finally {
+     if (signal.aborted) render.cancel()
+    }
     signal.throwIfAborted()
-    const { data } = await worker.recognize(canvas, {}, { blocks: true })
+    const { data } = await withAbort(signal, worker.recognize(canvas, {}, { blocks: true }))
     signal.throwIfAborted()
     const lines = (data.blocks ?? []).flatMap(block => block.paragraphs.flatMap(paragraph => paragraph.lines)).flatMap(line => {
      const text = line.text.trim()

@@ -15,8 +15,8 @@ function readingBinding(rendition: PdfRendition) {
  }
 }
 
-export function PdfOcrPanel({ rendition, state, locket, onCorrection }: {
- rendition: PdfRendition; state: LocketState; locket: Locket; onCorrection: () => void
+export function PdfOcrPanel({ rendition, state, locket, currentReadingHref, onCorrection }: {
+ rendition: PdfRendition; state: LocketState; locket: Locket; currentReadingHref?: string; onCorrection: () => void
 }) {
  const [progress, setProgress] = useState('')
  const [error, setError] = useState('')
@@ -24,7 +24,7 @@ export function PdfOcrPanel({ rendition, state, locket, onCorrection }: {
  useEffect(() => () => controller.current?.abort(), [])
  const editable = can(state, 'owner', 'counsel', 'approver', 'requester')
  const candidates = rendition.pages.filter(isOcrCandidate)
- const read = rendition.pages.filter(page => page.ocr?.lines.length)
+ const read = rendition.pages.filter(page => page.ocr)
  if ((!editable || !candidates.length) && !read.length && !progress && !error) return null
 
  const start = async () => {
@@ -37,8 +37,10 @@ export function PdfOcrPanel({ rendition, state, locket, onCorrection }: {
   try {
    const { recognizePdfPages } = await import('./pdf-ocr-browser')
    await recognizePdfPages(rendition, candidates.map(page => page.page), active.signal, async (page, reading) => {
+    if (active.signal.aborted) return false
     const result = await locket.run('pdf.ocr.record', { ...readingBinding(rendition), revision, page, ...reading })
     if (result) revision = result.revision
+    else if (!active.signal.aborted) await locket.refresh()
     return !!result
    }, page => setProgress(`Recognizing page ${page} of ${rendition.total_pages}…`))
   } catch (cause) {
@@ -51,7 +53,9 @@ export function PdfOcrPanel({ rendition, state, locket, onCorrection }: {
 
  return <section className="lk-panel" aria-label="On-device PDF OCR">
   {editable && candidates.length > 0 && <p>Recognize English text on {candidates.length} scanned {candidates.length === 1 ? 'page' : 'pages'} in this browser.</p>}
-  {editable && candidates.length > 0 && !progress && <button className="lk-small" type="button" disabled={locket.busy} onClick={() => void start()}>Run on-device OCR</button>}
+  {editable && candidates.length > 0 && !progress && (currentReadingHref
+   ? <a href={currentReadingHref}>Open current reading to run OCR</a>
+   : <button className="lk-small" type="button" disabled={locket.busy} onClick={() => void start()}>Run on-device OCR</button>)}
   {progress && <p role="status">{progress} <button className="lk-small" type="button" onClick={() => controller.current?.abort()}>Stop OCR</button></p>}
   {error && <p role="alert">{error}</p>}
   {read.map(page => <OcrPage key={page.page} page={page} rendition={rendition} state={state} locket={locket}
@@ -68,8 +72,8 @@ function OcrPage({ page, rendition, state, locket, editable, onCorrection }: {
  return <details className="lk-disclosure">
   <summary>Page {page.page} OCR · {reading.confidence}% machine confidence{reading.corrections.length > 0 && ' · corrected'}</summary>
   <p><a href={originalPdfPage(rendition.artifact_id, page.page)} target="_blank" rel="noreferrer">View original page {page.page}</a></p>
-  <div style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{page.text}</div>
-  {editable && <Form key={`${line}-${rendition.revision}`} busy={locket.busy} submit="Save OCR correction" onSubmit={async data => {
+  {lines.length ? <div style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{page.text}</div> : <p>No text recognized.</p>}
+  {editable && lines.length > 0 && <Form key={`${line}-${rendition.revision}`} busy={locket.busy} submit="Save OCR correction" onSubmit={async data => {
    if (await locket.run('pdf.ocr.correct', {
     ...readingBinding(rendition), page: page.page, line,
     previous: lines[line].text, text: value(data, 'text'), reason: value(data, 'reason'),

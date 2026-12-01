@@ -61,8 +61,14 @@ export async function erasurePlan(c:Ctx,email:string,token:string){
  }
 
  for(const[table,columns]of Object.entries(erasureFields)){
-  const rows=(await c.db.prepare(`SELECT * FROM ${table}`).all<any>()).results
+  const pdfRenditions=table==='lk_pdf_renditions'
+  const rows=(await c.db.prepare(`SELECT * FROM ${table}${pdfRenditions?' ORDER BY id':''}`).all<any>()).results
   scope.push([table,rows.length]);checks.push(sql(`(SELECT COUNT(*) FROM ${table})=?`,rows.length))
+  // An OCR write can introduce the subject into a previously unrelated row
+  // after the scan. Fence all PDF revisions, including rows with no patch.
+  if(pdfRenditions)checks.push(sql(
+   "(SELECT json_group_array(json_array(id,revision)) FROM (SELECT id,revision FROM lk_pdf_renditions ORDER BY id))=?",
+   json(rows.map(r=>[r.id,r.revision]))))
   for(const r of rows)patch(table,r,Object.fromEntries(columns.filter(k=>typeof r[k]==='string').map(k=>[k,scrub(r[k])])))
  }
  scope.push(['lk_parties',parties.length]);checks.push(sql('(SELECT COUNT(*) FROM lk_parties)=?',parties.length))

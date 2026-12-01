@@ -222,6 +222,11 @@ test('REPO-002 scanned PDF OCR passages are scoped, cited to page 14 and correct
  assert.equal(confirmed.status, 'confirmed')
  assert.equal(JSON.parse(confirmed.citation).readingRevision, hit.readingRevision)
  assert.equal(JSON.parse(confirmed.citation).page, 14)
+ const archive = await (await h.owner.request('/api/locket/export')).json()
+ const archived = archive.records.lk_pdf_renditions.find(row => row.id === current.id)
+ assert.deepEqual(JSON.parse(archived.pages), current.pages)
+ assert.equal(archived.revision, current.revision)
+ assert.equal(archived.source_sha256, digest)
 
  const url = '/api/locket/files/' + hit.artifactId
  const original = await h.owner.request(url)
@@ -233,4 +238,26 @@ test('REPO-002 scanned PDF OCR passages are scoped, cited to page 14 and correct
  assert.deepEqual(await query(viewer, 'Aurora escrow'), [])
  assert.ok(!(await viewer.state()).pdfRenditions.some(r => r.id === rendition.id))
  assert.equal((await viewer.request(url + '?inline=1')).status, 404)
+
+ const { erasureSubject, erasureRequest, erasureConfirmation } = await import('./erasure-fixture.mjs')
+ await h.owner.command('party.save', { name: 'Synthetic privacy contact', kind: 'supplier', email: erasureSubject.email, contacts: [erasureSubject] })
+ const beforeOcr = await h.owner.command('person.erase.preview', erasureRequest())
+ const personalReading = { ...reading, revision: correctedReading.revision, page: 15, lines: [{ ...line, text: erasureSubject.email }] }
+ await h.owner.command('pdf.ocr.record', personalReading)
+ await h.owner.command('person.erase', erasureConfirmation(beforeOcr, erasureSubject.email, []), { error: 'STALE' })
+ const latestPreview = await h.owner.command('person.erase.preview', erasureRequest())
+ await h.owner.command('person.erase', erasureConfirmation(latestPreview, erasureSubject.email, []))
+ const erased = (await h.owner.state()).pdfRenditions.find(row => row.id === current.id)
+ assert.equal(erased.status, 'erased')
+ assert.deepEqual(erased.pages, [])
+ assert.deepEqual(await query(h.owner, 'Aurora escrow'), [])
+ assert.deepEqual(Buffer.from(await (await h.owner.request(url)).arrayBuffer()), bytes)
+
+ const secondScan = await h.owner.command('legacy.import', nativePdfImport(await scannedPdf({ mixed: true }), 'another synthetic scan'))
+ await h.scheduled(Date.now())
+ const other = (await h.owner.state()).pdfRenditions.find(row => row.agreement_id === secondScan.id)
+ await h.owner.command('pdf.ocr.record', {
+  ...personalReading, agreementId: secondScan.id, renditionId: other.id, revision: other.revision,
+  sourceSha256: other.source_sha256, versionDigest: other.version_digest,
+ }, { error: 'ERASED_CONTACT' })
 })

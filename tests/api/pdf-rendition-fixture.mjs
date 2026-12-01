@@ -30,7 +30,7 @@ export async function scannedPdf({ mixed = false } = {}) {
  const font = mixed ? await pdf.embedFont(StandardFonts.Helvetica) : null
  for (let number = 1; number <= 20; number++) {
   const page = pdf.addPage([612, 792])
-  if (number === 14 || !font) page.drawImage(number === 14 ? special : ordinary, { x: 42, y: 600, width: 528, height: 141 })
+  if (number === 14 || number === 15 || !font) page.drawImage(number === 14 ? special : ordinary, { x: 42, y: 600, width: 528, height: 141 })
   else page.drawText(`Ordinary embedded provision ${number}.`, { x: 50, y: 720, size: 14, font })
  }
  return Buffer.from(await pdf.save({ useObjectStreams: true }))
