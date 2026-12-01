@@ -47,6 +47,7 @@ export const insertClause: Handler = async (c, p) => {
   const digest = await versionDigest({ agreementId: a.id, number, files: [{ role: 'original', sha256: artifact.sha256 }], text: body, fields })
   return {
     allowed: may.intake, result: { versionId: id, number, digest, clauseLibrary: fields.clauseLibrary },
+    events: [{ type: 'version.changed', agreementId: a.id, versionId: id }],
     writes: [...artifact.writes,
       sql('INSERT INTO lk_versions VALUES(?,?,?,?,?,?,?,?,?,?,?,?)', id, a.id, number, 'upload', `${clause.title}: ${variant.label}`, null, json(fields), body, 'person', digest, c.actor.id, c.now),
       bump(c, a, 'current_version_id=?, status=?', id, a.status === 'imported' ? 'draft' : statusAfterChange(a)),

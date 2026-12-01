@@ -215,7 +215,10 @@ const createRequest: Handler = async (c, p) => {
   return {
     allowed: may.intake,
     result: { id, reference, versionId: version?.id ?? null },
-    events: [{ type: 'request.created', agreementId: id }],
+    events: [
+      { type: 'request.created', agreementId: id },
+      ...(version ? [{ type: 'version.changed' as const, agreementId: id, versionId: version.id }] : []),
+    ],
     writes,
     checks: entity ? [...checks, sql('EXISTS(SELECT 1 FROM lk_entities WHERE id=?)', entity.id)] : [...checks, sql('NOT EXISTS(SELECT 1 FROM lk_entities)')],
     audit: [...(p.chatLaunch?[{action:'request.chat',agreementId:id,summary:'Created through a signed Slack launch as the current mapped Locket person; native form and route checks applied.'}]:[]),{ action: 'request.create', agreementId: id, summary: `Requested ${title} with ${party.name}${entity ? ` for ${entity.legal_name}` : ''}; ${amountWords(value)}; ${zone}` }],
