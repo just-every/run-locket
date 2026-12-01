@@ -29,6 +29,7 @@ export function Terms({ state, a, locket }: { state: LocketState; a: Row; locket
   const obligations = state.obligations.filter(o => o.agreement_id === a.id)
   const renewal = renewalOf(state, a.id)
   const confirmer = can(state, 'owner', 'counsel', 'approver')
+  const proposer = confirmer || can(state, 'requester')
   const people = state.operators.filter(o => o.status === 'active')
   if (!effective) return <Empty>Terms and obligations are confirmed against the executed agreement. This one is not executed yet.</Empty>
   return (
@@ -41,7 +42,7 @@ export function Terms({ state, a, locket }: { state: LocketState; a: Row; locket
       {a.type==='supplier'&&<ServiceLevels state={state} a={a} locket={locket} />}
       {a.type==='supplier'&&<ServicePerformance state={state} agreement={a} locket={locket} />}
       <section className="lk-panel">
-        <div className="lk-panel-head"><h2>Terms</h2>{renewal && <span className="lk-muted">Notice deadline <span className="lk-nowrap">{deadline(renewal.deadline_at, renewal.timezone)}</span></span>}</div>
+        <div className="lk-panel-head"><h2>Terms</h2>{renewal && renewal.deadline_at > 0 && <span className="lk-muted">Notice deadline <span className="lk-nowrap">{deadline(renewal.deadline_at, renewal.timezone)}</span></span>}</div>
         <table className="lk-table">
           <thead><tr><th>Term</th><th>Value</th><th>Evidence</th><th>Status</th><th><span className="lk-visually-hidden">Actions</span></th></tr></thead>
           <tbody>
@@ -57,10 +58,8 @@ export function Terms({ state, a, locket }: { state: LocketState; a: Row; locket
           </tbody>
         </table>
         {terms.length === 0 && <Empty>No terms yet. Propose them with the clause they come from.</Empty>}
-        {can(state, 'owner', 'counsel', 'approver', 'requester') && (
-          <details className="lk-disclosure">
-            <summary>Suggest renewal terms from signed PDF</summary>
-            <p className="lk-muted">Find explicit dates, renewal terms and notice periods in the signed PDF. Review each cited suggestion before confirming it.</p>
+        {proposer && (
+          <div className="lk-row-actions">
             <button type="button" className="lk-small" disabled={busy} onClick={async () => {
               const result = await run('term.suggest-renewal', { agreementId: a.id, version: a.version })
               if (!result) return
@@ -68,10 +67,10 @@ export function Terms({ state, a, locket }: { state: LocketState; a: Row; locket
               else if (result.status === 'unreadable') locket.setNotice('The signed PDF does not have readable text on every page. You can propose terms manually.')
               else if (!result.count) locket.setNotice('No new explicit renewal terms found. Review the signed PDF to add any missing values.')
               else locket.setNotice(`${result.count} renewal term ${result.count === 1 ? 'suggestion is' : 'suggestions are'} ready for review.`)
-            }}>Suggest renewal terms</button>
-          </details>
+            }}>Suggest renewal terms from signed PDF</button>
+          </div>
         )}
-        {can(state, 'owner', 'counsel', 'approver', 'requester') && (
+        {proposer && (
           <details className="lk-disclosure">
             <summary>Propose or correct a term</summary>
             <Form busy={busy} submit="Propose term" onSubmit={async (data, form) => {

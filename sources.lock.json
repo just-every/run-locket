@@ -116,7 +116,7 @@
       "executable": false
     },
     "ACCEPTANCE.md": {
-      "sha256": "2e3577670b4544fd8c69316f7013ee31c86246eaddc9479dcd64637caab19b3c",
+      "sha256": "9cf1421b951d5a64bfefa07324de2fb610a6f099a3dc133cf91ef3f45f115295",
       "executable": false
     },
     "agent-surface.json": {
@@ -132,7 +132,7 @@
       "executable": false
     },
     "API.md": {
-      "sha256": "c7e1f9854db543bc0a185524eec6828c3252c5e1f07bb60681b9cb80ebd529f5",
+      "sha256": "2053d265b8a9ffeea5fddb54ae89788bf00be5f5f9263cbcab0c56437415f574",
       "executable": false
     },
     "base-copies.json": {
@@ -144,7 +144,7 @@
       "executable": false
     },
     "CONTRACT.md": {
-      "sha256": "3f8f574c053bfe2477f49858172570dd307c6e6f106077edbb67649144d40ce5",
+      "sha256": "fb6d4bbcfb9ffb0821541f880c7a2f4cfdc5eb0a3f91c10ce4949d13ca843f8e",
       "executable": false
     },
     "DEMO.md": {
@@ -176,7 +176,7 @@
       "executable": false
     },
     "docs/CLAIMS.md": {
-      "sha256": "cc3d06ecb83f294f48d221344ca4c91a0a7819e384b11918e866ba3158cd72c5",
+      "sha256": "6416cc126c499b4e3d0474d03213ca0e87c5dd515412ee5f948e0b54200e3976",
       "executable": false
     },
     "docs/getting-started.md": {
@@ -1992,7 +1992,7 @@
       "executable": false
     },
     "src/locket/commands.ts": {
-      "sha256": "c678346259160f8e2dd745048ed1bbb6f091877b396f5cfb9abf187e8cc052cf",
+      "sha256": "5d01f296506bc61ee98885ea0fbdf44b2054f6131ca016517c25532ee3dac5ec",
       "executable": false
     },
     "src/locket/comment-threads.ts": {
@@ -2260,7 +2260,7 @@
       "executable": false
     },
     "src/locket/lifecycle.ts": {
-      "sha256": "1e3f46fdbec625838caad6a507b84c7e91443fd7ae786973cf50bad8bbf5d6c6",
+      "sha256": "7668c837b2b11efcc5c60d0ba65504ed16807b04530d09d98e6aa5aff008ce7b",
       "executable": false
     },
     "src/locket/mail-webhook.d.ts": {
@@ -2328,7 +2328,7 @@
       "executable": false
     },
     "src/locket/obligations.ts": {
-      "sha256": "0a2ebddffd69ae9633fc97ba8ada7d1e165638c336dfc4d063666ea5647ff94c",
+      "sha256": "13d4e899381d25bb5a8218f73c936fe027cbfa20ded35115a59a4bab90fda949",
       "executable": false
     },
     "src/locket/outcome-report-data.ts": {
@@ -2485,6 +2485,10 @@
     },
     "src/locket/renewal-notice-guard.ts": {
       "sha256": "c49255806dca37c5641cfaf4adda5ce63726aa489f4e1920467d6ea1b5841022",
+      "executable": false
+    },
+    "src/locket/renewal-suggestions.ts": {
+      "sha256": "ecbe372e2c94606fc384a54c6b966504f3cd46f276c48463fb6d3703cc6b27f3",
       "executable": false
     },
     "src/locket/report-dispatch.ts": {
@@ -5652,7 +5656,7 @@
       "executable": false
     },
     "src/ui/terms.tsx": {
-      "sha256": "7c3d905b5caacdec021e8ed7e1533575a1d517aa733b96a15e2fa93c650e52f9",
+      "sha256": "8cdbc755651fdbb4cb3e90ee1eaeed26b5c546b2d4a28023dfd07140b1dac03e",
       "executable": false
     },
     "src/ui/tooltip.tsx": {
@@ -5824,7 +5828,7 @@
       "executable": false
     },
     "tests/api/flows.test.mjs": {
-      "sha256": "9056e8ae31330322af659b073bf8d22e6f61a883a34821037dde45b25d9db798",
+      "sha256": "d9e64cc2e4d1408f3e16e773a7e29eb060d57416eace432508243ea1e8583370",
       "executable": false
     },
     "tests/api/harness.mjs": {
@@ -5921,6 +5925,10 @@
     },
     "tests/api/renewal-brief-fixture.mjs": {
       "sha256": "2c31b08c8eb6fbed402e45e4ecec52d52febd2784d48073eecbfadc612f6192e",
+      "executable": false
+    },
+    "tests/api/renewal-pdf-fixture.mjs": {
+      "sha256": "e5527ca2ba4bc581e006c214c369c2c6818a1f7de1ddb7976be1ae6e2d4ae881",
       "executable": false
     },
     "tests/api/report-fixture.mjs": {
@@ -6221,6 +6229,10 @@
     },
     "tests/browser/renewal-lifecycle.spec.ts": {
       "sha256": "0625b66fec5ed9cae39450e1bc5f1e98b26b14830804be3a6d17cd029639c440",
+      "executable": false
+    },
+    "tests/browser/renewal-suggestions.spec.ts": {
+      "sha256": "46651b239173d6d23e5e942d2fa755ef7ec5376a86128f8132229f350b80e0c2",
       "executable": false
     },
     "tests/browser/reports.spec.ts": {

@@ -21,7 +21,7 @@ function explicitDate(text: string): string | null {
 }
 
 const renewalType = new Map<string, string>([
-  ['fixed', 'fixed'], ['fixed term', 'fixed'], ['no automatic renewal', 'fixed'],
+  ['fixed', 'fixed'], ['fixed term', 'fixed'], ['non-renewing', 'fixed'],
   ['automatic', 'auto_renew'], ['automatic renewal', 'auto_renew'], ['auto-renewal', 'auto_renew'],
   ['optional', 'optional'], ['optional renewal', 'optional'], ['evergreen', 'evergreen'],
 ])
@@ -45,8 +45,8 @@ export function renewalSuggestions(pages: string[]): RenewalSuggestion[] {
         candidates.set(key, matches)
       }
       const interval = (value: number, min: number, max: number) => value >= min && value <= max ? String(value) : null
-      const effective = /^(?:effective date\s*:|(?:this|the) agreement (?:is |becomes )?effective (?:as of|on)\b)\s*(.*)$/i.exec(clause)
-      const end = /^(?:(?:initial )?(?:end|expiration|expiry) date\s*:|(?:this|the) (?:agreement|initial term) (?:shall |will )?(?:ends?|expires?) on\b)\s*(.*)$/i.exec(clause)
+      const effective = /^(?:effective date\s*:|(?:this|the) agreement (?:is |becomes |shall be |will be )?effective (?:as of|on)\b)\s*(.*)$/i.exec(clause)
+      const end = /^(?:(?:initial )?(?:end|expiration|expiry) date\s*:|(?:this|the) (?:agreement|(?:initial )?term) (?:shall |will )?(?:ends?|expires?) on\b)\s*(.*)$/i.exec(clause)
       if (effective) add('effective_date', explicitDate(effective[1]))
       if (end) add('end_date', explicitDate(end[1]))
 

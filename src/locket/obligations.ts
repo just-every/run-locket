@@ -9,7 +9,7 @@ import { notificationWrites } from './notifications'
 // proposes drives a deadline until a person confirms it against the signed text.
 // Preparing or approving a notice is never evidence that it was sent.
 import { may, requireRole } from './access'
-import { fileInput, PDF, readArtifactBytes, storeArtifact } from './artifacts'
+import { fileInput, isPdf, readArtifactBytes, storeArtifact } from './artifacts'
 import { quotedPage, readablePages } from './execution-comparison'
 import type { Ctx, Handler } from './commands'
 import { renewalSuggestions } from './renewal-suggestions'
@@ -101,14 +101,14 @@ async function suggestionSource(c: Ctx, a: AgreementRow): Promise<SuggestionSour
     SELECT f.id AS signedArtifactId, f.sha256 AS sourceSha256, e.id AS executionId, e.imported
     FROM lk_executions e JOIN lk_artifacts f ON f.id=e.signed_artifact_id AND f.agreement_id=e.agreement_id
     LEFT JOIN lk_packages p ON p.id=e.package_id
-    WHERE e.agreement_id=? AND f.media_type=? AND
+    WHERE e.agreement_id=? AND
       ((e.imported=0 AND e.status IN ('reconciled','accepted') AND p.version_id=?)
         OR (e.imported=1 AND f.version_id=?))
     UNION ALL
     SELECT f.id, f.sha256, NULL, f.imported FROM lk_artifacts f
-    WHERE f.agreement_id=? AND f.version_id=? AND f.media_type=? AND f.role='original' AND f.imported=1
+    WHERE f.agreement_id=? AND f.version_id=? AND f.role='original' AND f.imported=1
       AND json_extract(f.provenance,'$.signedStatus')='stated signed by importer'
-    LIMIT 2`).bind(a.id, PDF, a.current_version_id, a.current_version_id, a.id, a.current_version_id, PDF).all<SuggestionSource>()
+    LIMIT 2`).bind(a.id, a.current_version_id, a.current_version_id, a.id, a.current_version_id).all<SuggestionSource>()
   return source.results.length === 1 ? source.results[0] : null
 }
 
@@ -147,7 +147,9 @@ const suggestRenewalTerms: Handler = async (c, p) => {
   const source = await suggestionSource(c, a)
   if (!source) return { ...outcome, result: { status: 'no_signed_pdf', count: 0 } }
   checks.push(suggestionSourceCheck(a, source))
-  const pages = await readablePages(await readArtifactBytes(c.db, source.signedArtifactId))
+  const bytes = await readArtifactBytes(c.db, source.signedArtifactId)
+  if (!isPdf({ bytes })) return { ...outcome, result: { status: 'no_signed_pdf', count: 0 } }
+  const pages = await readablePages(bytes)
   if (!pages) return { ...outcome, result: { status: 'unreadable', count: 0 } }
   const existing = (await c.db.prepare('SELECT key, value, status FROM lk_terms WHERE agreement_id=?')
     .bind(a.id).all<{ key: string; value: string; status: string }>()).results
