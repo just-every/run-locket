@@ -71,14 +71,36 @@ async function docuSignArchiveMoveIn(t) {
   const counsel = await h.invite('counsel@example.test', 'counsel')
   const { payload, files } = await archive()
   await counsel.command('import.preview', payload, { error: 'FORBIDDEN' })
+  await h.owner.command('installation.settings', { version: 0, timezone: 'America/Los_Angeles', rollNoticeDeadlines: false })
   const dry = await h.owner.command('import.preview', payload)
   assert.deepEqual(dry.counts, { rows: 5, import: 2, skip: 1, duplicate: 1, missing: 1, withoutCertificate: 1, orphanFiles: 1, bytes: Object.values(files).reduce((n, b) => n + b.length, 0) })
   let s = await h.owner.state()
   assert.equal(s.agreements.length, 0, 'a dry run writes no agreements')
   const batch = s.imports.find(b => b.id === dry.batchId)
-  const rows = JSON.parse(batch.preview).rows
+  const { rows, retainedColumns } = JSON.parse(batch.preview)
+  assert.deepEqual(retainedColumns, ['Sender Name', 'Sent On'])
   assert.equal(rows.find(r => r.envelopeId === NDA).counterparty, 'ridgeway-fixture.example')
   assert.match(rows.find(r => r.status === 'Sent').notes.join(' '), /Only completed envelopes/)
+
+  const report = (headings, row) => ({ ...payload, manifest: file('edge.csv', Buffer.from(headings + '\n' + row)) })
+  const columns = 'Envelope ID,Subject,Status,Completed On,Recipient Email,Agreement Type,Notice Days'
+  const data = `${MSA},Example,Completed,2026-01-01,recipient@example.test,Tenant type,one week`
+  await h.owner.command('import.preview', report(columns + ',Subject', data + ',Duplicate title'), { error: 'MANIFEST_COLUMNS' })
+  const edge = await h.owner.command('import.preview', report(columns, data))
+  const [edgeRow] = JSON.parse((await h.owner.state()).imports.find(item => item.id === edge.batchId).preview).rows
+  assert.equal(edgeRow.outcome, 'import')
+  assert.equal(edgeRow.recipients[0].email, 'recipient@example.test')
+  assert.match(edgeRow.notes.join(' '), /Notice Days is invalid/)
+  assert.match(edgeRow.notes.join(' '), /type is unfamiliar/)
+  const names = await h.owner.command('import.preview', report(columns + ',Recipient Name', data.replace('recipient@example.test', 'recipient@example.test;second@example.test') + ',;Second Person'))
+  const [namesRow] = JSON.parse((await h.owner.state()).imports.find(item => item.id === names.batchId).preview).rows
+  assert.deepEqual(namesRow.recipients, [{ name: 'recipient@example.test', email: 'recipient@example.test' }, { name: 'Second Person', email: 'second@example.test' }])
+  const different = await h.owner.command('import.preview', report(columns + ',Recipient Name', data + ',Person <another@example.test>'))
+  assert.equal(different.counts.missing, 1)
+  const ambiguous = await h.owner.command('import.preview', { ...report(columns, data), files: [
+    ...payload.files, { path: `${MSA}/Other Certificate.pdf`, base64: pdf('Other certificate').toString('base64') },
+  ] })
+  assert.equal(ambiguous.counts.missing, 1)
 
   await h.owner.command('import.apply', { batchId: batch.id, version: batch.version, fingerprint: 'not-the-reviewed-one' }, { error: 'FINGERPRINT' })
   await h.owner.command('import.apply', { batchId: batch.id, version: batch.version, fingerprint: batch.fingerprint })
@@ -86,6 +108,7 @@ async function docuSignArchiveMoveIn(t) {
   assert.equal(s.agreements.length, 2)
   const msa = s.agreements.find(a => a.title.includes('Harbour'))
   assert.equal(msa.status, 'imported')
+  assert.equal(msa.timezone, 'America/Los_Angeles')
   assert.equal(msa.type, 'supplier')
   assert.equal(s.parties.find(p => p.id === msa.party_id).name, 'Harbour Supplies Pty Ltd')
   const execution = s.executions.find(e => e.agreement_id === msa.id)

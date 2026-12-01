@@ -1,3 +1,5 @@
+import { importParties } from './reviewed-parties'
+import { importTimezone } from './timezone'
 import { readD1ImportOriginals, createD1ImportJob, planD1Import, canonicalJson, sha256 as kitSha256, type SourceBundle, type TargetEffect } from '../../modules/import-kit/src/d1/index'
 import { requireRole, may } from '../access'
 import { amount } from '../agreements'
@@ -43,9 +45,9 @@ export const previewEnterprise: Handler = async (c, p) => {
   if (!table.header.length || table.header.some(h => !h) || new Set(table.header).size !== table.header.length) fail('MANIFEST_COLUMNS', 'Use distinct nonempty column headings.')
   if(table.header.length>250 || table.rows.some(r=>Object.values(r).some(v=>v.length>4000)))fail('IMPORT_LIMIT','Use at most 250 columns and metadata values no longer than 4000 characters.',413)
   if (table.rows.length > 100) fail('IMPORT_LIMIT', 'Select at most 100 records per reviewed batch.', 413)
-  const fields = await customFields(c.db), checks = [...customFieldChecks(fields), entity
-    ? sql('EXISTS(SELECT 1 FROM lk_entities WHERE id=? AND version=?)', entity.id, entity.version)
-    : sql('NOT EXISTS(SELECT 1 FROM lk_entities)')]
+  const { timezone, checks } = await importTimezone(c.db, entity)
+  const fields = await customFields(c.db)
+  checks.push(...customFieldChecks(fields))
   const supplied = p.mapping === undefined ? {} : object(p.mapping, 'mapping')
   const mapping: Record<string, string> = Object.create(null)
   const assigned = new Set(Object.values(supplied))
@@ -72,8 +74,7 @@ export const previewEnterprise: Handler = async (c, p) => {
   const unmapped = table.header.filter(h => mapping[h] === 'unmapped'), used = new Set<string>(), ids = new Map<string, string>(), seen = new Set<string>(), digests = new Set<string>()
   const rows: Row[] = [], planned = new Map<string, TargetEffect[]>()
   const batchId = crypto.randomUUID()
-  const existingParties = (await c.db.prepare('SELECT id,lower(name) AS name,version,merged_into FROM lk_parties').all<{id:string;name:string;version:number;merged_into:string|null}>()).results
-  const parties = new Map<string,string>(), partySnapshots = new Map<string,unknown>()
+  const parties = await importParties(c)
   for (const [index, raw] of table.rows.entries()) {
     const values = Object.fromEntries(Object.entries(mapping).filter(([, target]) => !['unmapped', 'skip'].includes(target)).map(([column, target]) => [target, raw[column] ?? '']))
     const id = values.id || (searchExport ? values.code : '') || ''
@@ -174,25 +175,7 @@ export const previewEnterprise: Handler = async (c, p) => {
     source.records.push({ namespace: kit, kind: 'agreement', sourceId, payload: JSON.parse(JSON.stringify(r)), payloadHash: kitSha256(canonicalJson(r)), artifactHash: input.manifest.sha256, location: { artifact: input.manifest.filename, row: r.row } })
     if (r.outcome !== 'import') continue
     const effects: TargetEffect[] = [], id = ids.get(r.sourceId)!, versionId = crypto.randomUUID()
-    const partyName = r.counterparty.toLowerCase()
-    let partyId = parties.get(partyName)
-    if (!partyId) {
-      let existing = existingParties.find(p => p.name === partyName)
-      const chain = new Set<string>()
-      while (existing) {
-        if (chain.has(existing.id)) fail('IMPORT_PARTY', 'A counterparty merge chain needs review.', 409)
-        chain.add(existing.id); partySnapshots.set(existing.id, existing)
-        if (!existing.merged_into) { partyId = existing.id; break }
-        existing = existingParties.find(p => p.id === existing!.merged_into)
-        if (!existing) fail('IMPORT_PARTY', 'A merged counterparty is unavailable; review it before importing.', 409)
-      }
-      if (!partyId) {
-        partyId = crypto.randomUUID()
-        partySnapshots.set(partyId, {id:partyId,name:partyName,version:null})
-        effects.push({ targetKind: 'party', targetId: partyId, value: { id: partyId, name: r.counterparty, kind: 'other', tax_id: null, tax_id_kind: null, email: null, created_by: c.actor.id, created_at: c.now, version: 1 } })
-      }
-      parties.set(partyName, partyId)
-    }
+    const partyId = parties.resolve(r.counterparty, effects)
     const docs = r.documents as Row[], signed = docs.find(d => d.role === 'signed'), certificate = docs.find(d => d.role === 'certificate'), versions: Row[] = []
     const artifactEffects: TargetEffect[] = []
     for (const d of docs) {
@@ -211,22 +194,13 @@ export const previewEnterprise: Handler = async (c, p) => {
     const versionFields = { enterpriseImport: { kit, sourceId: r.sourceId, code: r.code, batch: batchId,
       ...(searchExport ? { source: 'search-export', status: r.status || null, row: r.row, manifestSha256: input.manifest.sha256 } : {}) } }
     effects.push({ targetKind: 'agreement', targetId: id, value: {
-      agreement: { id, reference: agreementReference(id), title: r.subject, type: r.type, party_id: partyId, value_cents: null, currency: 'USD', owner_id: c.actor.id, requester_id: c.actor.id, status: 'imported', restricted: restricted ? 1 : 0, needed_by: null, start_date: null, timezone: entity?.timezone ?? 'America/New_York', entity_id: entity?.id ?? null, parent_id: r.parentSourceId ? ids.get(r.parentSourceId) : null, relation: r.parentSourceId ? r.relation : null, origin: 'legacy', current_version_id: versionId, created_at: c.now, updated_at: c.now, version: 1 },
+      agreement: { id, reference: agreementReference(id), title: r.subject, type: r.type, party_id: partyId, value_cents: null, currency: 'USD', owner_id: c.actor.id, requester_id: c.actor.id, status: 'imported', restricted: restricted ? 1 : 0, needed_by: null, start_date: null, timezone, entity_id: entity?.id ?? null, parent_id: r.parentSourceId ? ids.get(r.parentSourceId) : null, relation: r.parentSourceId ? r.relation : null, origin: 'legacy', current_version_id: versionId, created_at: c.now, updated_at: c.now, version: 1 },
       version: { id: versionId, agreement_id: id, number: 1, kind: 'imported', label: `Imported ${kit} ${r.sourceId}${r.code && r.code !== r.sourceId ? ' / ' + r.code : ''}`, template_version_id: null, fields: json(versionFields), text: null, text_source: 'none', digest: signed?.sha256 ?? await versionDigest({ agreementId: id, number: 1, files: [], text: null, fields: versionFields }), created_by: c.actor.id, created_at: c.now }, versions,
       execution: signed ? { id: crypto.randomUUID(), agreement_id: id, package_id: null, provider: kit, envelope_id: r.sourceId, signed_artifact_id: signed.artifactId, certificate_artifact_id: certificate?.artifactId ?? null, signers: '[]', executed_on: '', imported: 1, checks: json([{ check: 'imported', ok: true, detail: 'Source marked signed; imported history only. Signers and legal validity remain unverified.' }]), status: 'needs_review', resolution: null, resolved_by: null, recorded_by: c.actor.id, recorded_at: c.now } : null, terms,
     } as any }, ...artifactEffects)
     planned.set(sourceId, effects)
   }
-  // One bounded predicate covers every reused party and merge alias. It is
-  // repeated in each atomic import-kit write, including resumed chunks.
-  checks.push(sql(`NOT EXISTS(SELECT 1 FROM json_each(?) expected WHERE
-    CASE WHEN json_extract(expected.value,'$.version') IS NULL THEN
-      EXISTS(SELECT 1 FROM lk_parties p WHERE
-        (lower(p.name)=json_extract(expected.value,'$.name') AND p.id<>json_extract(expected.value,'$.id')) OR
-        (p.id=json_extract(expected.value,'$.id') AND (p.version<>1 OR p.merged_into IS NOT NULL)))
-    ELSE NOT EXISTS(SELECT 1 FROM lk_parties p WHERE p.id=json_extract(expected.value,'$.id')
-      AND p.version=json_extract(expected.value,'$.version')
-      AND p.merged_into IS json_extract(expected.value,'$.merged_into')) END)`, json([...partySnapshots.values()])))
+  checks.push(...parties.checks())
   const context = importContext(c, batchId, kit)
   // Field definitions and referenced typed identities are repeated at each native write.
   c.erasureChecks = [...(c.erasureChecks ?? []), ...checks]

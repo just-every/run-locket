@@ -1,8 +1,9 @@
+import { importParties } from './reviewed-parties'
+import { importTimezone } from './timezone'
 import { canonicalJson, sha256 as kitSha256, type SourceBundle, type TargetEffect } from '../../modules/import-kit/src/d1/index'
 import { encodeBase64, fileInput, MAX_FILE_BYTES } from '../artifacts'
 import type { Ctx } from '../commands'
 import { entityForNewAgreement } from '../entities'
-import { installationSettings } from '../installation'
 import { agreementReference, bool, fail, json, sha256, sql, text, type Sql } from '../model'
 import { versionDigest } from '../records'
 import { MAX_METADATA_BYTES, MAX_REPOSITORY_FILES, readRepositoryDocument, repositoryMetadata, REPOSITORY_ZIP, reviewedMetadata, type RepositoryZipReport, type RepositoryZipRow } from './repository-zip'
@@ -32,12 +33,7 @@ export async function planRepositoryZip(c: Ctx, p: Record<string, unknown>, batc
   const { byPath: metadata, unmappedColumns } = manifest ? repositoryMetadata(manifest.bytes)
     : { byPath: new Map<string, Record<string, string>>(), unmappedColumns: [] }
   const entity = await entityForNewAgreement(c, p)
-  const settings = entity ? null : await installationSettings(c.db)
-  const zone = entity?.timezone ?? settings!.timezone
-  const checks = [entity
-    ? sql('(SELECT version FROM lk_entities WHERE id=?)=?', entity.id, entity.version)
-    : sql('NOT EXISTS(SELECT 1 FROM lk_entities)')]
-  if (settings) checks.push(sql("COALESCE((SELECT version FROM lk_installation_settings WHERE id='installation'),0)=?", settings.version))
+  const { timezone: zone, checks } = await importTimezone(c.db, entity)
   const originals = await Promise.all((manifest ? [archive, manifest] : [archive]).map(async file => ({
     name: file.filename, sha256: await sha256(file.bytes), size: file.bytes.length,
     original: { status: 'available' as const, base64: encodeBase64(file.bytes) },
@@ -59,8 +55,7 @@ export async function planRepositoryZip(c: Ctx, p: Record<string, unknown>, batc
     .bind(json(documents.map(file => file.digest))).all<{ sha256: string }>()).results.map(row => row.sha256))
   const seen = new Set<string>()
   const retained = new Set(originals.map(original => json([original.name, original.sha256])))
-  const parties = new Map((await c.db.prepare('SELECT id,name,version FROM lk_parties').all<{ id: string; name: string; version: number }>()).results.map(row => [row.name.toLowerCase(), row]))
-  const reviewedParties = new Map<string, number>()
+  const parties = await importParties(c)
   const planned = new Map<string, TargetEffect[]>()
   for (const { path, bytes, digest } of documents) {
     const member = json([path, digest])
@@ -94,20 +89,10 @@ export async function planRepositoryZip(c: Ctx, p: Record<string, unknown>, batc
         row.counterparty = info.counterparty ?? 'Unknown counterparty'
         row.terms = info.terms
         row.notes = info.notes
+        if (document.truncated) row.notes.push('Only the first 400,000 characters of Word text will be searchable. The journal keeps the complete original.')
         effects = []
         const name = info.counterparty ?? `Unknown counterparty (${batchId})`
-        const partyKey = name.toLowerCase()
-        let party = parties.get(partyKey)
-        if (!party) {
-          party = { id: crypto.randomUUID(), name, version: 0 }
-          parties.set(partyKey, party)
-          effects.push({ targetKind: 'party', targetId: party.id, value: {
-            id: party.id, name: party.name, kind: 'other', tax_id: null, tax_id_kind: null, email: null,
-            created_by: c.actor.id, created_at: c.now, version: 1,
-          } })
-        } else if (party.version) {
-          reviewedParties.set(party.id, party.version)
-        }
+        const partyId = parties.resolve(name, effects)
         const agreementId = crypto.randomUUID(), versionId = crypto.randomUUID(), artifactId = crypto.randomUUID()
         const vdigest = await versionDigest({ agreementId, number: 1, files: [{ role: 'original', sha256: digest }], text: document.body, fields: null })
         const provenance = { kit: REPOSITORY_ZIP, batch: batchId, path, imported: true }
@@ -115,7 +100,7 @@ export async function planRepositoryZip(c: Ctx, p: Record<string, unknown>, batc
           { targetKind: 'agreement', targetId: agreementId, value: {
             agreement: {
               id: agreementId, reference: agreementReference(agreementId), title: info.title, type: info.type,
-              party_id: party.id, currency: 'USD', owner_id: c.actor.id, requester_id: c.actor.id, status: 'imported',
+              party_id: partyId, currency: 'USD', owner_id: c.actor.id, requester_id: c.actor.id, status: 'imported',
               restricted, timezone: zone, entity_id: entity?.id ?? null, origin: 'legacy', current_version_id: versionId,
               value_cents: null, needed_by: null, start_date: null, parent_id: null, relation: null,
               created_at: c.now, updated_at: c.now, version: 1,
@@ -152,7 +137,6 @@ export async function planRepositoryZip(c: Ctx, p: Record<string, unknown>, batc
     })
     if (effects) planned.set(sourceId, effects)
   }
-  checks.push(sql(`NOT EXISTS(SELECT 1 FROM json_each(?) reviewed LEFT JOIN lk_parties p ON p.id=json_extract(reviewed.value,'$[0]')
-    WHERE p.version IS NOT json_extract(reviewed.value,'$[1]'))`, json([...reviewedParties])))
+  checks.push(...parties.checks())
   return { label, report, source, planned, checks, files }
 }

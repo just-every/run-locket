@@ -118,8 +118,10 @@ async function spotDraftRejectsIncompatibleCSV(t) {
   const report = data => ({ ...payload, manifest: file(filename, Buffer.from(data)), dateFormat: 'dmy' })
   await h.owner.command('import.preview', report('Contract Name,Counterparty Name\nNDA,Example'), { error: 'MANIFEST_COLUMNS' })
   await h.owner.command('import.preview', report(`${header},contract name\n${dated},Duplicate header`), { error: 'CSV' })
-  const dry = await h.owner.command('import.preview', report(`\uFEFF${header}\r\n${dated}\r\n`))
+  const dry = await h.owner.command('import.preview', report(`\uFEFF${header},Currency\r\n${dated},EUR\r\n`))
   const batch = await findBatch(h.owner, dry.batchId)
+  assert.equal(dry.counts.import, 1)
+  assert.match(JSON.parse(batch.preview).rows[0].notes.join(' '), /Currency has no matching amount/)
   assert.deepEqual(JSON.parse(batch.preview).rows[0].terms, [{ key: 'end_date', value: '2027-05-04', column: 'Expiration Date' }])
 }
 

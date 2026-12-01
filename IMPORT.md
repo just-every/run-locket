@@ -34,7 +34,7 @@ recorded entities.
 
 Apply the reviewed batch to create imported agreements with exact original
 bytes and provenance. DOCX text and embedded PDF text are searchable through
-the normal repository. The batch creates no execution record. Confirm each
+the normal repository. The preview flags Word documents whose searchable text exceeds 400,000 characters. The batch creates no execution record. Confirm each
 proposed renewal term against the original through **Terms**. Locket calculates
 deadlines from confirmed terms, including rolling older auto-renewing contracts
 forward. An unused batch can be undone. If apply stops before completion,
@@ -60,7 +60,7 @@ This shape comes from DocuSign's published help and an invented fixture (`tests/
 
 ## Dry run, apply, undo
 
-- `import.preview` `{kit:"docusign-archive", label, dateFormat:"dmy"|"mdy"|"iso", manifest:{filename, base64}, files:[{path:"ENVELOPE_ID/file.pdf", base64}]}` reads the report and files, decides each row's outcome — **import** (completed, signed PDF present, not already held), **not completed**, **missing evidence** (no PDF, no envelope ID or an unreadable date) or **duplicate** (repeated in the report, or the envelope or signed file already in Locket) — and lists files not named by the report. It writes no agreement. The import-kit journal keeps the report and every supplied file's exact bytes from this point. Result: `{batchId, counts, fingerprint}`. At most 6 MB of files per batch.
+- `import.preview` `{kit:"docusign-archive", label, dateFormat:"dmy"|"mdy"|"iso", manifest:{filename, base64}, files:[{path:"ENVELOPE_ID/file.pdf", base64}]}` reads the report and files, decides each row's outcome — **import** (completed, signed PDF present, not already held), **not completed**, **missing evidence** (no PDF, no envelope ID or an unreadable date) or **duplicate** (repeated in the report, or the envelope or signed file already in Locket) — and lists files not named by the report. It writes no agreement. The import-kit journal keeps the report and every supplied file's exact bytes from this point. The preview names columns kept only in the CSV, flags invalid optional values, and asks you to resolve multiple certificate files for one envelope. Result: `{batchId, counts, fingerprint}`. At most 6 MB of files per batch.
 - `import.apply` `{batchId, version, fingerprint}` applies exactly the reviewed dry run (the fingerprint must match). Each imported envelope becomes an agreement with status *imported*, a version labelled with its envelope, the signed PDF and certificate stored byte-for-byte with the envelope ID and path as provenance, an imported execution record (reconciled when a certificate and recipients are present, otherwise needing review), and `End Date` / `Notice Days` as **proposed** terms that drive nothing until confirmed against the signed PDF. A failed apply resumes from the journal when run again.
 - `import.undo` `{batchId, version, reason}` removes a batch whose agreements are untouched. If any imported agreement has been used — edited, terms confirmed or rejected, obligations, renewal or notices, comments, access grants or a family link — undo is refused (`IMPORT_DEPENDENCY`) and lists them; correct those records instead. Undo keeps the journal and original files.
 
@@ -193,7 +193,7 @@ order for slash dates. ISO dates also work. Review each row before applying.
 The preview identifies records that will arrive without documents and columns
 kept only in the original CSV. Report signatory names remain in the owner's
 report history. Agreements start restricted, with source dates and amounts
-proposed. Use **Terms → Attach original agreement** to attach the original PDF
+proposed. A row with a currency and no amount names that field as retained only in the CSV. Use **Terms → Attach original agreement** to attach the original PDF
 or DOCX to the imported record. Identify it as the executed agreement, then
 cite it to confirm proposed metadata.
 Confirming an amount in a foreign currency requires a recorded USD rate.

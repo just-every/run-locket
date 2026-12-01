@@ -1,3 +1,5 @@
+import { importParties } from './reviewed-parties'
+import { importTimezone } from './timezone'
 import type { SourceBundle, TargetEffect } from '../../modules/import-kit/src/d1/index'
 import { canonicalJson, sha256 as kitSha256 } from '../../modules/import-kit/src/d1/index'
 import { encodeBase64, isPdf, PDF, DOCX } from '../artifacts'
@@ -5,7 +7,7 @@ import type { Ctx } from '../commands'
 import { customFieldChecks, customFields, fieldApplies, fieldRequired } from '../custom-fields'
 import { normalizedValue } from '../custom-values'
 import type { EntityRow } from '../entities'
-import { agreementReference, fail, json, parse, sql, type Sql } from '../model'
+import { agreementReference, fail, json, parse, sql } from '../model'
 import { IRONCLAD, mappedValue, mappingCatalogue, sourceValue, type IroncladInput } from './ironclad'
 
 const relations = ['amends', 'order_under', 'schedule_to', 'renews', 'statement_of_work_under', 'supersedes']
@@ -13,12 +15,10 @@ const relations = ['amends', 'order_under', 'schedule_to', 'renews', 'statement_
 export async function planIronclad(c: Ctx, input: IroncladInput, p: Record<string, unknown>, batchId: string, entity: EntityRow | null) {
   const catalogue = mappingCatalogue(input, p.mapping)
   if (catalogue.unmapped.length) fail('IRONCLAD_MAPPING', `Create a custom field or explicitly skip: ${catalogue.unmapped.join(', ')}.`, 400, catalogue)
-  const fields = await customFields(c.db), checks: Sql[] = customFieldChecks(fields)
-  if (entity) checks.push(sql('(SELECT version FROM lk_entities WHERE id=?)=?', entity.id, entity.version))
-  else checks.push(sql('NOT EXISTS(SELECT 1 FROM lk_entities)'))
-  const parties = new Map((await c.db.prepare('SELECT id, lower(name) AS name FROM lk_parties WHERE merged_into IS NULL').all<{ id: string; name: string }>()).results.map(r => [r.name, r.id]))
-  const existingParties = new Set(parties.values())
-  const reviewedParties = new Map<string, string>()
+  const fields = await customFields(c.db)
+  const { timezone, checks } = await importTimezone(c.db, entity)
+  checks.push(...customFieldChecks(fields))
+  const parties = await importParties(c)
   const storedParents=(await c.db.prepare("SELECT DISTINCT f.source_id,a.id,a.version,a.reference FROM lk_artifacts f JOIN lk_agreements a ON a.id=f.agreement_id WHERE f.source_system='ironclad' AND a.status='imported' AND CASE WHEN ? THEN a.entity_id IS ? ELSE f.role<>'import_source' END").bind(input.metadataOnly?1:0,entity?.id??null).all<{source_id:string;id:string;version:number;reference:string}>()).results
   const held = (await c.db.prepare(`SELECT DISTINCT source_system,source_id,role,sha256 FROM lk_artifacts
     WHERE (source_system='ironclad' AND source_id IN (SELECT value FROM json_each(?)))
@@ -79,11 +79,7 @@ export async function planIronclad(c: Ctx, input: IroncladInput, p: Record<strin
       ['currency', 'contract currency', 'contract value currency'].includes(name.toLowerCase()) && value && !/^USD$/i.test(String(value)))
     if (nonUsd && values.has('value')) fail('IRONCLAD_VALUE', `CSV data row ${row.row} (${r.id}) lists a currency other than USD. Map its amount to a text field or skip it.`)
     const agreementId = ids.get(r.id)!, versionId = document ? crypto.randomUUID() : null, effects: TargetEffect[] = []
-    let partyId = parties.get(counterparty.toLowerCase())
-    if (!partyId) {
-      partyId = crypto.randomUUID(); parties.set(counterparty.toLowerCase(), partyId)
-      effects.push({ targetKind: 'party', targetId: partyId, value: { id: partyId, name: counterparty, kind: 'other', tax_id: null, tax_id_kind: null, email: null, created_by: c.actor.id, created_at: c.now, version: 1 } })
-    } else if (existingParties.has(partyId)) reviewedParties.set(partyId, counterparty.toLowerCase())
+    const partyId = parties.resolve(counterparty, effects)
     const terms: any[] = []
     for (const [key, raw] of values) if (!['title', 'counterparty'].includes(key) && !key.startsWith('custom:')) {
       let value: string
@@ -123,7 +119,7 @@ export async function planIronclad(c: Ctx, input: IroncladInput, p: Record<strin
       } })
     }
     effects.push({ targetKind: 'agreement', targetId: agreementId, value: {
-      agreement: { id: agreementId, reference: agreementReference(agreementId), title: subject, type, party_id: partyId, value_cents: null, currency: 'USD', owner_id: c.actor.id, requester_id: c.actor.id, status: 'imported', restricted: input.metadataOnly?1:0, needed_by: null, start_date: null, timezone: entity?.timezone ?? 'America/New_York', entity_id: entity?.id ?? null, parent_id: null, relation: null, origin: 'legacy', current_version_id: versionId, created_at: c.now, updated_at: c.now, version: 1 },
+      agreement: { id: agreementId, reference: agreementReference(agreementId), title: subject, type, party_id: partyId, value_cents: null, currency: 'USD', owner_id: c.actor.id, requester_id: c.actor.id, status: 'imported', restricted: input.metadataOnly?1:0, needed_by: null, start_date: null, timezone, entity_id: entity?.id ?? null, parent_id: null, relation: null, origin: 'legacy', current_version_id: versionId, created_at: c.now, updated_at: c.now, version: 1 },
       version: document ? { id: versionId, agreement_id: agreementId, number: 1, kind: 'imported', label: `Imported Ironclad record ${r.id}${r.workflowId ? `; workflow ${r.workflowId}` : ''}`, template_version_id: null, fields: json({ ironclad: { recordId: r.id, workflowId: r.workflowId } }), text: null, text_source: 'none', digest: document.sha256, created_by: c.actor.id, created_at: c.now } : null,
       execution: document ? { id: crypto.randomUUID(), agreement_id: agreementId, package_id: null, provider: 'ironclad', envelope_id: r.id, signed_artifact_id: artifacts[0].id, certificate_artifact_id: null, signers: '[]', executed_on: '', imported: 1, checks: json([{ check: 'imported-record', ok: true, detail: `Imported Ironclad repository record ${r.id}. Original documents retained; this is not a Locket signature event.` }, { check: 'signature-evidence', ok: false, detail: 'Imported history; signature validity and legal sufficiency require human review.' }]), status: 'needs_review', resolution: null, resolved_by: null, recorded_by: c.actor.id, recorded_at: c.now } : null,
       terms: terms.sort((a, b) => a.id.localeCompare(b.id)), customValues: customValues.sort((a,b)=>a.field_id.localeCompare(b.field_id)),
@@ -136,9 +132,7 @@ export async function planIronclad(c: Ctx, input: IroncladInput, p: Record<strin
       OR (role IN ('original','signed','attachment') AND sha256 IN (SELECT value FROM json_each(?))))
     AND NOT (source_system IS 'ironclad' AND json_extract(provenance,'$.batch') IS ?))`,
     json([...planned.keys()]), json([...seenDigests]), batchId))
-  if (reviewedParties.size) checks.push(sql(`NOT EXISTS(SELECT 1 FROM json_each(?) expected
-    LEFT JOIN lk_parties party ON party.id=expected.key AND lower(party.name)=expected.value AND party.merged_into IS NULL
-    WHERE party.id IS NULL)`, json(Object.fromEntries(reviewedParties))))
+  checks.push(...parties.checks())
   // Bind earlier imported parents by their exact Ironclad source identity and
   // current revision. This lets a large family span reviewed bounded batches.
   for (const row of rows) if (row.outcome === 'import' && row.parentId) {

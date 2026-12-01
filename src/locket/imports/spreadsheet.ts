@@ -1,3 +1,4 @@
+import { sharedString, worksheetTable } from './worksheet'
 // Bounded OOXML table reader. Originals remain in the import journal.
 import { inflateRawSync } from 'node:zlib'
 import { DOMParser } from '@xmldom/xmldom'
@@ -40,7 +41,12 @@ export function workbookEntries(bytes: Uint8Array) {
   return entries
 }
 export function readTable(filename: string, bytes: Uint8Array) {
-  if (/\.csv$/i.test(filename)) return parseCsv(new TextDecoder('utf-8', { fatal: true }).decode(bytes))
+  if (/\.csv$/i.test(filename)) {
+    let csv: string
+    try { csv = new TextDecoder('utf-8', { fatal: true }).decode(bytes) }
+    catch { fail('CSV', 'Save the metadata CSV as UTF-8.') }
+    return parseCsv(csv)
+  }
   if (!/\.xlsx$/i.test(filename)) fail('MANIFEST', 'Choose CSV or Excel XLSX; save older XLS workbooks as XLSX.')
   const entries = workbookEntries(bytes)
   const get = (name: string) => { const b = entries.get(name); if (!b) fail('XLSX', `The workbook lacks ${name}.`); return xml(b) }
@@ -56,12 +62,11 @@ export function readTable(filename: string, bytes: Uint8Array) {
       let column = 0; for (const c of ref) column = column * 26 + c.charCodeAt(0) - 64
       if (column > 250) fail('XLSX', 'Use at most 250 metadata columns.')
       if (cell.getElementsByTagName('f').length) fail('XLSX', 'Export values instead of formulas before importing.')
+      if (Object.hasOwn(values, column - 1)) fail('XLSX', 'Two worksheet cells have the same address.')
       const value = cell.getElementsByTagName('v')[0]?.textContent ?? ''
-      values[column - 1] = cell.getAttribute('t') === 's' ? strings[Number(value)] ?? '' : cell.getAttribute('t') === 'inlineStr' ? cell.getElementsByTagName('is')[0]?.textContent ?? '' : value
+      values[column - 1] = cell.getAttribute('t') === 's' ? sharedString(strings, value, 'XLSX') : cell.getAttribute('t') === 'inlineStr' ? cell.getElementsByTagName('is')[0]?.textContent ?? '' : value
     }
     return values
   }).filter(r => r.some(v => v))
-  const header = Array.from({ length: rows[0]?.length ?? 0 }, (_, i) => rows[0][i]?.trim() ?? '')
-  if (!header.length || header.some(h => !h) || new Set(header).size !== header.length) fail('MANIFEST_COLUMNS', 'Use distinct nonempty column headings.')
-  return { header, rows: rows.slice(1).map(row => Object.fromEntries(header.map((h, i) => [h, row[i]?.trim() ?? '']))) }
+  return worksheetTable(rows.map(row => row.map(value => value.trim())), 'MANIFEST_COLUMNS')
 }

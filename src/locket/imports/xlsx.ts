@@ -1,3 +1,4 @@
+import { sharedString, worksheetTable } from './worksheet'
 import { DOMParser } from '@xmldom/xmldom'
 import { fail } from '../model'
 import { unzip } from './zip'
@@ -39,8 +40,9 @@ export async function xlsxRows(bytes: Uint8Array): Promise<Record<string, string
       let index = 0
       for (const c of ref[1]) index = index * 26 + c.charCodeAt(0) - 64
       if (index > 200) fail('IMPORT_XLSX', 'Split workbooks wider than 200 columns.')
+      if (Object.hasOwn(out, index - 1)) fail('IMPORT_XLSX', 'Two worksheet cells have the same address.')
       const raw = elements(cell, 'v')[0]?.textContent ?? '', type = cell.getAttribute('t')
-      let value=type === 's' ? strings[Number(raw)] ?? '' : type === 'inlineStr' ? elements(cell, 't').map(t => t.textContent ?? '').join('') : raw
+      let value=type === 's' ? sharedString(strings, raw, 'IMPORT_XLSX') : type === 'inlineStr' ? elements(cell, 't').map(t => t.textContent ?? '').join('') : raw
       if((type==='n'||!type)&&dateStyles.has(Number(cell.getAttribute('s')))&&/^\d+(?:\.\d+)?$/.test(raw)){
         const serial=Number(raw),epoch=date1904?Date.UTC(1904,0,1):serial<60?Date.UTC(1899,11,31):Date.UTC(1899,11,30)
         if(!date1904&&Math.floor(serial)===60)fail('IMPORT_XLSX','The workbook contains Excel’s nonexistent 1900 leap day.')
@@ -52,7 +54,5 @@ export async function xlsxRows(bytes: Uint8Array): Promise<Record<string, string
     }
     return out
   }).filter(r => r.some(Boolean))
-  const header = rows.shift() ?? []
-  if (!header.length || header.some(h => !h) || new Set(header).size !== header.length) fail('IMPORT_XLSX', 'The workbook needs distinct column headers.')
-  return rows.map(r => Object.fromEntries(header.map((h, i) => [h, r[i] ?? ''])))
+  return worksheetTable(rows, 'IMPORT_XLSX').rows
 }

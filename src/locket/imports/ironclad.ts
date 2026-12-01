@@ -98,20 +98,21 @@ export async function readIroncladInput(p: Record<string, unknown>): Promise<Iro
     const m = object(p.manifest, 'manifest')
     manifest = await source(text(m, 'filename', 200), decodeBase64(text(m, 'base64', 12_000_000)))
     originals.push(manifest)
-    if (metadataOnly) {
-      if (!/\.csv$/i.test(manifest.path)) fail('IRONCLAD_RECORDS', 'Metadata-only imports require an Ironclad Dashboard CSV.')
+    if (metadataOnly && !/\.csv$/i.test(manifest.path)) fail('IRONCLAD_RECORDS', 'Metadata-only imports require an Ironclad Dashboard CSV.')
+    if (/\.csv$/i.test(manifest.path)) {
       let decoded: string
       try { decoded = new TextDecoder('utf-8', { fatal: true }).decode(manifest.bytes) }
-      catch { fail('IRONCLAD_RECORDS', 'The Ironclad Dashboard CSV must be UTF-8.') }
+      catch { fail('IRONCLAD_RECORDS', 'Save the Ironclad CSV as UTF-8.') }
       const { header, rows } = parseCsv(decoded)
       const columns = new Set(header.map(name => name.toLowerCase()))
-      if (columns.size !== header.length || columns.has('') || !columns.has('record id') || !columns.has('record type')) {
-        fail('IRONCLAD_RECORDS', 'Export all original columns from the Ironclad Dashboard. Include Record Id and Record Type and use distinct column names.')
+      if (columns.size !== header.length || columns.has('')) fail('IRONCLAD_RECORDS', 'Use distinct, nonempty column names.')
+      if (metadataOnly) {
+        if (!columns.has('record id') || !columns.has('record type')) fail('IRONCLAD_RECORDS', 'Include Record Id and Record Type from the Ironclad Dashboard.')
+        journalOnlyColumns = header.filter(name => {
+          const key = name.toLowerCase()
+          return workflowColumns.includes(key) || (structural.includes(key) && !dashboardNativeColumns.includes(key))
+        })
       }
-      journalOnlyColumns = header.filter(name => {
-        const key = name.toLowerCase()
-        return workflowColumns.includes(key) || (structural.includes(key) && !dashboardNativeColumns.includes(key))
-      })
       raw = rows
     } else if (/\.jsonl?$/i.test(manifest.path)) {
       try {
@@ -119,7 +120,6 @@ export async function readIroncladInput(p: Record<string, unknown>): Promise<Iro
         raw = /\.jsonl$/i.test(manifest.path) ? decoded.split(/\r?\n/).filter(s=>s.trim()).map(s=>JSON.parse(s)) : JSON.parse(decoded)
       } catch { fail('IRONCLAD_RECORDS', 'The metadata JSON is not readable.') }
     } else if (/\.xlsx$/i.test(manifest.path)) raw = await xlsxRows(manifest.bytes)
-    else if (/\.csv$/i.test(manifest.path)) raw = parseCsv(new TextDecoder().decode(manifest.bytes)).rows
     else fail('IRONCLAD_RECORDS', 'Choose metadata in CSV, JSON or XLSX format.')
   }
   if (p.archive) {
@@ -141,7 +141,12 @@ export async function readIroncladInput(p: Record<string, unknown>): Promise<Iro
     }
   }
   if (new Set(files.map(f => f.path)).size !== files.length) fail('IMPORT_PATH', 'File paths must be distinct.')
-  const custody=new Map([...originals,...files].map(f=>[f.path+'#'+f.sha256,f]))
+  const custody = new Map<string, SourceFile>()
+  for (const file of [...originals, ...files]) {
+    const prior = custody.get(file.path)
+    if (prior && prior.sha256 !== file.sha256) fail('IMPORT_PATH', 'Two source files have the same name and different bytes. Rename one before importing.')
+    custody.set(file.path, file)
+  }
   if ([...custody.values()].reduce((n, f) => n + f.bytes.length, 0) > IMPORT_LIMIT) fail('IMPORT_SIZE', 'Split this move-in into batches of at most 6 MB including expanded files.', 413)
   // Attachments alone still produce an honest orphan report; no record identity is invented.
   manifest ??= await source('records.json', new TextEncoder().encode('[]'))

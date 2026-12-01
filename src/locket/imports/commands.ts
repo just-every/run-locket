@@ -1,3 +1,5 @@
+import { importParties } from './reviewed-parties'
+import { importTimezone } from './timezone'
 // Move-in commands: preview (dry run, nothing native written), apply through
 // the import-kit journal, and undo while nothing has used the imported records.
 import { readD1ImportOriginals, applyD1ImportBatches, canonicalJson, createD1ImportJob, planD1Import, rollbackD1Import, sha256 as kitSha256, undoD1Import, type D1ImportContext, type SourceBundle, type TargetEffect } from '../../modules/import-kit/src/d1/index'
@@ -61,15 +63,10 @@ export function importContext(c: Ctx, batchId: string, kit: string = KIT, checks
 }
 
 /** Native rows each importable envelope becomes, with identities fixed at preview. */
-function plannedEntities(c: Ctx, r: PreviewRow, files: Map<string, Uint8Array>, parties: Map<string, string>, batchId: string, at: number, entity: EntityRow | null): TargetEffect[] {
+function plannedEntities(c: Ctx, r: PreviewRow, files: Map<string, Uint8Array>, parties: Awaited<ReturnType<typeof importParties>>, batchId: string, at: number, entity: EntityRow | null, timezone: string): TargetEffect[] {
   const agreementId = crypto.randomUUID(), versionId = crypto.randomUUID(), executionId = crypto.randomUUID()
   const effects: TargetEffect[] = []
-  let partyId = parties.get(r.counterparty.toLowerCase())
-  if (!partyId) {
-    partyId = crypto.randomUUID()
-    parties.set(r.counterparty.toLowerCase(), partyId)
-    effects.push({ targetKind: 'party', targetId: partyId, value: { id: partyId, name: r.counterparty, kind: 'other', tax_id: null, tax_id_kind: null, email: null, created_by: c.actor.id, created_at: at, version: 1 } })
-  }
+  const partyId = parties.resolve(r.counterparty, effects)
   const provenance = (path: string) => json({ kit: KIT, batch: batchId, envelopeId: r.envelopeId, path, manifestRow: r.row, imported: true })
   const artifact = (role: string, f: { path: string; sha256: string; size: number }, version: string | null) => {
     const id = crypto.randomUUID()
@@ -103,7 +100,7 @@ function plannedEntities(c: Ctx, r: PreviewRow, files: Map<string, Uint8Array>, 
     targetKind: 'agreement',
     targetId: agreementId,
     value: {
-      agreement: { id: agreementId, reference, title: agreementTitle(r.subject) || `DocuSign envelope ${r.envelopeId}`, type: r.type, party_id: partyId, value_cents: null, currency: 'USD', owner_id: c.actor.id, requester_id: c.actor.id, status: 'imported', restricted: 0, needed_by: null, start_date: null, timezone: entity?.timezone ?? 'America/New_York', entity_id: entity?.id ?? null, parent_id: null, relation: null, origin: KIT, current_version_id: versionId, created_at: at, updated_at: at, version: 1 },
+      agreement: { id: agreementId, reference, title: agreementTitle(r.subject) || `DocuSign envelope ${r.envelopeId}`, type: r.type, party_id: partyId, value_cents: null, currency: 'USD', owner_id: c.actor.id, requester_id: c.actor.id, status: 'imported', restricted: 0, needed_by: null, start_date: null, timezone, entity_id: entity?.id ?? null, parent_id: null, relation: null, origin: KIT, current_version_id: versionId, created_at: at, updated_at: at, version: 1 },
       version: { id: versionId, agreement_id: agreementId, number: 1, kind: 'imported', label: `Signed in DocuSign, envelope ${r.envelopeId}`, template_version_id: null, fields: null, text: null, text_source: 'none', digest: r.document!.sha256, created_by: c.actor.id, created_at: at },
       execution: { id: executionId, agreement_id: agreementId, package_id: null, provider: 'docusign', envelope_id: r.envelopeId, signed_artifact_id: signed.id, certificate_artifact_id: certificate?.id ?? null, signers: json(signerList), executed_on: r.completedOn, imported: 1, checks: json(checks), status: r.certificate && signerList.length ? 'reconciled' : 'needs_review', resolution: null, resolved_by: null, recorded_by: c.actor.id, recorded_at: at },
       terms,
@@ -126,8 +123,8 @@ const previewImport: Handler = async (c, p) => {
   const result = await preview(c.db, input)
   const batchId = crypto.randomUUID()
   const files = new Map(input.files.map(f => [f.path, f.bytes]))
-  const existing = (await c.db.prepare('SELECT id, lower(name) AS name FROM lk_parties').all<{ id: string; name: string }>()).results
-  const parties = new Map(existing.map(x => [x.name, x.id]))
+  const parties = await importParties(c)
+  const { timezone, checks } = await importTimezone(c.db, entity)
   // The kit keeps the manifest and every supplied file's exact bytes in its journal.
   const source: SourceBundle = {
     records: [],
@@ -146,19 +143,21 @@ const previewImport: Handler = async (c, p) => {
     identities.add(sourceId)
     const payload = { row: r.row, envelopeId: r.envelopeId, outcome: r.outcome, notes: r.notes, document: r.document, certificate: r.certificate }
     source.records.push({ namespace: KIT, kind: 'envelope', sourceId, payload, payloadHash: kitSha256(canonicalJson(payload)), artifactHash: input.manifest.sha256, location: { artifact: input.manifest.filename, row: r.row } })
-    if (r.outcome === 'import') planned.set(sourceId, plannedEntities(c, r, files, parties, batchId, c.now, entity))
+    if (r.outcome === 'import') planned.set(sourceId, plannedEntities(c, r, files, parties, batchId, c.now, entity, timezone))
   }
-  const context = importContext(c, batchId)
+  checks.push(...parties.checks())
+  const context = importContext(c, batchId, KIT, checks)
   const plan = await planD1Import(source, { version: MAPPING_VERSION, map: record => {
     const effects = planned.get(record.sourceId)
     return effects ? { effects } : { effects: [], rejection: (record.payload as any).notes.join(' ') || 'Not imported.' }
   } }, context)
   context.reviewedFingerprint = plan.fingerprint
   const job = await createD1ImportJob(plan, context)
-  const summary = { ...result, fingerprint: plan.fingerprint, jobId: job.id, kitCounts: plan.counts }
+  const summary = { ...result, reviewedGuards: checks, fingerprint: plan.fingerprint, jobId: job.id, kitCounts: plan.counts }
   return {
     allowed: may.imports,
     result: { batchId, counts: result.counts, fingerprint: plan.fingerprint },
+    checks,
     writes: [sql('INSERT INTO lk_import_batches VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,1)', batchId, KIT, 'previewed', input.label, json(summary), plan.fingerprint, job.id, c.actor.id, c.now, null, null, null, null, null)],
     audit: [{ action: 'import.preview', summary: `Dry run ${input.label}: ${result.counts.import} to import, ${plural(result.counts.duplicate, 'duplicate')}, ${result.counts.missing} missing evidence, ${result.counts.skip} not completed` }],
   }
@@ -211,6 +210,7 @@ async function previewRepositoryZip(c: Ctx, p: Record<string, unknown>) {
 function reviewedChecks(batch: any): Sql[] {
   if (batch.kit === SPOTDRAFT) return spotDraftReviewChecks(parse(batch.preview).review, batch.job_id)
   if (batch.kit === REPOSITORY_ZIP) return parse<{ reviewedGuards: Sql[] }>(batch.preview).reviewedGuards
+  if (batch.kit === KIT) return parse<any>(batch.preview).reviewedGuards ?? []
   if (batch.kit !== IRONCLAD) return []
   const summary = parse<any>(batch.preview)
   if (summary.reviewedGuards) return summary.reviewedGuards

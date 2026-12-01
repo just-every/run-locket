@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 import test from 'node:test'
 import { file } from './files.mjs'
+import { xlsx } from './enterprise-move-fixture.mjs'
 import { installation } from './harness.mjs'
 import { exerciseScenarios } from './scenarios.mjs'
 
@@ -33,6 +34,10 @@ async function icertisSearchResultsCSV() {
     const { owner } = company
     const viewer = await company.invite('viewer@example.test', 'viewer')
     await viewer.command('import.preview', payload, { error: 'FORBIDDEN' })
+    const oldDefaults = await owner.command('import.preview', { ...payload, mapping: { 'Business Unit': 'skip' } })
+    await owner.command('installation.settings', { version: 0, timezone: 'America/Chicago', rollNoticeDeadlines: false })
+    await owner.command('import.apply', { batchId: oldDefaults.batchId, version: 1, fingerprint: oldDefaults.fingerprint }, { error: 'IMPORT_STALE' })
+    const elan = await owner.command('party.save', { name: 'Élan Design Studio', kind: 'supplier' })
     const draft = await owner.command('import.preview', payload)
     assert.deepEqual(draft.counts, { rows: 16, import: 12, skip: 0, duplicate: 1, missing: 3, orphanFiles: 0, withoutCertificate: 0 })
     const batch = await getBatch(owner, draft.batchId)
@@ -53,6 +58,8 @@ async function icertisSearchResultsCSV() {
     const state = await owner.state()
     assert.equal(state.agreements.length, 12)
     assert.ok(state.agreements.every(a => a.status === 'imported' && a.restricted === 1 && a.value_cents === null))
+    assert.ok(state.agreements.every(a => a.timezone === 'America/Chicago'))
+    assert.equal(state.agreements.find(a => a.title === 'Website accessibility audit').party_id, elan.id)
     assert.equal(state.executions.length, 0)
     assert.equal(state.artifacts.length, 0)
     assert.equal(state.renewals.length, 0)
@@ -118,6 +125,23 @@ async function icertisCSVRequiresAn(t) {
   const { id } = await owner.command('field.save', {
     name: 'Review day', kind: 'date', agreementTypes: ['supplier'], editRoles: ['owner'], requiredStages: [], options: [],
   })
+  const sourceRow = { 'Record Id': '123', 'Record Type': 'NDA' }
+  for (const [extra, code] of [
+    ['<c r="C2" t="inlineStr"><is><t>No heading</t></is></c>', 'MANIFEST_COLUMNS'],
+    ['<c r="A2" t="inlineStr"><is><t>Repeated</t></is></c>', 'XLSX'],
+    ['<c r="C2" t="s"><v>99</v></c>', 'XLSX'],
+  ]) {
+    const manifest = file('records.xlsx', xlsx([sourceRow], extra))
+    await owner.command('import.preview', { kit: 'icertis', label: 'Incomplete worksheet', manifest, dateFormat: 'iso' }, { error: code })
+    await owner.command('import.inspect', { kit: 'ironclad-records', label: 'Incomplete worksheet', manifest }, { error: 'IMPORT_XLSX' })
+  }
+  await owner.command('import.inspect', {
+    kit: 'ironclad-records', label: 'Repeated headings', manifest: file('records.csv', Buffer.from('Record Id,Record Type,record type\n123,NDA,Order')),
+  }, { error: 'IRONCLAD_RECORDS' })
+  await owner.command('import.inspect', {
+    kit: 'ironclad-records', label: 'Overlapping files', manifest: file('records.csv', Buffer.from('Record Id,Record Type\n123,NDA')),
+    files: [{ path: 'records.csv', base64: Buffer.from('Other source bytes').toString('base64') }],
+  }, { error: 'IMPORT_PATH' })
   const csv = Buffer.from([
     'Agreement Code,Agreement Name,Contract Type,Second Party,Counterparty,Review day,__proto__,Documents',
     'ICI001,Hosting,Supplier,Other entity,Actual vendor,25/11/2026,Source category,Hosting.pdf',

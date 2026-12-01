@@ -66,15 +66,21 @@ function parseDate(value: string, format: 'iso' | 'dmy' | 'mdy'): string | null 
   return !Number.isNaN(at) && new Date(at).toISOString().slice(0, 10) === out ? out : null
 }
 
-function recipients(value: string) {
-  return value
-    .split(/[;\n]/)
-    .map(s => s.trim())
-    .filter(Boolean)
-    .map(entry => {
-      const m = entry.match(/^(.*?)\s*<([^>]+)>$/)
-      return m ? { name: m[1].trim() || m[2], email: m[2].trim().toLowerCase() } : { name: entry, email: entry.includes('@') ? entry.toLowerCase() : '' }
-    })
+function recipients(names: string, addresses: string) {
+  // Preserve empty list positions so a later email stays with its own signer.
+  const labels = names.split(/[;\n]/).map(s => s.trim())
+  const emails = addresses.split(/[;\n]/).map(s => s.trim().toLowerCase())
+  const people: { name: string; email: string }[] = []
+  let conflict = false
+  for (let index = 0; index < Math.max(labels.length, emails.length); index++) {
+    const label = labels[index] || '', listed = emails[index] || ''
+    if (!label && !listed) continue
+    const match = label.match(/^(.*?)\s*<([^>]+)>$/)
+    const inline = (match?.[2] ?? (label.includes('@') ? label : '')).trim().toLowerCase()
+    if (inline && listed && inline !== listed) conflict = true
+    people.push({ name: match ? match[1].trim() || inline : label || listed, email: inline || listed })
+  }
+  return { people, conflict }
 }
 
 export interface KitInput {
@@ -103,7 +109,12 @@ export async function readKitInput(p: Record<string, unknown>): Promise<KitInput
 
 /** Dry run: what each manifest row would become, with every gap stated. */
 export async function preview(db: D1Database, input: KitInput) {
-  const { header, rows } = parseCsv(new TextDecoder('utf-8', { fatal: false }).decode(input.manifest.bytes))
+  let csv: string
+  try { csv = new TextDecoder('utf-8', { fatal: true }).decode(input.manifest.bytes) }
+  catch { fail('CSV', 'Save the envelope report as UTF-8.') }
+  const { header, rows } = parseCsv(csv)
+  const headings = header.map(name => name.toLowerCase())
+  if (headings.includes('') || new Set(headings).size !== header.length) fail('MANIFEST_COLUMNS', 'Use distinct, nonempty column names in the envelope report.')
   const column: Record<string, string | undefined> = {}
   for (const [key, names] of Object.entries(aliases)) column[key] = header.find(h => names.includes(h.toLowerCase()))
   const absent = required.filter(k => !column[k])
@@ -114,9 +125,7 @@ export async function preview(db: D1Database, input: KitInput) {
   for (const [i, r] of rows.entries()) {
     const envelopeId = get(r, 'envelopeId')
     const notes: string[] = []
-    // Names and emails may arrive in one "Name <email>" column or as matching lists.
-    const emails = get(r, 'recipientEmails').split(/[;\n]/).map(x => x.trim().toLowerCase()).filter(Boolean)
-    const people = recipients(get(r, 'recipients')).map((p, n) => (p.email || !emails[n] ? p : { ...p, email: emails[n] }))
+    const { people, conflict } = recipients(get(r, 'recipients'), get(r, 'recipientEmails'))
     const senderDomain = get(r, 'sender').split('@')[1]?.toLowerCase()
     let counterparty = get(r, 'counterparty'), inferred = false
     if (!counterparty) {
@@ -127,6 +136,7 @@ export async function preview(db: D1Database, input: KitInput) {
     }
     const typeValue = get(r, 'type').toLowerCase().replace(/\s+/g, '_')
     const type = ['customer', 'supplier', 'nda', 'amendment', 'order_form', 'other'].includes(typeValue) ? typeValue : 'other'
+    if (typeValue && typeValue !== type) notes.push('The agreement type is unfamiliar. The record will use Other.')
     const folder = input.files.filter(f => f.path.split('/')[0] === envelopeId && f.path.toLowerCase().endsWith('.pdf'))
     const certificates = folder.filter(f => /summary|certificate/i.test(f.path.split('/').pop()!))
     const documents = folder.filter(f => !certificates.includes(f))
@@ -135,6 +145,8 @@ export async function preview(db: D1Database, input: KitInput) {
     const endDate = parseDate(get(r, 'endDate'), input.dateFormat)
     const notice = get(r, 'noticeDays')
     const noticeDays = /^\d{1,3}$/.test(notice) ? Number(notice) : null
+    if (notice && noticeDays === null) notes.push('Notice Days is invalid. The value stays in the report and no notice period will be proposed.')
+    if (pdfCerts.length > 1) notes.push('Multiple certificate files match this envelope. Identify one Certificate of Completion before importing.')
     if (get(r, 'endDate') && !endDate) notes.push(`End date "${get(r, 'endDate')}" is not a ${input.dateFormat.toUpperCase()} date; not proposed.`)
     const row: PreviewRow = {
       row: i + 2,
@@ -158,6 +170,8 @@ export async function preview(db: D1Database, input: KitInput) {
     if (!envelopeId) { row.outcome = 'missing'; notes.push('The row has no envelope ID.') }
     else if (seen.has(envelopeId)) { row.outcome = 'duplicate'; notes.push('The same envelope appears earlier in this manifest.') }
     else if (row.status.toLowerCase() !== 'completed') { row.outcome = 'skip'; notes.push(`Only completed envelopes are imported; this one is ${row.status || 'without a status'}.`) }
+    else if (conflict) { row.outcome = 'missing'; notes.push('A recipient address conflicts with the email in the same position. Correct the report before importing.') }
+    else if (pdfCerts.length > 1) row.outcome = 'missing'
     else if (!row.document) { row.outcome = 'missing'; notes.push('No signed PDF was supplied in this envelope’s folder.') }
     else if (!row.completedOn) { row.outcome = 'missing'; notes.push(`Completed date "${get(r, 'completed')}" is not a ${input.dateFormat.toUpperCase()} date.`) }
     else {
@@ -179,6 +193,7 @@ export async function preview(db: D1Database, input: KitInput) {
     orphanFiles: orphans.length,
     bytes: input.files.reduce((n, f) => n + f.bytes.length, 0),
   }
-  return { rows: out, orphans, counts, manifest: { filename: input.manifest.filename, sha256: input.manifest.sha256, columns: header } }
+  const retainedColumns = header.filter(name => !Object.values(column).includes(name))
+  return { rows: out, orphans, counts, retainedColumns, manifest: { filename: input.manifest.filename, sha256: input.manifest.sha256, columns: header } }
 }
 export { PDF }

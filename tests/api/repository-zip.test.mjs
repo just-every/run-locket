@@ -43,6 +43,18 @@ test('REPO-003 reviews and imports a local PDF and Word ZIP with exact originals
 
   await viewer.command('import.preview', payload, { error: 'FORBIDDEN' })
   await owner.command('import.preview', { ...payload, archive: file('bad.zip', zip([['../escape.pdf', sourceFiles['vendors/Supply.pdf']]])) }, { error: 'IMPORT_ZIP' })
+  const beforeParty = await owner.command('import.preview', payload)
+  const alias = await owner.command('party.save', { name: 'Synthetic NDA party', kind: 'other' })
+  await owner.command('import.apply', applyPayload(batch(await owner.state(), beforeParty)), { error: 'STALE' })
+  const kept = await owner.command('party.save', { name: 'Retained NDA counterparty', kind: 'other' })
+  const beforeMerge = await owner.command('import.preview', payload)
+  await owner.command('party.merge', { keepId: kept.id, keepVersion: 1, duplicateId: alias.id, duplicateVersion: 1, reason: 'Confirmed company identity' })
+  await owner.command('import.apply', applyPayload(batch(await owner.state(), beforeMerge)), { error: 'STALE' })
+  const longText = await owner.command('import.preview', { kit: payload.kit, label: 'Long Word document',
+    archive: file('long.zip', zip([['Long.docx', docx(['a'.repeat(400001)])]])) })
+  const [word] = JSON.parse(batch(await owner.state(), longText).preview).rows
+  assert.equal(word.outcome, 'import')
+  assert.match(word.notes.join(' '), /first 400,000 characters/)
   const dry = await owner.command('import.preview', payload)
   assert.deepEqual(dry.counts, { files: 7, import: 2, duplicate: 1, unreadable: 4, needsReview: 2 })
   let state = await owner.state()
@@ -74,6 +86,7 @@ test('REPO-003 reviews and imports a local PDF and Word ZIP with exact originals
   assert.equal(state.executions.length, 0)
   const supply = state.agreements.find(row => row.title === 'Supply, Inc. master agreement')
   assert.equal(supply.type, 'supplier')
+  assert.equal(state.agreements.find(row => row.type === 'nda').party_id, kept.id)
   assert.equal(state.parties.find(row => row.id === supply.party_id).name, 'Supply Inc.')
   assert.equal(state.versions.find(row => row.text?.includes('Synthetic Word archive NDA')).text_source, 'docx')
   assert.equal(state.artifacts.length, 2)

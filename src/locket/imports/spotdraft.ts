@@ -5,7 +5,7 @@ import { agreementTypes } from '../agreements'
 import { encodeBase64 } from '../artifacts'
 import type { Handler } from '../commands'
 import { entityForNewAgreement } from '../entities'
-import { installationSettings } from '../installation'
+import { importTimezone } from './timezone'
 import { agreementReference, fail, json, oneOf, sql, type Sql } from '../model'
 import type { AgreementValue } from './adapter'
 import { importContext } from './commands'
@@ -91,12 +91,15 @@ type Party = { id: string; name: string; version: number; merged_into: string | 
 export function spotDraftReviewChecks(review: {
   entityId: string | null
   entityVersion: number | null
+  timezoneChecks?: Sql[]
   parties: Party[]
   newParties?: { id: string; name: string }[]
   identities: string[]
 }, jobId?: string): Sql[] {
   return [
-    review.entityId ? sql('(SELECT version FROM lk_entities WHERE id=?)=?', review.entityId, review.entityVersion) : sql('NOT EXISTS(SELECT 1 FROM lk_entities)'),
+    ...(review.timezoneChecks ?? [review.entityId
+      ? sql('(SELECT version FROM lk_entities WHERE id=?)=?', review.entityId, review.entityVersion)
+      : sql('NOT EXISTS(SELECT 1 FROM lk_entities)')]),
     sql(`NOT EXISTS(SELECT 1 FROM json_each(?) expected LEFT JOIN lk_parties p ON p.id=json_extract(expected.value,'$.id')
       WHERE p.version IS NOT json_extract(expected.value,'$.version') OR p.merged_into IS NOT json_extract(expected.value,'$.merged_into'))`, json(review.parties)),
     sql(`NOT EXISTS(SELECT 1 FROM json_each(?) expected JOIN lk_parties p ON lower(p.name)=lower(json_extract(expected.value,'$.name'))
@@ -128,7 +131,7 @@ export const previewSpotDraft: Handler = async (c, p) => {
   const cell = (row: Record<string, string>, key: keyof typeof columns) => row[column(key) ?? ''] ?? ''
   const fallbackType = p.fallbackType === undefined ? 'other' : oneOf(p, 'fallbackType', agreementTypes)
   const entity = await entityForNewAgreement(c, p)
-  const timezone = entity?.timezone ?? (await installationSettings(c.db)).timezone
+  const { timezone, checks: timezoneChecks } = await importTimezone(c.db, entity)
   const batchId = crypto.randomUUID()
   const context = importContext(c, batchId, SPOTDRAFT)
   const links = rows.map(row => contractLink(cell(row, 'link')))
@@ -216,7 +219,9 @@ export const previewSpotDraft: Handler = async (c, p) => {
     } satisfies AgreementValue
     effects.push({ targetKind: 'agreement', targetId: id, value })
     planned.set(sourceId, effects)
-    return { ...base, outcome: 'import', notes: mappedType ? [] : [`Using the selected fallback type for ${sourceType || 'a blank Contract Type'}.`] }
+    if (!mappedType) notes.push(`Using the selected fallback type for ${sourceType || 'a blank Contract Type'}.`)
+    if (currency && !amount) notes.push(`${column('currency')} has no matching amount. Its value stays in the original CSV.`)
+    return { ...base, outcome: 'import', notes }
   })
   const manifest = { filename: input.manifest.filename, sha256: input.manifest.sha256 }
   const source: SourceBundle = {
@@ -227,7 +232,7 @@ export const previewSpotDraft: Handler = async (c, p) => {
     })),
     diagnostics: [],
   }
-  const review = { entityId: entity?.id ?? null, entityVersion: entity?.version ?? null, parties: [...reused.values()], newParties: [...newParties.values()], identities }
+  const review = { timezoneChecks, entityId: entity?.id ?? null, entityVersion: entity?.version ?? null, parties: [...reused.values()], newParties: [...newParties.values()], identities }
   const checks = spotDraftReviewChecks(review)
   const planContext = importContext(c, batchId, SPOTDRAFT, checks)
   const plan = await planD1Import(source, { version: mappingVersion, map: record => {

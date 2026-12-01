@@ -74,6 +74,7 @@ export function Imports({ state, locket }: { state: LocketState; locket: Locket 
                 <div><strong>{preview.counts.skip}</strong><span>Not completed</span></div>
               </div>
             </div>
+            {preview.retainedColumns?.length > 0 && <p>Columns kept only in the original report: {preview.retainedColumns.join(', ')}.</p>}
             {preview.orphans.length > 0 && <p className="lk-warning">Files not in the report (not imported): {preview.orphans.join(', ')}</p>}
             <div className="lk-table-wrap">
               <table className="lk-table">

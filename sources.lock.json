@@ -75,6 +75,10 @@
     }
   ],
   "files": {
+    ".gitattributes": {
+      "sha256": "ab2e2aab5f3a3575ef6b3f5eba8f4b853e67567d596211017cc3aabe59a159b8",
+      "executable": false
+    },
     ".github/assets/release/locket-agreements-1440.png": {
       "sha256": "741de8a090688194df9e3ddc04ce5e4934837497cc805bc9fc043c1c4f4e9a4c",
       "executable": false
@@ -264,7 +268,7 @@
       "executable": false
     },
     "IMPORT.md": {
-      "sha256": "b1c87eb7629eb9c700cfa007cc2ff0774da74901a89a634815ad3a4e84f6eb1f",
+      "sha256": "b077b76f39b8397a1195136567f06e7af60d7263a992e46ea3d8c612a6a9408c",
       "executable": false
     },
     "LICENSE": {
@@ -2280,7 +2284,7 @@
       "executable": false
     },
     "src/locket/imports/commands.ts": {
-      "sha256": "db471352cf2bc8426bc961ce76dcf45ef8b75c03171aca0bab63f6b82ae6be3f",
+      "sha256": "1adefcac37b5c91caca262b783a3c3666d4b28f39676605c06c586bca01f58bf",
       "executable": false
     },
     "src/locket/imports/csv.ts": {
@@ -2288,7 +2292,7 @@
       "executable": false
     },
     "src/locket/imports/docusign.ts": {
-      "sha256": "fb9dbaa9c2783298b46dbc6c4eb5171ffc198623220b1be15bb3b6e2777810aa",
+      "sha256": "4b00af951a802b3c0dadda70ed372c6d7d480cc70303884f316fee8f31b5ce74",
       "executable": false
     },
     "src/locket/imports/enterprise-source.ts": {
@@ -2296,7 +2300,7 @@
       "executable": false
     },
     "src/locket/imports/enterprise.ts": {
-      "sha256": "6e9074beb3898a767ca9c2cb44b5614a04d206a86149a99b86ba13b183d894f5",
+      "sha256": "7ded9b7f0ff25db6ccbb826a67c871115bc77b6dad4bb1998439835db0b7d228",
       "executable": false
     },
     "src/locket/imports/icertis-search.ts": {
@@ -2308,19 +2312,23 @@
       "executable": false
     },
     "src/locket/imports/ironclad-plan.ts": {
-      "sha256": "40a194d094788a8235aac8e207a9b27ccd3afd95a3a78abd4f67ecfcd3a80cb1",
+      "sha256": "250ce1c3ce346a4776d62245f7a7f6c6f68159ab9562306e7c28a321b953f497",
       "executable": false
     },
     "src/locket/imports/ironclad.ts": {
-      "sha256": "294aeed8096d08c1d9c7c6aff88a9cc6bb810dd7ed44ac0fcff96c4add25b24a",
+      "sha256": "2bc8ce535cfe4e45b9a56e87a7b1d0f57a7585b16bfaeedf25011a38438f3d84",
       "executable": false
     },
     "src/locket/imports/repository-plan.ts": {
-      "sha256": "7604adce682ec0804629c8f0343b88221e272a31622230a41a2ab2d67fd1d9ca",
+      "sha256": "8ac7b825fa55c50ed34e17129f24ce0475e8850278590f2afa03c50fec5bd5ce",
       "executable": false
     },
     "src/locket/imports/repository-zip.ts": {
-      "sha256": "59dc37eb8a4c80d68f5dc2939ecb029975acec341da31599edd8cdd1139371b8",
+      "sha256": "107861e6b03815d19c247f79bb0f69d22e450eb87e9fde02b49b3a3dce8fdfd9",
+      "executable": false
+    },
+    "src/locket/imports/reviewed-parties.ts": {
+      "sha256": "f2b8535dbc3511cad7db0ca53e7bc58ac394988b51525d2a68fe4d3030f3cbdd",
       "executable": false
     },
     "src/locket/imports/spotdraft-document.ts": {
@@ -2328,15 +2336,23 @@
       "executable": false
     },
     "src/locket/imports/spotdraft.ts": {
-      "sha256": "3e11f32864c8b088ae63e304a3b11db381b46ce2746b560074bc0d8e0e427e36",
+      "sha256": "6a5e7b4df6cb356b6b8457ac07623498053dece05ff6d2637a48de88d14077f9",
       "executable": false
     },
     "src/locket/imports/spreadsheet.ts": {
-      "sha256": "db42eae895e138b52a70130f46325e10b1069ff230e48baed1f3092c126c8104",
+      "sha256": "f9bda6719f581dbe31ced30b934e4dedb418906fcb35a91cf9724aa4b806297e",
+      "executable": false
+    },
+    "src/locket/imports/timezone.ts": {
+      "sha256": "a2d41868a200f9679c5446686e5f625d20678202c29cc1f8179b9525159e8f0b",
+      "executable": false
+    },
+    "src/locket/imports/worksheet.ts": {
+      "sha256": "1b77c7a4b43b9481e51e5c1fe464af9829f8d3113a3083c2989466381ec35176",
       "executable": false
     },
     "src/locket/imports/xlsx.ts": {
-      "sha256": "f1fd188e893089a6245398bc9e12c761751c7d8f06dfd4220191b6330b095085",
+      "sha256": "ce61040ff64e2d23c4fce54c817139dec7180b4265c9ea54a8f06c335c9f1cf4",
       "executable": false
     },
     "src/locket/imports/zip.ts": {
@@ -5548,7 +5564,7 @@
       "executable": false
     },
     "src/ui/imports.tsx": {
-      "sha256": "b4a2c55b132f27cd358f10c852d1cdfb1d1a486e0448d8265be75dfd90081a26",
+      "sha256": "81250e9017927e2c244237573c4f68cec8c81fb4f40c36f26f86e84b3c9309a2",
       "executable": false
     },
     "src/ui/installation.tsx": {
@@ -5996,7 +6012,7 @@
       "executable": false
     },
     "tests/api/enterprise-move-fixture.mjs": {
-      "sha256": "16536e54294d1261ca36248f37011d7a7ce6c62793fab4d2bdac3bddda459153",
+      "sha256": "84cd73089ce088361df05399e52e42f1c7c07379623b7240c0df70d6fa70f577",
       "executable": false
     },
     "tests/api/enterprise-move-in.test.mjs": {
@@ -6056,7 +6072,7 @@
       "executable": false
     },
     "tests/api/icertis-search-import.test.mjs": {
-      "sha256": "5029b4f10dbbe19402d96fe97426b56c14a139cc0c214231b5a09db238664f8c",
+      "sha256": "a3d2a8d3bbd076d6d1a53ced87ed27e225f7e54d0ad444529591e778a0b8cbfd",
       "executable": false
     },
     "tests/api/intake-draft-fixture.mjs": {
@@ -6100,7 +6116,7 @@
       "executable": false
     },
     "tests/api/move-in.test.mjs": {
-      "sha256": "2c866ea10c7cd388d9da082cd647675ebaffa5de3e0a3f3dda9f74e94413367a",
+      "sha256": "b946e02b6abd8fe198e254d8d769a2c2005faec891ec62a87006b16bf9c666eb",
       "executable": false
     },
     "tests/api/notice-fixture.mjs": {
@@ -6212,7 +6228,7 @@
       "executable": false
     },
     "tests/api/repository-zip.test.mjs": {
-      "sha256": "54b05126c24326cafc74cb140f6434abbe47da27fe6ddd21a48ccfff243c3bd3",
+      "sha256": "889ec56418a4cf0157ec2606f8f1c0b36ea9015b1bdf13c9c6dff1c181e74c0a",
       "executable": false
     },
     "tests/api/review-redlines-fixture.mjs": {
@@ -6264,7 +6280,7 @@
       "executable": false
     },
     "tests/api/spotdraft-move-in.test.mjs": {
-      "sha256": "36bdff5a4b68c6053a82ca7c3f0ee787d4dd9830aa976b0cad4bac1cc4b9f489",
+      "sha256": "22afda9c71341651abc74af4cf3cfb5fec2bc44af5d1923272b5b33889f5a7f4",
       "executable": false
     },
     "tests/api/us-defaults.test.mjs": {

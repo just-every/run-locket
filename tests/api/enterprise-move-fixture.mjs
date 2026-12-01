@@ -1,8 +1,8 @@
 import { file, pdf, zip } from './files.mjs'
 const esc = v => String(v).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('"','&quot;')
-export function xlsx(rows) {
+export function xlsx(rows, extraCells = '') {
   const names=Object.keys(rows[0]), column=i=>{let s='';for(i++;i;i=Math.floor((i-1)/26))s=String.fromCharCode(65+(i-1)%26)+s;return s}
-  const sheet=[names,...rows.map(r=>names.map(n=>r[n]??''))].map((r,i)=>`<row r="${i+1}">${r.map((v,j)=>`<c r="${column(j)}${i+1}" t="inlineStr"><is><t>${esc(v)}</t></is></c>`).join('')}</row>`).join('')
+  const sheet=[names,...rows.map(r=>names.map(n=>r[n]??''))].map((r,i)=>`<row r="${i+1}">${r.map((v,j)=>`<c r="${column(j)}${i+1}" t="inlineStr"><is><t>${esc(v)}</t></is></c>`).join('')}${i === 1 ? extraCells : ''}</row>`).join('')
   return zip([
     ['[Content_Types].xml','<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/></Types>'],
     ['_rels/.rels','<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>'],

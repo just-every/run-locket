@@ -99,7 +99,8 @@ export async function readRepositoryDocument(filename: string, bytes: Uint8Array
     if (!parts.has('[Content_Types].xml') || !part) fail('DOCX', 'The Word package is missing its main document.')
     const document = rootXml(parseXml(part))
     if (!isWord(document, 'document') || !elements(document).some(child => isWord(child, 'body'))) fail('DOCX', 'The Word package has no readable document body.')
-    return { mediaType: DOCX, body: (await docxText(bytes)).slice(0, 400_000) || null }
+    const text = await docxText(bytes)
+    return { mediaType: DOCX, body: text.slice(0, 400_000) || null, truncated: text.length > 400_000 }
   }
   fail('FILE_TYPE', 'Choose a PDF or DOCX document.')
 }
