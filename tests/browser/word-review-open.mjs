@@ -59,7 +59,7 @@ try{
   'Rejected deletion keeps a break.','Second separate paragraph.','End of pricing.',
  ])
  assert.equal(nodes(body,'table:table').length,1)
- assert.deepEqual(nodes(body,'table:table-row').map(row=>nodes(row,'table:table-cell').map(cell=>cell.textContent)),[
+ assert.deepEqual(nodes(body,'table:table-row').map(row=>nodes(row,'table:table-cell').map(cell=>nodes(cell,'text:p').map(p=>p.textContent).join('\n'))),[
   ['Service','Price USD'],['Priority support','150.00'],['Standard support','75.00'],
  ])
  openWithWriter(path,'pdf')

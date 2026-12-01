@@ -345,7 +345,9 @@ Workspace `serviceLevels` additionally contains `performanceTerms`, `performance
 
 `word.output {agreementId,version,versionId,kind:"clean"|"redline",confirmCleanup:true}` is owner/counsel-only. It warns and strips internal comments, hidden runs and private metadata; explicitly external comments and their attributed replies remain. Clean accepts pending revisions; redline retains them with private revision author metadata redacted. Both preserve the OOXML layout package. The resulting artifact is separate from the unchanged original. `exchange.send` additionally accepts `rendition:"plain"|"word-clean"|"word-redline"`; every format applies its own warned cleanup before the scoped exchange is issued.
 
-Structural paragraph/table-cell revisions, text boxes, external/embedded active content and revisions outside the main body are refused explicitly rather than flattened. Licensed Word opening remains unproved; a plain rendition does not satisfy NEG-002.
+Main-body paragraph marks and table rows appear as `paragraphBreakInsertion`, `paragraphBreakDeletion`, `tableRowInsertion` and `tableRowDeletion`. Pending breaks and rows stay visible as authored for review and comment positioning. Accepting an insertion or rejecting a deletion retains the break or row. Rejecting an insertion or accepting a deletion joins adjacent paragraphs in the same block or removes the row. Removing a row requires decisions on its nested revisions. Embedded comment anchors in a removed row move to the start of the next surviving paragraph or the end of the last one.
+
+Table-cell revisions, joins across block or section boundaries, text boxes, external or embedded active content and revisions outside the main body are refused explicitly. The saved structural version has LibreOffice opening evidence. Licensed Word opening remains unproved.
 
 ### Obligation remediation
 

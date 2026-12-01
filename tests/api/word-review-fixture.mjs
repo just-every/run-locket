@@ -35,7 +35,7 @@ export function structuralWordReviewFixture(){
  const revision=(name,id)=>`<w:${name} w:id="${id}" w:author="Morgan Supplier" w:date="2026-10-16T12:00:00Z"/>`
  const run=text=>`<w:r><w:t xml:space="preserve">${text}</w:t></w:r>`
  const anchor=(id,content)=>`<w:commentRangeStart w:id="${id}"/>${content}<w:commentRangeEnd w:id="${id}"/><w:r><w:commentReference w:id="${id}"/></w:r>`
- const p=(content,mark='',properties='')=>`<w:p><w:pPr>${properties}${mark?`<w:rPr>${mark}</w:rPr>`:''}</w:pPr>${content}</w:p>`
+ const p=(content,mark='',properties='',prior='')=>`<w:p><w:pPr>${properties}${mark?`<w:rPr>${mark}</w:rPr>`:''}${prior}</w:pPr>${content}</w:p>`
  const row=(name,price,mark='')=>`<w:tr>${mark?`<w:trPr>${mark}</w:trPr>`:''}<w:tc>${p(name)}</w:tc><w:tc>${p(run(price))}</w:tc></w:tr>`
  const table=rows=>`<w:tbl><w:tblPr><w:tblW w:w="9000" w:type="dxa"/></w:tblPr><w:tblGrid><w:gridCol w:w="4500"/><w:gridCol w:w="4500"/></w:tblGrid>${rows.join('')}</w:tbl>`
  const body=[
@@ -43,7 +43,7 @@ export function structuralWordReviewFixture(){
   p(run('joins this sentence.'),'','<w:jc w:val="center"/>'),
   p(run('Rejected insertion '),revision('ins',13)),
   p(run('joins this sentence too.')),
-  p(run('Accepted insertion keeps a break.'),revision('ins',14)),
+  p(run('Accepted insertion keeps a break.'),revision('ins',14),'<w:jc w:val="left"/>','<w:pPrChange w:id="22" w:author="Morgan Supplier"><w:pPr><w:jc w:val="right"/></w:pPr></w:pPrChange>'),
   p(run('First separate paragraph.')),
   p(run('Rejected deletion keeps a break.'),revision('del',15)),
   p(run('Second separate paragraph.')),
@@ -62,7 +62,7 @@ export function structuralWordReviewFixture(){
  const commentBodies=['Keep the payment wording.','Confirm the added service.','Discuss the retired support.']
  const comments=parts.find(([name])=>name==='word/comments.xml')
  comments[1]=comments[1].replace(/(<w:comments[^>]*>)[\s\S]*?(<\/w:comments>)/,(_,open,close)=>open+commentBodies.map((text,id)=>`<w:comment w:id="${id}" w:author="Morgan Supplier">${p(run(text))}</w:comment>`).join('')+close)
- return {bytes:zip(parts),baseBytes,parts,commentBodies,decisions:{12:'accept',13:'reject',14:'accept',15:'reject',16:'accept',17:'reject',18:'accept',19:'reject',20:'reject',21:'accept'}}
+ return {bytes:zip(parts),baseBytes,parts,commentBodies,decisions:{12:'accept',13:'reject',14:'accept',15:'reject',16:'accept',17:'reject',18:'accept',19:'reject',20:'reject',21:'accept',22:'reject'}}
 }
 export async function uploadedWordReview(h,fixture=wordReviewFixture()){
  const initial=await h.owner.command('request.create',{title:'Supplier services renewal markup',type:'nda',party:{name:'Ridgeway Services',kind:'supplier',contacts:[{name:'Morgan Supplier',email:'synthetic-locket-26@example.test'}]},file:file('base.docx',fixture.baseBytes)})

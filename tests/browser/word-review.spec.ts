@@ -74,7 +74,7 @@ test('Word review makes structural decisions from the revision list at 1440px/39
    await page.reload()
    const panel=page.getByRole('region',{name:'Word tracked changes',exact:true})
    const revisions=panel.getByRole('list',{name:'Word revisions'})
-   await expect(revisions.locator('> li')).toHaveCount(10)
+   await expect(revisions.locator('> li')).toHaveCount(11)
    for(const [id,label,effect] of [
     ['12','Deleted paragraph break','Accept to join the paragraphs.'],
     ['13','Inserted paragraph break','Reject to join the paragraphs.'],
