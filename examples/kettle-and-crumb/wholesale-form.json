@@ -1,0 +1,16 @@
+{
+  "name": "Wholesale café agreement",
+  "type": "customer",
+  "fields": [],
+  "requirements": ["Current wholesale price list"],
+  "launch": {
+    "roles": ["owner", "counsel", "approver", "requester"],
+    "audienceIds": []
+  },
+  "defaultRoute": {
+    "ownerId": "<responsible-person-id>",
+    "reviewerId": "<reviewer-id>",
+    "approvalRole": "approver"
+  },
+  "rules": []
+}

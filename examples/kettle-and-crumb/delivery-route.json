@@ -1,0 +1,9 @@
+{
+  "name": "Delivery route",
+  "kind": "pick_list",
+  "agreementTypes": ["customer"],
+  "helpText": "Choose the regular wholesale delivery run for this café.",
+  "requiredStages": ["draft"],
+  "editRoles": ["owner", "counsel", "approver", "requester"],
+  "options": ["Central Auckland", "North Shore", "West Auckland"]
+}

@@ -23,6 +23,7 @@ import { Renewals } from './renewals'
 import { Notifications } from './notifications'
 import { money, partyName } from './format'
 import { sections, Shell } from './shell'
+import { workspaceBrand } from '../workspace-brand'
 import './style'
 
 const section = (view: string) => (['agreement', 'counterparty', 'new', 'import-signed', 'queue'].includes(view) ? 'agreements' : view === 'clickwrap' ? 'library' : view === 'obligations' ? 'renewals' : view)
@@ -61,7 +62,7 @@ export function LocketApp() {
       <main className="lk-main" aria-busy={busy}>
         {error && <div className="lk-alert" role="alert"><strong>That did not go through.</strong> {error} <button type="button" onClick={() => void locket.refresh()}>Reload records</button></div>}
         {notice && <div className="lk-note" role="status">{notice}</div>}
-        {!state ? <p className="lk-empty">{error ? 'Locket could not load your agreements. Sign in again if your session ended.' : 'Loading agreements…'}</p> : (
+        {!state ? <p className="lk-empty">{error ? `${workspaceBrand.name} could not load your agreements. Sign in again if your session ended.` : 'Loading agreements…'}</p> : (
           <>
             {route.view === 'approval-request' && <ApprovalChannelReview id={route.id} locket={locket}/>}
             {route.view === 'approval-word' && <ApprovalChannelInbox state={state}/>}

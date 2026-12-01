@@ -1,13 +1,11 @@
-// This edition's identity: what its installed Lobby and its run site say.
-// The name and colour are the ones setup saves in src/branding.json; replace
-// the purpose and tagline with the product's own when it has one.
 import type { EditionIdentity } from './base/identity'
 import branding from './branding.json'
 import site from '../deploy-site.json'
 
-export const identity: EditionIdentity = {
-  product: branding.name,
-  deployment: branding.name,
+// The public run site keeps the seed's identity across local installations.
+export const siteIdentity: EditionIdentity = {
+  product: 'Locket',
+  deployment: 'Locket',
   purpose: '{deployment} keeps your agreements, the exact versions approved, the signed records and the notices that follow.',
   tagline: 'Keep every signed agreement, and decide each renewal before its notice deadline passes.',
   signInPath: '/signin',
@@ -18,5 +16,12 @@ export const identity: EditionIdentity = {
   theme: '/rer-theme.css',
   mark: '/brand/mark.svg',
   fonts: '/fonts/fonts.css',
+  accentColor: '#8E0F34',
+}
+
+export const identity: EditionIdentity = {
+  ...siteIdentity,
+  product: branding.name,
+  deployment: branding.name,
   accentColor: branding.primaryColor,
 }

@@ -12,6 +12,8 @@ rer dev
 - It installs and sets up a fresh checkout by itself and prints progress; a
   first launch can take several minutes. Give the shell tool at least 10
   minutes. If the tool times out, run the same `rer dev` again: it resumes.
+- If startup reports a runtime download failure or stops after claiming a
+  local owner, follow [first-launch recovery](RUN-LOCALLY.md#recover-a-first-launch).
 - Never run install, setup, reset or deploy for this, and never ask for an
   email, port, password or answers file.
 - Give the owner the `RER_READY` address and the `RER_OPEN` link, and ask
@@ -97,6 +99,10 @@ flags, private state, deployment inputs and remote limitations.
 `rer build` builds the real Worker and assets.
 
 ## Work on Locket
+
+For business adoption, start with [Adapt Locket for a business](docs/adapt-a-business.md).
+It points to the installed branding, custom metadata, repository views and
+request form settings, with a separate runnable example.
 
 Lander-Regenerate: node scripts/contract-docs.mjs write EXEC-002 SIGN-002 SIGN-003 INT-001 INTAKE-004 BASE-AGENT-001 BASE-AGENT-002 BASE-AGENT-003 BASE-AGENT-004 BASE-AGENT-005 BASE-AGENT-006 BASE-AGENT-007 BASE-AGENT-008 BASE-AGENT-009 BASE-AGENT-010 BASE-AGENT-011 BASE-AGENT-012 BASE-AGENT-013
 

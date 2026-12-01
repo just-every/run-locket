@@ -6,6 +6,7 @@ import { createServer } from 'node:net'
 import { mkdtemp, readFile, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { escapeHtml } from '../src/modules/operator-auth/http.mjs'
 
 const socket = createServer()
 await new Promise(resolve => socket.listen(0, '127.0.0.1', resolve))
@@ -37,8 +38,12 @@ try {
   const document = await fetch(origin)
   assert.equal(document.status, 200)
   const branding = JSON.parse(await readFile(new URL('../src/branding.json', import.meta.url)))
-  assert.ok((await document.text()).includes(branding.name))
-  for (const path of ['/missing', '/health/extra', '/api', '/api/missing']) {
+  const brandName = escapeHtml(branding.name)
+  assert.ok((await document.text()).includes(`data-rer-name>${brandName}</span>`))
+  const missing = await fetch(`${origin}/missing`)
+  assert.equal(missing.status, 404)
+  assert.ok((await missing.text()).replaceAll('&#x27;', '&#39;').includes(`<title>${brandName}</title>`))
+  for (const path of ['/health/extra', '/api', '/api/missing']) {
     assert.equal((await fetch(`${origin}${path}`)).status, 404, path)
   }
   console.log('HTTP-001 passed against emitted local Worker: health, the installed homepage, HTTP and document 404s')

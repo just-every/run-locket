@@ -21,15 +21,20 @@ curl -fsSL https://runeditrun.com/install.sh | sh
 Then start Locket. `rer` gets Locket, installs everything, makes you the owner and prints a link that opens Locket signed in:
 
 ```sh
+export PATH="$HOME/.local/bin:$PATH"
 rer dev just-every/run-locket
 ```
 
-Already have Node 22 or later? `npx -y @runeditrun/rer dev just-every/run-locket` does both steps in one line. To start it again later, run `cd run-locket && rer dev`.
-This edition is runnable after composition. From the composed edition's
-checkout root, `rer dev` alone launches it for review: it installs pinned
-dependencies, sets up a local owner on a free port, starts the real app and
-prints `RER_READY` and a sign-in link. To install for a real owner, run the
-verbs yourself:
+Already have Node 22 or later? Install the launcher with
+`npx -y @runeditrun/rer cli install` and activate it with the PATH line above.
+This repository is a runnable edition. If you already cloned it or are working
+on a fork, change into that checkout and use `rer dev` without a repository
+argument. It installs pinned dependencies, sets up a local evaluation owner
+on a free port, starts the app and prints `RER_READY` and a private sign-in
+link. See [runtime download and browser recovery](RUN-LOCALLY.md#recover-a-first-launch)
+if it stops before readiness.
+
+Run these commands from your checkout to install for a real owner.
 
 ```sh
 rer install
@@ -92,9 +97,10 @@ rer deploy
 rer describe
 ```
 
-`verify` ends by loading each public page of the production build in Chromium to
-prove its sections hydrate as separate units (`src/base/hydration/README.md`); run
-`pnpm exec playwright install chromium` once on a new machine.
+`rer verify` runs the full build, runtime, API and portability checks, then
+checks the production output, including Chromium hydration of public pages.
+For quick feedback during an edit, run `pnpm typecheck` and the tests that
+exercise your change. See [verification coverage](VERIFY-WORKFLOW.md).
 
 Reset is destructive local cleanup. Import requires an empty destination and
 explicit confirmation. Use `rer describe` to inspect the
@@ -117,6 +123,13 @@ boundaries, [ACCEPTANCE.md](ACCEPTANCE.md) for what is proven,
 
 Locket organizes and prepares agreements; it does not give legal advice or
 decide whether an agreement is valid.
+
+## Adapt Locket
+
+Configure the installed app's brand, make your own agreement fields searchable
+and exportable, and publish an intake workflow for your business. Start with
+the [adaptation guide](docs/adapt-a-business.md) and the
+[Kettle & Crumb example](examples/kettle-and-crumb/README.md).
 
 ## Edition notes
 

@@ -3,6 +3,7 @@
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { appendFile, mkdtemp, cp, rm, readFile } from "node:fs/promises";
+import { escapeHtml } from "../src/modules/operator-auth/http.mjs";
 import { pdf, docx, file, zip } from "./api/files.mjs";
 import { endClause, renewalPdf } from "./api/renewal-pdf-fixture.mjs";
 import { nativePdfImport, scannedPdf } from "./api/pdf-rendition-fixture.mjs";
@@ -185,9 +186,20 @@ async function start(root, p) {
 let running
 try {
   const source = await copy('source'), destination = await copy('destination'), p = await port()
+  const example = join(workspace, 'examples', 'kettle-and-crumb')
+  const exampleJson = async name => JSON.parse(await readFile(join(example, name), 'utf8'))
+  const branding = await exampleJson('branding.json')
+  const destinationBranding = await readFile(join(destination, 'src/branding.json'), 'utf8')
+  await cp(join(example, 'branding.json'), join(source, 'src/branding.json'))
+  await command(source, ['build', '--site', '--no-queue'])
+  const publicContract = await readFile(join(source, 'dist/site/contract.html'), 'utf8')
+  assert.match(publicContract, /<title>[^<]*Locket[^<]*<\/title>/)
+  assert.ok(!publicContract.includes(escapeHtml(branding.name)), 'the public contract page keeps the seed identity')
   await command(source, ['setup', '--owner-email', 'owner@example.test', '--port', String(p), '--non-interactive', '--no-queue'])
   const sourceRelay = await relayFor(source, p)
+  assert.deepEqual(JSON.parse(await readFile(join(source, 'src/branding.json'), 'utf8')), branding, 'setup preserves custom branding copy')
   running = await start(source, p)
+  assert.ok((await (await running.request('/')).text()).includes(`data-rer-name>${escapeHtml(branding.name)}</span>`))
   // NOTIFY-001: personal channels, read state and honest delivery outcomes travel in the whole installation archive.
   await running.cmd('notification.preferences', { inApp: true, email: true, digest: false, timezone: 'America/Chicago' })
   const state = async () => (await running.request('/api/locket/state')).json()
@@ -305,9 +317,6 @@ try {
   })
   batch = (await state()).imports.find(b => b.id === repositoryDry.batchId)
   await running.cmd('import.apply', { batchId: batch.id, version: batch.version, fingerprint: batch.fingerprint })
-  const notification = (await state()).notifications.items.find(n => !n.read_at)
-  assert.ok(notification, 'NOTIFY-001 has a current event before export')
-  await running.cmd('notification.read', { id: notification.id })
   const reviewText = 'Liability is uncapped.'
   const book = await running.cmd('playbook.draft', { rules: [
     { key: 'liability', title: 'Liability', authority: 'counsel', preferred: 'Liability is capped.', alternatives: ['The cap is fees paid.'], prohibited: [reviewText] },
@@ -372,6 +381,27 @@ try {
   assert.equal((await running.request(calendarPath, 'GET', undefined, '')).status, 200)
   const family = await familyConflictFixture({ command: running.cmd, state })
   const review = await running.cmd('family.analysis.prepare', { agreementId: family.master.id, mode: 'recorded_notice' })
+  const field = await running.cmd('field.save', await exampleJson('delivery-route.json'))
+  const definition = await exampleJson('wholesale-form.json')
+  definition.defaultRoute.ownerId = ownerId
+  definition.defaultRoute.reviewerId = ownerId
+  const bakeryForm = await running.cmd('form.save', { definition })
+  await running.cmd('form.preview', { ...bakeryForm, answers: {} })
+  const published = await running.cmd('form.publish', bakeryForm)
+  const title = 'Kauri Street Café agreement'
+  const route = 'North Shore'
+  const bakery = await running.cmd('request.create', {
+    title, type: 'customer', party: { name: 'Kauri Street Café', kind: 'customer' },
+    formVersionId: published.versionId, customValues: { [field.id]: route },
+  })
+  const column = `custom:${field.id}`
+  const view = await running.cmd('view.save', {
+    name: 'North Shore cafés', sharedRoles: [],
+    definition: { query: '', columns: ['title', column], filters: [{ field: column, operator: 'eq', value: route }], sort: { field: 'title', direction: 'asc' } },
+  })
+  const notification = (await state()).notifications.items.find(n => !n.read_at)
+  assert.ok(notification, 'NOTIFY-001 has a current event before export')
+  await running.cmd('notification.read', { id: notification.id })
   const before = await (await running.request('/api/locket/export')).json()
   assert.equal(before.records.lk_repository_questions.find(row => row.id === localQuestion.id).provider, 'local')
   const [signerChange] = JSON.parse(before.records.lk_packages.find(p => p.id === pkg.packageId).signer_corrections)
@@ -415,6 +445,11 @@ try {
   const archivedReview = before.records.lk_family_analyses.find(row => row.id === review.id)
   assert.equal(archivedReview.mode, 'recorded_notice')
   assert.deepEqual(JSON.parse(archivedReview.conflicts)[0].candidates.map(c => c.value).sort(), ['30', '60', '90'])
+  assert.ok(before.records.lk_custom_fields.some(row => row.id === field.id))
+  assert.ok(before.records.lk_custom_values.some(row => row.agreement_id === bakery.id && row.field_id === field.id))
+  assert.ok(before.records.lk_intake_form_versions.some(row => row.id === published.versionId))
+  assert.ok(before.records.lk_request_forms.some(row => row.agreement_id === bakery.id && row.form_version_id === published.versionId))
+  assert.ok(before.records.lk_saved_views.some(row => row.id === view.id))
   const oldSession = running.sessionCookie()
   await running.close()
   running = null
@@ -429,6 +464,7 @@ try {
   const p2 = await port()
   await command(destination, ['setup', '--owner-email', 'owner@example.test', '--port', String(p2), '--non-interactive', '--no-queue'])
   const restoredRelay = await relayFor(destination, p2)
+  assert.deepEqual(JSON.parse(await readFile(join(destination, 'src/branding.json'), 'utf8')), JSON.parse(destinationBranding), 'import and setup retain the destination checkout branding')
   running = await start(destination, p2)
   assert.equal((await running.request('/api/locket/state', 'GET', undefined, oldSession)).status, 401, 'restored operator evidence does not restore the source session')
   const restoredWebhooks = (await state()).lifecycleWebhooks
@@ -486,6 +522,11 @@ try {
   const restoredFamily = await state()
   assert.ok(restoredFamily.familyBlocks.includes(family.master.id))
   assert.equal(restoredFamily.familyAnalyses.find(row => row.id === review.id).stale, false)
+  const byBatch = (a, b) => a.batchId.localeCompare(b.batchId)
+  assert.deepEqual(after.importJournal.sort(byBatch), before.importJournal.sort(byBatch), 'import journal and source originals restored exactly')
+  const csv = await running.request(`/api/locket/repository?viewId=${encodeURIComponent(view.id)}&format=csv`)
+  assert.equal(csv.status, 200)
+  assert.equal(await csv.text(), `"Agreement","Delivery route"\r\n"${title}","${route}"\r\n`)
   // The restored owner continues work: the move-in journal still undoes, and new terms still compute.
   batch = (await (await running.request('/api/locket/state')).json()).imports.find(b => b.id === dry.batchId)
   await running.cmd('import.undo', { batchId: batch.id, version: batch.version, reason: 'Undo the restored move-in through its retained journal' })
@@ -504,13 +545,13 @@ try {
   assert.ok(!(await state()).renewals.some(r => r.agreement_id === renewalImport.id && r.deadline_at > 0))
   await running.cmd('term.decide', { agreementId: renewalImport.id, termId: type.id, decision: 'confirm' })
   const final = await (await running.request('/api/locket/state')).json()
-  assert.deepEqual(final.agreements.map(agreement => agreement.id).sort(), [a.id, amendment.id, reviewDraft.id, intake.id, scan.id, emailDraft.agreement_id, word.a.id, renewalImport.id, family.master.id, family.amendment.id, family.order.id].sort())
+  assert.deepEqual(final.agreements.map(agreement => agreement.id).sort(), [a.id, amendment.id, reviewDraft.id, intake.id, scan.id, emailDraft.agreement_id, word.a.id, renewalImport.id, family.master.id, family.amendment.id, family.order.id, bakery.id].sort())
   assert.equal(final.proposals.find(p => p.id === reviewFinding('term').id).status, 'rejected')
   assert.equal(final.renewals.find(r => r.agreement_id === a.id).deadline_date, '2028-07-18')
   assert.equal(final.renewals.find(r => r.agreement_id === renewalImport.id).deadline_date, '2031-11-01')
   await running.close()
   running = null
-  console.log('PORT-001 and NOTIFY-001: fresh rer export/import restored records and original bytes; a new owner session undid both restored move-ins and corrected a term.')
+  console.log('PORT-001: fresh rer export/import restored Locket records and files, including bakery fields, forms and CSV results. The restored owner undid the move-in and corrected a term.')
 } finally {
   if (running) await running.close().catch(() => {})
   for (const proc of children) {
