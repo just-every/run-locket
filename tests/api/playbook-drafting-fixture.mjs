@@ -9,12 +9,12 @@ export const preferred = topics.map(t => `${t}: the approved standard position a
 export const fallback = topics.map(t => `${t}: the negotiated position applies for twenty-four months.`)
 export const scope = { agreementTypes: ['supplier'], entityIds: [] }
 
-export async function draftingFixture(h, { agreementCount = 20, withModel = true, signedWording = fallback } = {}) {
+export async function draftingFixture(h, { agreementCount = 20, withModel = true, signedWording = fallback, extraClauses = [] } = {}) {
  const counsel = await h.invite('synthetic-locket-drafting-counsel@example.test', 'counsel')
  const source = await counsel.command('playbook.draft', { rules: topics.map((title, i) => ({ key: `topic${i}`, title, preferred: preferred[i], alternatives: [], authority: 'counsel' })) })
  await counsel.command('playbook.activate', { id: source.id })
  const templates = []
- const msa = await counsel.command('template.create', { name: 'Approved MSA', type: 'supplier', body: 'Approved MSA\n' + preferred.join('\n'), fields: [], clauses: [{ key: 'topic0', title: topics[0], ruleKey: 'topic0', variants: [{ id: 'standard', label: 'Standard', text: preferred[0] }] }] })
+ const msa = await counsel.command('template.create', { name: 'Approved MSA', type: 'supplier', body: 'Approved MSA\n' + preferred.join('\n'), fields: [], clauses: [{ key: 'topic0', title: topics[0], ruleKey: 'topic0', variants: [{ id: 'standard', label: 'Standard', text: preferred[0] }] }, ...extraClauses] })
  await counsel.command('template.decide', { versionId: msa.versionId, decision: 'approve' })
  templates.push(msa)
  const word = await counsel.command('template.word.upload', { name: 'Approved supplier agreement', type: 'supplier', file: file('supplier.docx', docx(['Company', ...preferred])) })

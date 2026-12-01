@@ -12,7 +12,9 @@ for (const mode of ['provider', 'local'] as const) test(`PLAY-002 ${mode} drafti
  const p = await productPage(page, local ? { width: 390, outboundResponse: request => { calls.push(request.url); return new Response(null, { status: 503 }) } } : { width: 1440, bindings: modelBindings, outboundResponse: draftingFake(calls) })
  try {
   const signedWording = fallback.map((wording, i) => i === 6 ? wording.replace('Renewal:', '7. Renewal.').replace(' twenty-four', '\ntwenty-four') : wording)
-  const f = await draftingFixture(p.h, local ? { agreementCount: 2, withModel: false, signedWording } : undefined)
+  const originalIndemnity = 'The supplier indemnifies the customer.\r\nWritten notice is required.'
+  const extraClauses = [{ key: 'topic7', title: 'Indemnity', variants: [{ id: 'preferred', label: 'Preferred', text: originalIndemnity }] }]
+  const f = await draftingFixture(p.h, local ? { agreementCount: 2, withModel: false, signedWording, extraClauses } : undefined)
   await page.context().clearCookies()
   await page.context().addCookies(f.counsel.cookie.split('; ').map((pair: string) => {
    const i = pair.indexOf('=')
@@ -74,13 +76,15 @@ for (const mode of ['provider', 'local'] as const) test(`PLAY-002 ${mode} drafti
      wrappedFallback = await rule.getByLabel('Fallback 1', { exact: true }).inputValue()
      expect(wrappedFallback).toBe(signedWording[i])
     }
-    await rule.getByLabel('Preferred position', { exact: true }).fill(`Counsel edited ${topics[i]}: written approval required.`)
+    if (local && i === 7) await rule.getByLabel('Rule title', { exact: true }).fill('Supplier indemnity')
+    else await rule.getByLabel('Preferred position', { exact: true }).fill(`Counsel edited ${topics[i]}: written approval required.`)
     await rule.getByLabel('Exception authority', { exact: true }).selectOption('counsel')
    }
    await rule.getByLabel('Rule decision reason', { exact: true }).fill(i < 6 ? 'Counsel reviewed exact cited originals.' : i < 8 ? 'Counsel amended wording and authority for the chosen scope.' : 'Counsel rejects this proposed position.')
    await rule.getByRole('button', { name: `Save ${topics[i]} decision`, exact: true }).click()
-   await expect(rule).toContainText('Decision retained:')
-   await rule.getByText(`Review ${topics[i]}`, { exact: true }).click()
+   const saved = local && i === 7 ? ruleFor('Supplier indemnity') : rule
+   await expect(saved).toContainText('Decision retained:')
+   await saved.getByText(`Review ${topics[i]}`, { exact: true }).click()
   }
   await expect(draft).toContainText('6 accepted · 2 edited · 1 rejected · 0 pending')
   const review = ruleFor('Renewal')
@@ -94,7 +98,10 @@ for (const mode of ['provider', 'local'] as const) test(`PLAY-002 ${mode} drafti
   await expect(approve).toHaveCount(0)
   const after = await f.counsel.state(), book = after.playbooks.find((b: any) => b.status === 'active')
   expect(JSON.parse(book.rules)).toHaveLength(8)
-  if (local) expect(JSON.parse(book.rules).find((rule: any) => rule.title === 'Renewal').alternatives).toEqual([wrappedFallback])
+  if (local) {
+   expect(JSON.parse(book.rules).find((rule: any) => rule.title === 'Renewal').alternatives).toEqual([wrappedFallback])
+   expect(JSON.parse(book.rules).find((rule: any) => rule.title === 'Supplier indemnity').preferred).toBe(originalIndemnity)
+  }
   expect(calls).toHaveLength(local ? 0 : 1)
   expect(after.deviations.find((d: any) => d.id === f.agreements[0].finding.id).playbook_version_id).toBe(f.source.id)
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true)

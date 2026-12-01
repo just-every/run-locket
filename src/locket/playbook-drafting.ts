@@ -49,7 +49,7 @@ const generate: Handler = async (c, p) => {
  const source = await draftingSources(c, ids(p, 'templateVersionIds', 10), ids(p, 'agreementIds', 40), scope)
  const base = await c.db.prepare("SELECT id FROM lk_playbook_versions WHERE status='active'").first<{ id: string }>()
  const id = crypto.randomUUID(), prompt = settings ? await sha256(playbookDraftingPrompt) : ''
- const proposals = settings ? [] : localDraftedRules(source.sources)
+ const proposals = settings ? [] : localDraftedRules(source.sources, scope.entityIds)
  const summary = settings
   ? `Counsel consented to ${simulated ? 'simulated' : 'evaluated live'} playbook drafting from ${source.sources.length} exact sources for future scope ${json(scope)}.`
   : `Counsel generated ${proposals.length} local rule proposals from ${source.sources.length} exact sources for future scope ${json(scope)}.`

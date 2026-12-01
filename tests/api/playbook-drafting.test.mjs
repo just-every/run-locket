@@ -86,6 +86,51 @@ test('PLAY-002 with model services off drafts exact local wording for counsel re
  } finally { await h.close() }
 })
 
+test('PLAY-002 local drafting respects template entity restrictions and skips equivalent wording and placement markers', async () => {
+ const h = await installation()
+ try {
+  const signedWording = fallback.map((wording, i) => i === 0 ? wording.replace('Liability:', '7. Liability.') : wording)
+  const f = await draftingFixture(h, { agreementCount: 1, withModel: false, signedWording })
+  const [agreement] = f.agreements
+  const entity = legalName => h.owner.command('entity.save', { legalName, entityType: 'Corporation', formation: 'Delaware', registeredAddress: '100 Synthetic Street', noticeAddress: 'Legal, 100 Synthetic Street', currency: 'USD', timezone: 'America/New_York', signatories: [] })
+  const restricted = await entity('Synthetic parent'), other = await entity('Synthetic subsidiary')
+  const assign = entityId => find(h.owner, agreement.id).then(current => h.owner.command('agreement.entity', { agreementId: agreement.id, version: current.version, entityId }))
+  await assign(other.id)
+  const approveTemplate = async (name, body, clauses, entityId) => {
+   const template = await f.counsel.command('template.create', { name, type: 'supplier', body, fields: [], clauses, entityId })
+   await f.counsel.command('template.decide', { versionId: template.versionId, decision: 'approve' })
+   return template.versionId
+  }
+  const variant = (id, text, entityId) => ({ id, label: id, text, entityId })
+  const same = await approveTemplate('Equivalent liability', '[[clause:liability]]', [
+   { key: 'liability', title: 'Liability', variants: [variant('standard', fallback[0])] },
+  ])
+  const globalWording = 'The customer pays in thirty days.', restrictedWording = 'The parent pays in ten days.'
+  const shared = await approveTemplate('Payment options', 'Payment: [[clause:payment]]\nInsurance: [[clause:insurance]]', [
+   { key: 'payment', title: 'Payment', variants: [variant('preferred', restrictedWording, restricted.id), variant('standard', globalWording)] },
+   { key: 'insurance', title: 'Insurance', variants: [variant('preferred', 'The parent requires its own insurance endorsement.', restricted.id)] },
+  ])
+  const auditWording = 'Audit:\n\nThe parent performs an annual audit.'
+  const restrictedTemplate = await approveTemplate('Parent audit template', auditWording, [], restricted.id)
+  const generate = (templates, entityIds, error) => f.counsel.command('playbook.generate', {
+   mode: 'local', templateVersionIds: templates, agreementIds: [agreement.id], scope: { ...scope, entityIds },
+  }, error ? { error } : {})
+  await generate([same], [other.id], 'SOURCES')
+  await generate([restrictedTemplate], [other.id], 'SCOPE')
+  const rulesFor = async (templates, entityIds) => JSON.parse((await draftRecord(f, (await generate(templates, entityIds)).id)).proposals)
+  const [payment] = await rulesFor([shared], [other.id])
+  assert.equal(payment.proposed.preferred, globalWording)
+  assert.equal(payment.citations.find(c => c.position === 'preferred').quote, globalWording)
+  await assign(restricted.id)
+  const broad = await rulesFor([shared, restrictedTemplate], [restricted.id, other.id])
+  assert.deepEqual(broad.map(r => [r.proposed.key, r.proposed.preferred]), [['payment', globalWording]])
+  const narrow = await rulesFor([shared, restrictedTemplate], [restricted.id])
+  assert.equal(narrow.find(r => r.proposed.key === 'payment').proposed.preferred, restrictedWording)
+  assert.equal(narrow.find(r => r.proposed.key === 'audit').proposed.preferred, auditWording)
+  assert.deepEqual(new Set(narrow.map(r => r.proposed.key)), new Set(['payment', 'insurance', 'audit']))
+ } finally { await h.close() }
+})
+
 test('PLAY-002 drafts from two approved templates and twenty executed agreements, retains six accepted/two edited/one rejected decisions, and counsel alone approves exact future scope without rewriting history', async () => {
  const calls = [], modelCalls = []; let mode = 'ok', during = async () => {}, duringModel = async () => {}
  const fake = draftingFake(calls, () => mode, () => during())

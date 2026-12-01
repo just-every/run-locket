@@ -28,7 +28,7 @@ export function PlaybookDrafting({ state, locket }: { state: LocketState; locket
      <small>{mode === 'local' ? 'Local drafting looks for matching headings such as “Payment:” or “2. Payment.” and copies distinct wording from readable signed pages.' : 'The current exact signed pages, recorded negotiation outcomes and operational observations are sent. Native credit records supply identities, statuses and digests. Unreadable pages require a readable signed original.'}</small>
     </fieldset>
     <fieldset className="lk-fieldset"><legend>Agreement types for future playbook use</legend>{Object.entries(typeLabel).map(([key, label]) => <label className="lk-check" key={key}><input type="checkbox" name="draftAgreementTypes" value={key} /> {label}</label>)}</fieldset>
-    <Field label="Entities for future playbook use" hint="Explicitly choose every entity, or select named entities. Sources must belong to this scope."><select name="draftEntityIds" multiple defaultValue={['']}><option value="">Every entity</option>{state.entities.map(e => <option key={e.id} value={e.id}>{e.legal_name}</option>)}</select></Field>
+    <Field label="Entities for future playbook use" hint={mode === 'local' ? 'Select only one entity to use its entity-specific template wording. Sources must belong to the future scope.' : 'Explicitly choose every entity, or select named entities. Sources must belong to this scope.'}><select name="draftEntityIds" multiple defaultValue={['']}><option value="">Every entity</option>{state.entities.map(e => <option key={e.id} value={e.id}>{e.legal_name}</option>)}</select></Field>
     {mode === 'provider' && <>
      <p className="lk-muted">{workspace.provider} · {workspace.model || 'No model configured'} · Playbook drafting: {workspace.evaluated ? 'live evaluation passed' : 'not evaluated'}. {workspace.enabled ? '' : 'AI is switched off.'}</p>
      <label className="lk-check"><input type="checkbox" name="consent" required /> I approve sending the selected templates, signed pages and recorded source observations to the displayed model for this request.</label>
@@ -62,7 +62,7 @@ function Draft({ draft: d, state, locket }: { draft: Row; state: LocketState; lo
   {d.status === 'proposed' && <Form busy={locket.busy || !readyToApprove} submit="Approve new scoped playbook version" onSubmit={async data => { await locket.run('playbook.generation.approve', { draftId: d.id, revision: d.revision, scope, reason: value(data, 'approvalReason'), consent: data.get('publishConsent') === 'on' }) }}>
    <label className="lk-check"><input type="checkbox" name="publishConsent" required /> I reviewed every rule and its evidence, and approve publishing the accepted and edited wording to the shared playbook for this exact future scope.</label>
    <Field label="Playbook approval reason"><textarea name="approvalReason" required /></Field>
-   <p>Decide every rule and keep at least one before approving. Approval activates a new version with the accepted and edited rules.</p>
+   <p>Decide every rule and keep at least one before approving. The accepted and edited rules replace the current playbook for the displayed scope.</p>
   </Form>}
   {d.status === 'approved' && <p>Approved by {personName(state, d.approved_by)} as playbook v{state.playbooks.find(p => p.id === d.new_playbook_id)?.number}. {d.reason}</p>}
  </article>
@@ -72,22 +72,24 @@ function Rule({ rule: r, draft: d, locket }: { rule: any; draft: Row; locket: Lo
  const [extraFallbacks, setExtraFallbacks] = useState(0)
  const fallbacks = [...effective.alternatives, ...Array<string>(extraFallbacks).fill('')]
  return <article className="lk-card" aria-label={`Proposed rule ${r.proposed.key}`}>
-  <div className="lk-finding-head"><h4>{r.proposed.title}</h4><Badge value={r.decision} label={r.decision} /></div>
+  <div className="lk-finding-head"><h4>{effective.title}</h4><Badge value={r.decision} label={r.decision} /></div>
   <p><strong>Preferred:</strong> {effective.preferred}</p>
   <p><strong>Fallbacks:</strong> {effective.alternatives.join(' / ') || 'None supported'}</p>
   <p>Suggested exception authority: {effective.authority}. {effective.guidance}</p>
-  {r.decision === 'edit' && <details><summary>Original proposal</summary><p>{r.proposed.preferred}</p><p>{r.proposed.alternatives.join(' / ')}</p><p>{r.proposed.authority} · {r.proposed.guidance}</p></details>}
+  {r.decision === 'edit' && <details><summary>Original proposal</summary><p>{r.proposed.title}</p><p>{r.proposed.preferred}</p><p>{r.proposed.alternatives.join(' / ')}</p><p>{r.proposed.authority} · {r.proposed.guidance}</p></details>}
   <details><summary>Exact source citations ({r.citations.length})</summary>
    {r.citations.map((c: any, i: number) => <div key={i}><strong>{c.title} · v{c.version}{c.page ? ` · signed page ${c.page}` : ' · approved template'}</strong><p>{c.position}{c.alternativeIndex !== null ? ` ${c.alternativeIndex + 1}` : ''} · characters {c.start}–{c.end}</p><blockquote>{c.quote}</blockquote>{c.artifactId && <a href={`/api/locket/files/${c.artifactId}`} target="_blank" rel="noreferrer">{c.kind === 'agreement' ? 'Open cited signed original' : 'Open cited Word source'}</a>}<p>Exact source digest: <code>{c.artifactDigest ?? c.digest}</code></p></div>)}
    <p>Citations identify the passages used in the original proposal. Counsel edits are recorded separately.</p>
   </details>
   {d.status === 'proposed' && <details><summary>Review {r.proposed.title}</summary>
    <Form key={r.history?.length ?? 0} busy={locket.busy} submit={`Save ${r.proposed.title} decision`} onSubmit={async data => {
-    const alternatives = data.getAll('alternative').map((value, i) => {
-     const original: string | undefined = fallbacks[i], wording = String(value).trim()
-     return original?.replace(/\r\n?/g, '\n') === wording ? original : wording
-    }).filter(Boolean)
-    if (await locket.run('playbook.generation.decide', { draftId: d.id, revision: d.revision, ruleKey: r.proposed.key, decision: value(data, 'decision'), reason: value(data, 'reason'), rule: { ...r.proposed, title: value(data, 'title'), preferred: value(data, 'preferred'), alternatives, authority: value(data, 'authority'), guidance: value(data, 'guidance') } })) setExtraFallbacks(0)
+    const keepOriginal = (original: string, entered: FormDataEntryValue | null) => {
+     const wording = String(entered ?? '').replace(/\r\n?/g, '\n').trim()
+     return original.replace(/\r\n?/g, '\n') === wording ? original : wording
+    }
+    const preferred = keepOriginal(effective.preferred, data.get('preferred'))
+    const alternatives = data.getAll('alternative').map((entered, i) => keepOriginal(fallbacks[i], entered)).filter(Boolean)
+    if (await locket.run('playbook.generation.decide', { draftId: d.id, revision: d.revision, ruleKey: r.proposed.key, decision: value(data, 'decision'), reason: value(data, 'reason'), rule: { ...r.proposed, title: value(data, 'title'), preferred, alternatives, authority: value(data, 'authority'), guidance: value(data, 'guidance') } })) setExtraFallbacks(0)
    }}>
     <Field label="Rule decision"><select name="decision" defaultValue={r.decision === 'pending' ? 'accept' : r.decision}><option value="accept">Accept original proposal</option><option value="edit">Accept with counsel edits below</option><option value="reject">Reject this rule</option></select></Field>
     <Field label="Rule title"><input name="title" defaultValue={effective.title} required /></Field>

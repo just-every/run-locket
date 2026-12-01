@@ -124,24 +124,25 @@ async function start(root, p) {
     const key = (await readFile(join(root, '.rer/local/dev-key.env'), 'utf8'))
       .match(/^RER_DEV_KEY=([A-Za-z0-9_-]+)/m)?.[1];
     assert.ok(key, "Setup created this installation's private dev key");
-    const entered = await fetch(`${origin}/auth/dev/enter?as=owner`, {
-      redirect: "manual",
-      headers: { "x-rer-dev-key": key },
-    });
-    assert.equal(entered.status, 303, await entered.text());
-    cookie = entered.headers
-      .getSetCookie()
-      .map((x) => x.split(";")[0])
-      .join("; ");
+    const signIn = async (persona) => {
+      const entered = await fetch(`${origin}/auth/dev/enter?as=${persona}`, {
+        redirect: "manual",
+        headers: { "x-rer-dev-key": key },
+      });
+      assert.equal(entered.status, 303, await entered.text());
+      return entered.headers.getSetCookie().map((x) => x.split(";")[0]).join("; ");
+    };
+    cookie = await signIn("owner");
     return {
       request,
+      signIn,
       sessionCookie: () => cookie,
-      async cmd(type, payload) {
+      async cmd(type, payload, as = cookie) {
         const response = await request("/api/locket/commands", "POST", {
           commandId: randomUUID(),
           type,
           payload,
-        });
+        }, as);
         const result = await response.json();
         assert.equal(response.status, 200, JSON.stringify(result));
         return result.result;
@@ -179,7 +180,7 @@ try {
   a = await agreement()
   await running.cmd('approval.decide', { agreementId: a.id, version: a.version, versionId: a.current_version_id, kind: 'commercial', decision: 'approved' })
   a = await agreement()
-  await running.cmd('version.rendition', { agreementId: a.id, version: a.version, versionId: a.current_version_id, file: file('markup.pdf', pdf('NDA with Portable Co. Obligations last 3 years.')) })
+  await running.cmd('version.rendition', { agreementId: a.id, version: a.version, versionId: a.current_version_id, file: file('markup.pdf', pdf('Term: NDA with Portable Co. Obligations last 3 years.')) })
   a = await agreement()
   await running.cmd('approval.decide', { agreementId: a.id, version: a.version, versionId: a.current_version_id, kind: 'commercial', decision: 'approved' })
   a = await agreement()
@@ -191,6 +192,14 @@ try {
   const execution = await running.cmd('execution.record', { agreementId: a.id, version: a.version, envelopeId: 'ENV-PORTABLE', executedOn: '2026-08-01', documentConfirmed: true, signers: [{ name: 'Pat', email: 'pat@portable.example' }], signed: file('signed.pdf', returned), certificate: file('Summary.pdf', pdf('Certificate')) })
   assert.equal(execution.status, 'reconciled', 'AGENT-006 clean text-PDF execution precedes archive export')
   assert.equal(execution.checks.find(check => check.check === 'text').ok, true)
+  const counsel = await running.signIn('member')
+  const { operator } = await (await running.request('/auth/session', 'GET', undefined, counsel)).json()
+  await running.cmd('role.set', { operatorId: operator.id, role: 'counsel' })
+  const scope = { agreementTypes: ['nda'], entityIds: [] }
+  const drafted = await running.cmd('playbook.generate', { mode: 'local', templateVersionIds: [tpl.versionId], agreementIds: [a.id], scope }, counsel)
+  assert.equal(drafted.status, 'proposed')
+  const reviewed = await running.cmd('playbook.generation.decide', { draftId: drafted.id, revision: 1, ruleKey: 'term', decision: 'accept', reason: 'Reviewed the cited sources.' }, counsel)
+  const published = await running.cmd('playbook.generation.approve', { draftId: drafted.id, revision: reviewed.revision, scope, consent: true, reason: 'Approve for future NDAs.' }, counsel)
   for (const [key, value, quote] of [['end_date', '2028-08-01', 'Obligations last 3 years.'], ['notice_days', '45', 'NDA with Portable Co.']]) {
     const term = await running.cmd('term.propose', { agreementId: a.id, key, value, citation: { quote } })
     await running.cmd('term.decide', { agreementId: a.id, termId: term.id, decision: 'confirm' })
@@ -208,6 +217,8 @@ try {
   assert.ok(before.records.lk_notification_deliveries.some(n => n.status === 'suppressed'), 'NOTIFY-001 retains honest local suppression')
   assert.equal(before.records.lk_agreements.length, 2)
   assert.equal(before.records.lk_renewals.length, 1)
+  assert.equal(before.records.lk_playbook_drafts.find(d => d.id === drafted.id).status, 'approved')
+  assert.equal(before.records.lk_playbook_draft_applications.find(d => d.id === published.playbookId).draft_id, drafted.id)
   const oldSession = running.sessionCookie()
   await running.close()
   running = null
@@ -232,7 +243,7 @@ try {
   assert.equal(final.renewals.find(r => r.agreement_id === a.id).deadline_date, '2028-07-18')
   await running.close()
   running = null
-  console.log('NOTIFY-001: fresh rer export/import restored every Locket record and file byte for byte; a new owner session undid the restored move-in and corrected a term.')
+  console.log('Fresh rer export/import restored every Locket record and file, including the approved PLAY-002 draft and scope. A new owner session undid the restored move-in and corrected a term.')
 } finally {
   if (running) await running.close().catch(() => {})
   for (const proc of children) {

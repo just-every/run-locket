@@ -10,3 +10,6 @@
   overflow-wrap: anywhere;
   word-break: break-word;
 }
+.lk-drafting blockquote {
+  white-space: pre-wrap;
+}
