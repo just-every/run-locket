@@ -409,7 +409,7 @@ async function executionIngestsTheSigned(t) {
   await dropboxRetrievalJourney(t)
 }
 
-test("08–10 preserve the approved package, reconcile execution and confirm sourced terms", () => exerciseScenarios([
+test("08–10 preserve the approved package, reconcile execution and confirm sourced terms", t => exerciseScenarios(t, [
   ['07 approvals route exceptions to the right authority and pin the exact version and context', approvalsRouteExceptionsTo],
   ['08 an approved version becomes a signature-ready PDF and routing manifest for the existing provider', anApprovedVersionBecomes],
   ['09 execution ingests the signed file and certificate and reconciles envelope, signers and document', executionIngestsTheSigned],
@@ -622,7 +622,7 @@ async function approvalsRestrictedReadsAnd(t) {
   assert.deepEqual(archive.records.lk_audit.map(x => x.id).sort(), (await trail(tm.owner)).map(x => x.id).sort())
 }
 
-test("12 and AUDIT-001 scope repository reads and export exact records and audit history", () => exerciseScenarios([
+test("12 and AUDIT-001 scope repository reads and export exact records and audit history", t => exerciseScenarios(t, [
   ['12 search returns only agreements the person may access, and the owner exports every record and file', searchReturnsOnlyAgreements],
   ['AUDIT-001 approvals, restricted reads and downloads filter and export the same attributed trail', approvalsRestrictedReadsAnd],
 ]))
@@ -1597,7 +1597,7 @@ async function skipsAmbiguousUnreadableAnd(t) {
   assert.deepEqual(await h.owner.command('term.suggest-renewal', { agreementId: conflicting.id, version: 1 }), { status: 'no_new_terms', count: 0 })
 }
 
-test("REPO-004 signed-PDF renewal proposals require confirmation and reject ambiguous sources", () => exerciseScenarios([
+test("REPO-004 signed-PDF renewal proposals require confirmation and reject ambiguous sources", t => exerciseScenarios(t, [
   ['REPO-004 uses the signed PDF for page-cited proposals and waits for human-confirmed renewal values', usesTheSignedPDF],
   ['REPO-004 skips ambiguous, unreadable and unsigned sources and keeps earlier review decisions', skipsAmbiguousUnreadableAnd],
 ]))

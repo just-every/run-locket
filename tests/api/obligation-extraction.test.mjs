@@ -191,7 +191,7 @@ async function refusesAmbiguousIroncladOriginals(t) {
   assert.deepEqual((await other.owner.state()).obligations, [])
 }
 
-test("OBL-001 extracts cited obligations from unambiguous signed PDFs and confirms assignees", () => exerciseScenarios([
+test("OBL-001 extracts cited obligations from unambiguous signed PDFs and confirms assignees", t => exerciseScenarios(t, [
   ['OBL-001 extracts signed passages locally and schedules only the obligations a person confirms and assigns', extractsSignedPassagesLocally],
   ['OBL-001 reads explicitly signed imports and leaves unreadable and unsigned files without proposals', readsExplicitlySignedImports],
   ['OBL-001 refuses ambiguous Ironclad originals and keeps signed proposals in their own installation', refusesAmbiguousIroncladOriginals],

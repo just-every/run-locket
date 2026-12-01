@@ -154,7 +154,7 @@ async function ironcladDashboardCSVReviews(t) {
   assert.equal((await owner.state()).agreements.length, 0)
 }
 
-test("MOVE-002 reviews and applies up to 250 Ironclad CSV rows and confirms only cited originals", () => exerciseScenarios([
+test("MOVE-002 reviews and applies up to 250 Ironclad CSV rows and confirms only cited originals", t => exerciseScenarios(t, [
   ['Ironclad Dashboard CSV imports reviewed metadata with repeatable, company-scoped results', ironcladDashboardCSVImports],
   ['Ironclad Dashboard review resolves ambiguous columns and confirms terms only after the original arrives', ironcladDashboardReviewResolves],
   ['Ironclad Dashboard CSV reviews, applies and undoes the documented 250-row batch', ironcladDashboardCSVReviews],

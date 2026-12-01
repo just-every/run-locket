@@ -177,7 +177,7 @@ async function refusesForgedOrOverlapping(t) {
  await h.owner.command('request.create',{title:'Retired',type:'nda',party:{name:'Synthetic',kind:'partner'},templateVersionId:draft.versionId,fields:f.fields},{error:'TEMPLATE_NOT_APPROVED'})
 }
 
-test("DRAFT-004 previews, approves and populates immutable Word templates with validated fields", () => exerciseScenarios([
+test("DRAFT-004 previews, approves and populates immutable Word templates with validated fields", t => exerciseScenarios(t, [
   ['DRAFT-004 authors four source fields and an optional paragraph, previews and approves immutable Word then a requester generates without losing formatting', authorsFourSourceFields],
   ['DRAFT-004 refuses forged or overlapping markings, stale previews, unapproved use and unsafe Word sources without changing originals', refusesForgedOrOverlapping],
 ]))

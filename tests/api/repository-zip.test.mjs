@@ -216,7 +216,7 @@ async function resumesAReviewedZIP(t) {
   assert.equal((await owner.state()).artifacts.length, members.length)
 }
 
-test("REPO-003 fences erased data and safely resumes or discards reviewed repository ZIP batches", () => exerciseScenarios([
+test("REPO-003 fences erased data and safely resumes or discards reviewed repository ZIP batches", t => exerciseScenarios(t, [
   ['REPO-003 blocks a previously erased address on the readable page of a mixed PDF', blocksAPreviouslyErased],
   ['REPO-003 resumes a reviewed ZIP or discards its unused checkpoint after a conflict', resumesAReviewedZIP],
 ]))

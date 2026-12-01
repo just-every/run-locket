@@ -204,7 +204,7 @@ async function retainsTheOutcomeWhen(t) {
   assert.equal(Object.hasOwn(replay, 'signingKey'), false)
 }
 
-test("INT-002 signs lifecycle webhooks, retries with stable IDs and retains in-flight outcomes", () => exerciseScenarios([
+test("INT-002 signs lifecycle webhooks, retries with stable IDs and retains in-flight outcomes", t => exerciseScenarios(t, [
   ['INT-002 signs committed request, approval and execution webhooks and logs a same-ID retry', signsCommittedRequestApproval],
   ['INT-002 protects owner settings and drops pending webhooks on access or destination changes', protectsOwnerSettingsAnd],
   ['INT-002 retains the outcome when an owner disables a delivery in flight', retainsTheOutcomeWhen],

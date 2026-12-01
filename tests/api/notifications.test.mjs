@@ -218,7 +218,7 @@ async function approvalMailJoinsOne(t) {
   assert.equal(receipt.status,'uncertain');assert.equal(receipt.provider_message_id,null)
 }
 
-test("NOTIFY-001 / APPROVE-004 scoped routing, preferences, and shared daily approval digest", () => exerciseScenarios([
+test("NOTIFY-001 / APPROVE-004 scoped routing, preferences, and shared daily approval digest", t => exerciseScenarios(t, [
   ['NOTIFY-001 / APPROVE-004 self-only cross-door preferences and routing snapshots, own channel preferences, 9am local daily batching, current access and uncertain outcomes govern every send', selfOnlyCrossDoor],
   ['NOTIFY-001 approval mail joins one shared daily digest and uncertain provider calls are never automatically repeated', approvalMailJoinsOne],
 ]))

@@ -148,7 +148,7 @@ async function usesTheOwnerConfigured(t) {
   assert.deepEqual(second.map(e => e.agreement_id), [restricted.id])
 }
 
-test("APPROVE-004 / NOTIFY-001 approval reminders, calendars, escalation and preferences", () => exerciseScenarios([
+test("APPROVE-004 / NOTIFY-001 approval reminders, calendars, escalation and preferences", t => exerciseScenarios(t, [
   ['APPROVE-004 / NOTIFY-001 reminds the approver after 1 business day then daily in their zone, escalates to the delegate after 3, limits manual reminders to one per 4 hours and stops once approved', remindsTheApproverAfter],
   ['APPROVE-004 uses the owner-configured intervals, skips US federal holidays, escalates to the escalation contact or else the owner, and computes business days in each approver zone and stops when declined or withdrawn', usesTheOwnerConfigured],
 ]))

@@ -297,7 +297,7 @@ async function erasedAddressCustodySurvives(t) {
  }
 }
 
-test("ERASE-001 preserves execution evidence and prevents erased contacts re-entering", () => exerciseScenarios([
+test("ERASE-001 preserves execution evidence and prevents erased contacts re-entering", t => exerciseScenarios(t, [
   ['ERASE-001 verified contact erasure preserves execution and audit, counsel holds fence every deletion door, owner approves expired draft retention', verifiedContactErasurePreserves],
   ['Erasure re-entry checks match whole addresses and recheck reviewed imports before apply', erasureReEntryChecks],
   ['Erased-address custody survives session-secret rotation and legacy replacement addresses become random', erasedAddressCustodySurvives],
@@ -370,7 +370,7 @@ async function importedContractedOriginalsRemain(t) {
  assert.deepEqual(Buffer.from(await(await h.owner.request('/api/locket/files/'+artifact.id)).arrayBuffer()),bytes)
 }
 
-test("Draft retention skips held and imported originals and bounds expiry reminders", () => exerciseScenarios([
+test("Draft retention skips held and imported originals and bounds expiry reminders", t => exerciseScenarios(t, [
   ['Expiry reminders filter held, previewed and already-reminded drafts before the 100 limit', expiryRemindersFilterHeld],
   ['Imported contracted originals remain retained after counterparty markup and every draft deletion preview', importedContractedOriginalsRemain],
 ]))
@@ -453,7 +453,7 @@ async function historicalErasuresPausePersonal(t) {
  assert.ok(state.audit.some(a=>a.action==='erasure.recover'))
 }
 
-test("ERASE-001 enforces delegated scope, recognizes PDF evidence and recovers historical blocks", () => exerciseScenarios([
+test("ERASE-001 enforces delegated scope, recognizes PDF evidence and recovers historical blocks", t => exerciseScenarios(t, [
   ['Scoped privacy delegates intersect current access, preserve owner authority and lose preview replay after revocation', scopedPrivacyDelegatesIntersect],
   ['Compressed PDF-only personal data appears in the exact erasure draft disposition', compressedPDFOnlyPersonal],
   ['Historical erasures pause personal-data entry until owner-verified private address recovery', historicalErasuresPausePersonal],

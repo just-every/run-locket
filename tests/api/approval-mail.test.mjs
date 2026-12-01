@@ -258,7 +258,7 @@ async function localSuppressionAndUncertain(t) {
 
 }
 
-test("APPROVE-003 / MOBILE-001 approval links, authority and delivery outcomes", () => exerciseScenarios([
+test("APPROVE-003 / MOBILE-001 approval links, authority and delivery outcomes", t => exerciseScenarios(t, [
   ['APPROVE-003 / MOBILE-001 / SEC-002 emails a generic authenticated review link once, then records the exact version through the normal approval command', emailsAGenericAuthenticated],
   ['MOBILE-001 / NOTIFY-001 approval email checks sender, recipient role, current version, self-approval and restricted visibility on the server', approvalEmailChecksSender],
   ['MOBILE-001 / NOTIFY-001 local suppression and uncertain provider outcomes never claim sending or resend on replay', localSuppressionAndUncertain],
@@ -357,7 +357,7 @@ async function chatDeliveryClaimsPreserve(t) {
  await h.owner.command('comment.add',mention);assert.equal(posts,3)
 }
 
-test("Chat status updates verify current access and preserve delivery consent", () => exerciseScenarios([
+test("Chat status updates verify current access and preserve delivery consent", t => exerciseScenarios(t, [
   ['Chat status updates verify current conversation members before disclosing generic approval and execution links', chatStatusUpdatesVerify],
   ['Chat delivery claims preserve consent, uncertain outcomes, complete membership and current access across retries', chatDeliveryClaimsPreserve],
 ]))

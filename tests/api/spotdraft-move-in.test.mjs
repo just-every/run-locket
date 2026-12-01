@@ -122,7 +122,7 @@ async function spotDraftRejectsIncompatibleCSV(t) {
   assert.deepEqual(JSON.parse(batch.preview).rows[0].terms, [{ key: 'end_date', value: '2027-05-04', column: 'Expiration Date' }])
 }
 
-test("MOVE-004 reviews SpotDraft CSV input, restricts imports and preserves exact source custody", () => exerciseScenarios([
+test("MOVE-004 reviews SpotDraft CSV input, restricts imports and preserves exact source custody", t => exerciseScenarios(t, [
   ['SpotDraft report imports restricted agreements and retains the exact CSV through undo', spotDraftReportImportsRestricted],
   ['SpotDraft source identities and journals are isolated by installation', spotDraftSourceIdentitiesAnd],
   ['SpotDraft rejects incompatible CSV headers and uses the chosen slash-date order', spotDraftRejectsIncompatibleCSV],
@@ -236,7 +236,7 @@ async function spotDraftBatchesResumeOr(t) {
   assert.equal((await h.owner.state()).agreements.length, 100)
 }
 
-test("MOVE-004 confirms against the original, fences stale batches and resumes or cancels safely", () => exerciseScenarios([
+test("MOVE-004 confirms against the original, fences stale batches and resumes or cancels safely", t => exerciseScenarios(t, [
   ['SpotDraft confirms metadata on the imported record against the exact original', spotDraftConfirmsMetadataOn],
   ['SpotDraft detects stale reviews before writing agreements and keeps cancelled originals', spotDraftDetectsStaleReviews],
   ['SpotDraft batches resume or cancel after partial apply without interleaving', spotDraftBatchesResumeOr],

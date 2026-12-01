@@ -205,7 +205,7 @@ async function recipientRepliesAndOpt(t) {
  assert.equal((await h.owner.state()).obligations.find(x=>x.id===o.id).status,'confirmed')
 }
 
-test("AGENT-008 pursues approved obligation evidence and stops withdrawn or uncertain contact", () => exerciseScenarios([
+test("AGENT-008 pursues approved obligation evidence and stops withdrawn or uncertain contact", t => exerciseScenarios(t, [
   ['AGENT-008 owner approves exact requests and finite chases, rejects insufficient insurance and completes only with matching original evidence', ownerApprovesExactRequests],
   ['AGENT-008 uncertain installation mail is attempted once and the owner can withdraw future chases without waiving the obligation', uncertainInstallationMailIs],
   ['AGENT-008 unreadable fields need human review and revoked contact approval cannot send', unreadableFieldsNeedHuman],

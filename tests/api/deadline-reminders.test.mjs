@@ -130,7 +130,7 @@ async function usesTheOwnerConfigured(t) {
   assert.ok(s.audit.some(e => e.action === 'deadline.digest.accepted' && e.command_id === digest.id))
 }
 
-test("RENEW-002 / NOTIFY-001 scoped local-time deadline reminders, escalation, and digests", () => exerciseScenarios([
+test("RENEW-002 / NOTIFY-001 scoped local-time deadline reminders, escalation, and digests", t => exerciseScenarios(t, [
   ['RENEW-002 emails the four reminders at 9:00 Chicago time, escalates an undecided renewal at 30 days to its approver and the owner, and retries a bounced reminder to the alternate recipient', emailsTheFourReminders],
   ['RENEW-002 / NOTIFY-001 uses the owner-configured offsets, reminds obligation owners in their own zone, batches a daily digest, stops once a renewal is decided and records complaints', usesTheOwnerConfigured],
 ]))

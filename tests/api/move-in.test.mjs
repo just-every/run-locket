@@ -163,7 +163,7 @@ async function docuSignArchiveMoveIn(t) {
   assert.equal(s.imports.find(b => b.id === rerun.id).status, 'applied')
 }
 
-test("DocuSign archive move-in preserves originals, gates terms, and guards undo", () => exerciseScenarios([
+test("DocuSign archive move-in preserves originals, gates terms, and guards undo", t => exerciseScenarios(t, [
   ['REPO-004 DocuSign move-in keeps cited renewal terms pending and withdraws a superseded deadline', docuSignMoveInKeeps],
   ['DocuSign archive move-in: dry run, apply with originals, duplicates, undo and dependency refusal', docuSignArchiveMoveIn],
 ]))

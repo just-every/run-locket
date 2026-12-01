@@ -169,7 +169,7 @@ async function icertisApplyCanResume(t) {
   await apply(overlap, 1, { error: 'IMPORT_STALE' })
 }
 
-test("MOVE-003 reviews, applies, resumes and undoes restricted Icertis CSV imports", () => exerciseScenarios([
+test("MOVE-003 reviews, applies, resumes and undoes restricted Icertis CSV imports", t => exerciseScenarios(t, [
   ['Icertis Search Results CSV imports restricted metadata through review, guarded apply and undo', icertisSearchResultsCSV],
   ['Icertis CSV requires an explicit disposition for every column and applies the selected date format to custom fields', icertisCSVRequiresAn],
   ['Icertis apply can resume even when another review includes its remaining rows', icertisApplyCanResume],

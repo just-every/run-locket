@@ -118,7 +118,7 @@ async function rejectsChangedPreviewsWrong(t) {
 
 }
 
-test("RENEW-004 reviews bulk reminder schedules under current access and term revisions", () => exerciseScenarios([
+test("RENEW-004 reviews bulk reminder schedules under current access and term revisions", t => exerciseScenarios(t, [
   ['RENEW-004 reviews 40 imported agreements, stores 34 current-term schedules, audits every outcome and never claims delivery', reviewsImportedAgreementsStores],
   ['RENEW-004 rejects changed previews, wrong roles, hidden agreements and another actor’s preview; expired agreements are skipped', rejectsChangedPreviewsWrong],
 ]))

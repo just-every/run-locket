@@ -225,7 +225,7 @@ async function keepsSupportingPDFsVisible(t) {
   assert.equal((await h.owner.request('/api/locket/files/' + supporting.id)).status, 404)
 }
 
-test("INTAKE-003 admits authenticated email, retains originals and isolates held mail and replies", () => exerciseScenarios([
+test("INTAKE-003 admits authenticated email, retains originals and isolates held mail and replies", t => exerciseScenarios(t, [
   ['INTAKE-003 verifies relay admission, keeps exact forwarded files, threads one reply and holds unknown senders', verifiesRelayAdmissionKeeps],
   ['INTAKE-003 holds new email when a published form requires native intake', holdsNewEmailWhen],
   ['INTAKE-003 keeps the originals in owner review when Word or entity selection blocks draft creation', keepsTheOriginalsIn],

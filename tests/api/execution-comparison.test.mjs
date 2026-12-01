@@ -158,7 +158,7 @@ async function signerChangesEndPending(t) {
   assert.equal(state.executionFollowups.find(r => r.id === followup.id).status, 'cancelled')
 }
 
-test("SIGN-002 signer changes reconcile the same envelope and invalidate earlier consent", () => exerciseScenarios([
+test("SIGN-002 signer changes reconcile the same envelope and invalidate earlier consent", t => exerciseScenarios(t, [
   ['SIGN-002 records signer changes on the same envelope and reconciles the current signer', recordsSignerChangesOn],
   ['SIGN-002 signer changes end pending execution consent and renewed retrieval uses the current signer', signerChangesEndPending],
 ]))
@@ -349,7 +349,7 @@ async function requiredSignatureInitialFields(t) {
   }
 }
 
-test("AGENT-006 checks exact signed PDF text, structure, required fields and authority", () => exerciseScenarios([
+test("AGENT-006 checks exact signed PDF text, structure, required fields and authority", t => exerciseScenarios(t, [
   ['AGENT-006 changed liability text holds execution until counsel accepts; archive and new citations use the signed evidence', changedLiabilityTextHolds],
   ['AGENT-006 executes matching PDF text and holds missing pages or unreadable returns', executesMatchingPDFText],
   ['AGENT-006 authority, restricted evidence and stale revisions remain enforced', authorityRestrictedEvidenceAnd],

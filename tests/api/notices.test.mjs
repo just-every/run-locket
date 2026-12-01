@@ -159,7 +159,7 @@ async function uncertainProviderOutcomesNever(t) {
  assert.deepEqual(Buffer.from(await(await h.owner.request(`/api/locket/files/${read.artifact_id}`)).arrayBuffer()),before)
 }
 
-test("AGENT-002 Uptime evidence, guarded SLA claims and uncertain delivery", () => exerciseScenarios([
+test("AGENT-002 Uptime evidence, guarded SLA claims and uncertain delivery", t => exerciseScenarios(t, [
   ['AGENT-002 confirms signed SLA, preserves exact Uptime evidence, records supplier breach and sends one owner-approved USD 1000 claim', confirmsSignedSLAPreserves],
   ['AGENT-002 refuses unconfirmed formulas and incomplete, wrong-policy or unavailable monitoring without inventing a zero or credit', refusesUnconfirmedFormulasAnd],
   ['AGENT-002 cached results and evidence respect source scope; changed formulas, owner authority and claim deadlines block supplier contact', cachedResultsAndEvidence],
@@ -271,7 +271,7 @@ async function unavailableAccountingIsNever(t) {
  assert.equal(h.mails.filter(isCreditMail).length,2)
 }
 
-test("AGENT-001 QuickBooks reconciliation, exact approval and guarded mail outcomes", () => exerciseScenarios([
+test("AGENT-001 QuickBooks reconciliation, exact approval and guarded mail outcomes", t => exerciseScenarios(t, [
   ['AGENT-001 QuickBooks above-cap bills require counsel, finance and exact finding-owner approval; the installation mail door sends once and rejected evidence stays suppressed', quickBooksAboveCapBills],
   ['AGENT-001 refuses wrong roles, unconsented reads, changed exact messages, stale sources and revoked finance authority', refusesWrongRolesUnconsented],
   ['AGENT-001 unavailable accounting is never zero; uncertain and rejected installation mail outcomes never resend', unavailableAccountingIsNever],
@@ -369,7 +369,7 @@ async function restrictedEvidenceStaysHidden(t) {
   assert.equal(local.mails.length, 0)
 }
 
-test("RENEW-006 sends approved notices and preserves scoped delivery evidence", () => exerciseScenarios([
+test("RENEW-006 sends approved notices and preserves scoped delivery evidence", t => exerciseScenarios(t, [
   ['RENEW-006 approved exact PDF/recipient email, signed provider events, retries, archive and manual certified-mail evidence', approvedExactPDFRecipient],
   ['RENEW-006 restricted evidence stays hidden and suppressed/rejected sends never claim sent or delivered', restrictedEvidenceStaysHidden],
 ]))
@@ -473,7 +473,7 @@ async function missingAcknowledgmentAlertsBefore(t) {
   assert.equal((await renewedOwner.state()).noticePlans.find(p=>p.id===late.id).status,'cancelled')
 }
 
-test("AGENT-003 carries an approved notice to delivery and handles late or uncertain attempts", () => exerciseScenarios([
+test("AGENT-003 carries an approved notice to delivery and handles late or uncertain attempts", t => exerciseScenarios(t, [
   ['AGENT-003 selected passage and 45-day termination decision to scheduled frozen PDF, bounce, separately approved courier and predeadline delivery evidence', selectedPassageAndDay],
   ['AGENT-003 missing acknowledgment alerts before deadline; uncertain sends never retry; changed source, role and late schedules refuse sending', missingAcknowledgmentAlertsBefore],
 ]))
@@ -591,7 +591,7 @@ async function refusesStaleInaccessibleAnd(t) {
 
 }
 
-test("RENEW-005 prepares cited renewal briefs with scoped current accounting evidence", () => exerciseScenarios([
+test("RENEW-005 prepares cited renewal briefs with scoped current accounting evidence", t => exerciseScenarios(t, [
   ['RENEW-005 prepares one cited accounting brief at lead time and opens the current intake-routed renewal with exact PDF custody', preparesOneCitedAccounting],
   ['RENEW-005 refuses stale, inaccessible and unauthorized workflows; failed accounting never saves a zero-spend brief', refusesStaleInaccessibleAnd],
 ]))
@@ -672,7 +672,7 @@ async function exactScopedLinenMCP(t) {
  assert.equal((await h.owner.state()).serviceLevels.performanceClaims.length,1)
 }
 
-test("AGENT-002 supplier performance claims from native reports and scoped Linen evidence", () => exerciseScenarios([
+test("AGENT-002 supplier performance claims from native reports and scoped Linen evidence", t => exerciseScenarios(t, [
   ['AGENT-002 native supplier response, resolution and delivery reports retain exact evidence and send one capped owner-approved credit per metric', nativeSupplierResponseResolution],
   ['AGENT-002 supplier reports refuse business clocks, unauthorized uploads and malformed timestamps; missing completion and stale formulas never authorize contact', supplierReportsRefuseBusiness],
   ['AGENT-002 exact scoped Linen MCP evidence supports observed response time while business clocks, closure-derived resolution and delivery remain unknown', exactScopedLinenMCP],
@@ -745,7 +745,7 @@ async function refusesUnconfirmedStaleAnd(t) {
  await accountingCompletionRevocation()
 }
 
-test("LINK-001 confirmed payments and exact, scoped Pantry draft handoff", () => exerciseScenarios([
+test("LINK-001 confirmed payments and exact, scoped Pantry draft handoff", t => exerciseScenarios(t, [
   ['LINK-001 confirmed payment obligation becomes one exact pending Pantry draft until accepted there', confirmedPaymentObligationBecomes],
   ['LINK-001 refuses unconfirmed, stale and unconsented schedules and never retries an unknown outbound outcome', refusesUnconfirmedStaleAnd],
 ]))
@@ -996,7 +996,7 @@ async function incompleteProviderEvidencePreserves(t) {
  }
 }
 
-test("LINK-001 QuickBooks allocation and complete evidence for recurring draft approvals", () => exerciseScenarios([
+test("LINK-001 QuickBooks allocation and complete evidence for recurring draft approvals", t => exerciseScenarios(t, [
   ['LINK-001 eight QuickBooks bills become 84 percent contract consumption only after exact owner allocation, with shared-vendor cents fenced', eightQuickBooksBillsBecome],
   ['LINK-001 provider reads retain exact bills, customer revenue and separate payments with fresh allocation and contract schedule comparisons', providerReadsRetainExact],
   ['LINK-001 incomplete provider evidence preserves snapshots and finite recurring drafts need separate exact consent for every occurrence', incompleteProviderEvidencePreserves],

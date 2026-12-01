@@ -127,7 +127,7 @@ async function wordReviewResolvesParagraph(t) {
  assert.deepEqual(Buffer.from(await download.arrayBuffer()),x.bytes)
 }
 
-test("NEG-002 Word review preserves original files, complete tracked changes and comments", () => exerciseScenarios([
+test("NEG-002 Word review preserves original files, complete tracked changes and comments", t => exerciseScenarios(t, [
   ['Word review preserves twelve authored revisions, resolves nine and rejects three, round-trips comments and replies, and strips private outgoing content', wordReviewPreservesTwelve],
   ['Word review refuses stale and unauthorized changes, mismatched move decisions and inaccessible originals', wordReviewRefusesStale],
   ['Word review resolves paragraph breaks and table rows, recalculates comment anchors and keeps the original', wordReviewResolvesParagraph],
@@ -200,7 +200,7 @@ async function refusesStaleUnchangedEdits(t) {
   assert.equal((await viewer.request(`/api/locket/compare?from=${p.versionId}&to=${changed.versionId}`)).status,404)
 }
 
-test("NEG-004 attributable browser edits, comparisons and guarded comment threads", () => exerciseScenarios([
+test("NEG-004 attributable browser edits, comparisons and guarded comment threads", t => exerciseScenarios(t, [
   ['NEG-004 records two attributed browser edits, exact comparison, selected mention, counsel reply/resolution and archive', recordsTwoAttributedBrowser],
   ['NEG-004 refuses stale/unchanged edits, wrong passages, closed/cross-version threads and unauthorized writes', refusesStaleUnchangedEdits],
 ]))
@@ -325,7 +325,7 @@ async function refusesInternalVersionsUnsafe(t) {
   assert.ok(!(await h.owner.state()).comments.some(c=>c.external_author_email==='synthetic-locket-3@example.test'))
 }
 
-test("NEG-006 sends the exact external revision with scoped access and keeps returned originals", () => exerciseScenarios([
+test("NEG-006 sends the exact external revision with scoped access and keeps returned originals", t => exerciseScenarios(t, [
   ['NEG-006 sends a clean external v2 through Postmark, accepts an exact v3 markup and audits scoped account-free use', sendsACleanExternal],
   ['NEG-006 refuses internal versions, unsafe disclosure, forged scope, revoked links and removed sender authority', refusesInternalVersionsUnsafe],
 ]))
@@ -366,7 +366,7 @@ async function reviewRedlinesRefuseUnaccepted(t) {
  assert.equal((await(await h.owner.request('/api/locket/export')).json()).records.lk_exchanges.length,0)
 }
 
-test("Accepted findings become scoped, attributed browser and Word redlines", () => exerciseScenarios([
+test("Accepted findings become scoped, attributed browser and Word redlines", t => exerciseScenarios(t, [
   ['Accepted findings become three reviewer-attributed browser and Word redlines with edited wording, reasons and retained model provenance', acceptedFindingsBecomeThree],
   ['Review redlines refuse unaccepted, overlapping, stale and unauthorized application without sending or changing originals', reviewRedlinesRefuseUnaccepted],
 ]))
@@ -406,7 +406,7 @@ async function rejectedUncertainAndRate(t) {
  }
 }
 
-test("NEG-006 stops withdrawn exchanges and preserves provider outcomes", () => exerciseScenarios([
+test("NEG-006 stops withdrawn exchanges and preserves provider outcomes", t => exerciseScenarios(t, [
   ['Exchange capabilities end when the contact, external comment or sending session is withdrawn', exchangeCapabilitiesEndWhen],
   ['Rejected, uncertain and rate-limited exchange mail attempts retain honest outcomes and never resend', rejectedUncertainAndRate],
 ]))

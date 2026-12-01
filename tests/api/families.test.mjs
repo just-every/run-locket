@@ -239,7 +239,7 @@ async function keepsPreparedFamilySources(t) {
  assert.equal(JSON.parse(archive.records.lk_family_analyses[0].sources).length,3)
 }
 
-test("AGENT-005 reviews cited family notice terms with current authority and a provider gate", () => exerciseScenarios([
+test("AGENT-005 reviews cited family notice terms with current authority and a provider gate", t => exerciseScenarios(t, [
   ['AGENT-005 family differences cite all confirmed notice periods and preview current-term alternatives without choosing precedence', familyDifferencesCiteAll],
   ['AGENT-005 local notice review enforces counsel authority, source revisions and visibility', localNoticeReviewEnforces],
   ['AGENT-005 keeps prepared family sources and derived actions blocked until a passing live provider evaluation', keepsPreparedFamilySources],
@@ -366,7 +366,7 @@ async function aISwitchesAndUnevaluated(t) {
  await modelCompletionRaces()
 }
 
-test("Model settings guard provider calls and retain review provenance and costs", () => exerciseScenarios([
+test("Model settings guard provider calls and retain review provenance and costs", t => exerciseScenarios(t, [
   ['Model settings retain provider-simulated review and extraction provenance, acceptance and exact monthly USD estimates', modelSettingsRetainProvider],
   ['AI switches and unevaluated models refuse requests, denied people cannot configure or accept, and unsafe provider replies stay withheld', aISwitchesAndUnevaluated],
 ]))
