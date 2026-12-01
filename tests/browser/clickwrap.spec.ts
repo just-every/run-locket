@@ -24,7 +24,9 @@ test(`SIGN-004 counsel publishes, website embed prompts again, and acceptance br
     await page.goto(entry)
     await page.waitForURL(url=>!url.hash.includes('rer-dev') && ['/app','/setup'].includes(url.pathname))
     if(new URL(page.url()).pathname==='/setup') {await page.getByRole('checkbox').check();await page.getByRole('button',{name:'Finish setup',exact:true}).click();await page.waitForURL(url=>url.pathname==='/app')}
-    await page.goto(origin+'/app#library')
+    // The owner-entry redirect can complete before the native app hydrates.
+    await expect(page.getByRole('main').getByText('Loading agreements…', { exact: true })).toBeHidden({ timeout: 30_000 })
+    await page.getByRole('navigation', { name: 'Locket', exact: true }).getByRole('link', { name: 'Library', exact: true }).click()
     await expect(page.getByRole('heading',{name:'Library',exact:true})).toBeVisible()
     if(process.env.LOCKET_SCREENSHOTS) {await mkdir(process.env.LOCKET_SCREENSHOTS,{recursive:true});await page.locator('.lk-titlebar').screenshot({path:join(process.env.LOCKET_SCREENSHOTS,`${width}-clickwrap-library-entry.png`)})}
     await page.getByRole('link',{name:'Published terms and clickwrap acceptance',exact:true}).click()

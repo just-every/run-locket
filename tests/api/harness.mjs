@@ -12,7 +12,7 @@ import assert from 'node:assert/strict'
 import { builtinModules } from 'node:module'
 
 const bundles = new Map()
-const migrations = async () => {
+async function readMigrationBatches() {
   const files = (await readdir('migrations/core')).filter(name => name.endsWith('.sql')).sort()
   const batches = []
   let statements = []
@@ -37,6 +37,11 @@ const migrations = async () => {
   return batches
 }
 let migrationBatches
+
+export async function migrateTestDatabase(db) {
+  migrationBatches ??= readMigrationBatches()
+  for (const queries of await migrationBatches) await db.batch(queries.map(query => db.prepare(query)))
+}
 
 async function worker(entryPoint) {
   if (!bundles.has(entryPoint)) bundles.set(entryPoint, (await build({ entryPoints: [entryPoint], bundle: true, write: false, format: 'esm', platform: 'neutral', mainFields: ['module', 'main'], target: 'es2022', external: ['node:*', 'cloudflare:*'], alias: Object.fromEntries(builtinModules.filter(n=>!n.startsWith('node:')).map(n=>[n,'node:'+n])), banner: { js: "import {createRequire} from 'node:module'; const require=createRequire('/locket-worker.mjs');" }, loader: { '.css': 'text', '.svg': 'text' }, logLevel: 'silent' })).outputFiles[0].text)
@@ -94,8 +99,7 @@ export async function installation({ bindings = {}, mailResponse, outboundRespon
       }
     }
     let db = await mf.getD1Database('DB')
-    migrationBatches ??= migrations()
-    for (const queries of await migrationBatches) await db.batch(queries.map(query => db.prepare(query)))
+    await migrateTestDatabase(db)
     const request = (path, { method = 'GET', body, as, headers = {} } = {}) =>
       mf.dispatchFetch(origin + path, { method, redirect: 'manual', headers: { origin, 'content-type': 'application/json', ...(as ? { cookie: as } : {}), ...headers }, ...(body !== undefined ? { body: JSON.stringify(body) } : {}) })
     const boot = await request('/auth/bootstrap', { method: 'POST', body: { token: setup, displayName: 'Olive Owner' } })

@@ -6020,7 +6020,7 @@
       "executable": false
     },
     "tests/api/harness.mjs": {
-      "sha256": "0f94929cce4da717136ea39b43e32550bfe22ef7d67cfca3aa258495f49f15c4",
+      "sha256": "a7242b24487e4c252dcc2275cff0bc04bc679cfc89a28e3d237448e7711fbbd3",
       "executable": false
     },
     "tests/api/icertis-search-import.test.mjs": {
@@ -6300,7 +6300,7 @@
       "executable": false
     },
     "tests/browser/clickwrap.spec.ts": {
-      "sha256": "8d4c3e7be08c4be8a9551b62f0affad2c06cc3c1d5510b1843e8ff8917be2b09",
+      "sha256": "05e6c5f9514e2a4f41ec0c8c0af89f032cfb92ffe534f0933e46212cdfdf83de",
       "executable": false
     },
     "tests/browser/counterparties.spec.ts": {
@@ -6572,7 +6572,7 @@
       "executable": false
     },
     "tests/email-link.mjs": {
-      "sha256": "25f881335cf1335098332fc13a5e011271c2d65c6bf96d54ad4be1079b3ea5f9",
+      "sha256": "8b1ce283a506b4e0809d73c50a45d4b32f4c72f6726132923ec210ce2bb58e3f",
       "executable": false
     },
     "tests/fixtures/docusign-archive/envelopes.csv": {

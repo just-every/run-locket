@@ -6,7 +6,7 @@ const queued=await queuedEntrypoint(import.meta.url,'verify:email-link');if(queu
 // confirmation. Dev identity never replaces this path.
 import assert from 'node:assert/strict'
 import { Miniflare, convertV4MiniflareOptions } from 'miniflare'
-import { unstable_splitSqlQuery } from 'wrangler'
+import { migrateTestDatabase } from './api/harness.mjs'
 import { createServer } from 'node:net'
 import { randomBytes } from 'node:crypto'
 import { mkdtemp, readFile, readdir, rm } from 'node:fs/promises'
@@ -40,9 +40,7 @@ const call = (path, { method = 'GET', body, cookie } = {}) => mf.dispatchFetch(o
 try {
   await mf.ready
   const db = await mf.getD1Database('DB')
-  for (const file of (await readdir('migrations/core')).filter(name => name.endsWith('.sql')).sort()) {
-    await db.batch(unstable_splitSqlQuery(await readFile(join('migrations/core', file), 'utf8')).map(sql => db.prepare(sql)))
-  }
+  await migrateTestDatabase(db)
   assert.equal((await call('/health')).status, 200, 'emitted Worker is healthy')
   assert.equal((await call('/auth/bootstrap', { method: 'POST', body: { token: setupToken, displayName: 'Owner' } })).status, 303, 'owner claimed')
   assert.equal((await call('/auth/magic-link', { method: 'POST', body: { email: owner } })).status, 202, 'sign-in link mailed')
