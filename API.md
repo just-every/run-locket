@@ -263,6 +263,28 @@ The owner uses `accounting.link {agreementId, version, vendorId, consent:true}` 
 `renewal.cap.confirm {agreementId, version, value, citation:{quote,page?}}` uses the existing executed-document citation and human confirmation authority. `renewal.brief.configure {agreementId, version, leadDays, decisionMakerId}` is owner-only. The hourly trigger prepares at the configured lead time before the currently projected notice deadline; `renewal.brief.prepare {agreementId}` safely requests the same snapshot. `renewal.workflow.open {briefId, decision:renew|renegotiate, title, formVersionId?, formAnswers?, customValues?}` is the named decision-maker/owner’s explicit action; it uses the current request-creation handler, preserves source restrictions and group boundaries, repeats erasure re-entry checks on answers/brief text/PDF, links `renews`, freezes the form/rules and attaches the exact brief PDF. No provider write, supplier message or termination notice is automatic. A changed source/configuration requires a new brief. `renewalBriefs`, `renewalBriefSettings` and `accountingLinks` join permission-scoped state; immutable PDFs and records join the complete owner archive. Brief state/downloads require current access to every included source, including copied attachments on a renewal request.
 
 
+### Renewal negotiation mandates (AGENT-004)
+
+From the current renewal brief, the named decision-maker or installation owner
+can set an annual USD target and walk-away price, an inclusive range of whole
+months, and the permitted wording variants for each placed clause. The mandate
+pins an approved amendment template for the agreement's contracting entity.
+Use `annual_price` and `term_months` in the body or Word marks. Locket can
+also fill `agreement_reference`, `counterparty`, `title` and the standard
+entity fields. A Word template with a repeating pricing table needs a different
+drafting workflow. The native intake form and custom field requirements apply
+when creating the amendment.
+
+- `renewal.mandate.set {briefId, revision, templateVersionId, targetPrice, maximumPrice, minimumMonths, maximumMonths, clauseLimits}` saves a new revision. Start at revision `0`. Limits map each placed clause key to its allowed variant IDs.
+- `renewal.counter.record {briefId, mandateId, previousRoundId?, annualPrice, termMonths, clauseChoices, counterReference}` records the supplier's exact structured offer and a correspondence excerpt or reference. Each clause choice is a template variant ID or `null` for other wording. A price above the walk-away, a term outside the range, or a disallowed choice escalates for the decision-maker. An in-range response keeps the offered term and wording. It keeps a price at or below target and otherwise proposes the midpoint, rounded down to a cent.
+- `renewal.response.review {briefId, mandateId, roundId, decision:approve|reject, reason?}` records the human's decision on the exact pending response. Rejections require a reason. Resolve a pending response before recording another counteroffer or revising the mandate.
+- `renewal.offer.accept {briefId, mandateId, roundId, offer:counteroffer|response, acceptanceReference, formVersionId?, formAnswers?, customValues?}` records which in-range terms the parties accepted after response approval. The command creates one linked, restricted amendment draft for the current renewal term and fills it from the selected offer. It follows the existing agreement approval and manual signature steps. The governing family value can be selected from the signed evidence through the usual cited confirmation.
+
+Negotiation reads are limited to the owner and named approver with full field
+access and access to the brief's source agreements. The screen keeps earlier
+mandates and rounds for review. Supplier messages, replies and acceptance are
+handled outside this workflow and recorded by a person.
+
 ### Word-authored templates
 
 `template.word.upload {name,type,file,entityId?}` (owner/counsel) retains a source DOCX byte-for-byte and drafts v1; `{templateId,file}` creates a new version of that template. `template.word.mark {versionId,revision,marks:[{name,label,kind:field|optional,start,end,quote,required}]}` records exact UTF-16 offsets in `wordTemplates.source_text`; fields remain inside one paragraph and may cross formatting runs, while optional clauses select a whole paragraph. Overlaps are refused except fields contained in an optional paragraph. Names are unique lower-case identifiers. Marking a draft increments its revision and clears its preview. `template.word.preview {versionId,revision,fields,clauseChoices}` uses explicit sample answers, returns populated text and an artifact id, and retains a downloadable DOCX. Optional choices are `include`/`omit`; absent choices default to Include. Required answers inside an omitted paragraph are not required by the command. `template.decide` requires a preview of the current Word marking revision before approval. Approved/retired sources and markings never change; text-only revision of a Word template is refused.

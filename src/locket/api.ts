@@ -32,6 +32,7 @@ import { accountingScheduleHandlers } from './accounting-schedules'
 import { accountingDestinationHandlers } from './accounting-destinations'
 import { accountingHandlers } from './accounting'
 import { renewalBriefHandlers } from './renewal-briefs'
+import { renewalNegotiationHandlers } from './renewal-negotiation'
 import { inboundExchangeResponse } from './exchange-inbound'
 import { requireFullFields } from './repository-access'
 import { repositoryBulkHandlers } from './repository-bulk'
@@ -110,7 +111,7 @@ export const handlers: Record<string, Handler> = {
   ...renewalLifecycleHandlers,...renewalCalendarHandlers,
   ...serviceLevelHandlers,
   ...servicePerformanceHandlers,
-  ...playbookRecommendationHandlers, ...reconciliationHandlers, ...familyAnalysisHandlers, ...wordTemplateHandlers, ...accountingHandlers, ...accountingScheduleHandlers, ...accountingAllocationHandlers, ...renewalBriefHandlers, ...exchangeHandlers, ...repositoryBulkHandlers, ...connectionHandlers, ...privacyHandlers, ...erasureHandlers, ...retentionHandlers, ...approvalRuleHandlers, ...repositoryAccessHandlers, ...queueHandlers, ...intakeFormHandlers, ...intakeAudienceHandlers,
+  ...playbookRecommendationHandlers, ...reconciliationHandlers, ...familyAnalysisHandlers, ...wordTemplateHandlers, ...accountingHandlers, ...accountingScheduleHandlers, ...accountingAllocationHandlers, ...renewalBriefHandlers, ...renewalNegotiationHandlers, ...exchangeHandlers, ...repositoryBulkHandlers, ...connectionHandlers, ...privacyHandlers, ...erasureHandlers, ...retentionHandlers, ...approvalRuleHandlers, ...repositoryAccessHandlers, ...queueHandlers, ...intakeFormHandlers, ...intakeAudienceHandlers,
   ...customFieldHandlers, ...customValueHandlers,
   'version.edit': editVersion, 'comment.resolve': resolveComment,
   ...notificationHandlers, ...noticeAgentHandlers,

@@ -582,6 +582,12 @@
       "name": "0099_business_retired.sql",
       "sha256": "1bfc79bfe6432e03a4eba9843ab10fae6a501e7ac5b9fd98caf42054c9f36c0c",
       "sql": "-- Value-free tombstones of people erased from the installation: domain-separated SHA-256 digests of the roster\n-- address and the Business member id, with the invite number they had. Never a name, address or id.\nCREATE TABLE bs_retired (\n  digest TEXT PRIMARY KEY,\n  invite INTEGER NOT NULL CHECK(invite >= 0),\n  erasure_id TEXT NOT NULL\n);\n"
+    },
+    {
+      "binding": "DB",
+      "name": "0100_renewal_negotiation.sql",
+      "sha256": "211d0db969b090c7016e732a3ddb209686cc266e4e01495aa6408d51e1c6945b",
+      "sql": "CREATE TABLE lk_renewal_mandates (\n id TEXT PRIMARY KEY,\n brief_id TEXT NOT NULL REFERENCES lk_renewal_briefs(id) ON DELETE CASCADE,\n revision INTEGER NOT NULL,\n template_version_id TEXT NOT NULL REFERENCES lk_template_versions(id),\n target_cents INTEGER NOT NULL CHECK(target_cents >= 0),\n maximum_cents INTEGER NOT NULL CHECK(maximum_cents >= target_cents),\n minimum_months INTEGER NOT NULL CHECK(minimum_months >= 1),\n maximum_months INTEGER NOT NULL CHECK(maximum_months >= minimum_months),\n clause_limits TEXT NOT NULL,\n set_by TEXT NOT NULL,\n set_at INTEGER NOT NULL,\n UNIQUE(brief_id, revision)\n);\n\nCREATE TABLE lk_renewal_rounds (\n id TEXT PRIMARY KEY,\n mandate_id TEXT NOT NULL REFERENCES lk_renewal_mandates(id) ON DELETE CASCADE,\n agreement_id TEXT NOT NULL REFERENCES lk_agreements(id) ON DELETE CASCADE,\n renewal_id TEXT NOT NULL,\n deadline_at INTEGER NOT NULL,\n number INTEGER NOT NULL,\n counteroffer TEXT NOT NULL,\n counter_reference TEXT NOT NULL,\n response TEXT,\n escalation TEXT NOT NULL,\n status TEXT NOT NULL CHECK(status IN ('pending','escalated','approved','rejected','accepted')),\n recorded_by TEXT NOT NULL,\n recorded_at INTEGER NOT NULL,\n reviewed_by TEXT,\n reviewed_at INTEGER,\n review_reason TEXT,\n accepted_offer TEXT CHECK(accepted_offer IN ('counteroffer','response')),\n acceptance_reference TEXT,\n accepted_by TEXT,\n accepted_at INTEGER,\n amendment_id TEXT,\n UNIQUE(mandate_id, number)\n);\nCREATE UNIQUE INDEX lk_renewal_accepted_cycle ON lk_renewal_rounds(renewal_id, deadline_at) WHERE status='accepted';\n"
     }
   ],
   "compatibilityDate": "2026-09-08",

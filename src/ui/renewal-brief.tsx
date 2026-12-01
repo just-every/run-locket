@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { RenewalNegotiation } from './renewal-negotiation'
 import { type LocketState, type Row } from './api'
 import type { Locket } from './app'
 import { Field, Form, value } from './controls'
@@ -30,7 +31,7 @@ export function RenewalBrief({state,a,locket}:{state:LocketState;a:Row;locket:Lo
   </details>}
   {setting&&can(state,'owner','approver')&&<button disabled={locket.busy} onClick={()=>void locket.run('renewal.brief.prepare',{agreementId:a.id})}>Prepare current brief</button>}
   {!latest?<p>No brief prepared yet. Missing spend is never treated as zero.</p>:<Brief key={latest.id} state={state} a={a} record={latest} locket={locket}/>}
-  {briefs.length>1&&<details><summary>Earlier brief snapshots</summary>{briefs.slice(1).map(b=><p key={b.id}><a href={`/api/locket/files/${b.artifact_id}`}>Download earlier brief · {new Date(b.prepared_at).toISOString()}</a></p>)}</details>}
+  {briefs.length>1&&<details><summary>Earlier brief snapshots</summary>{briefs.slice(1).map(b=><div key={b.id}><p><a href={`/api/locket/files/${b.artifact_id}`}>Download earlier brief · {new Date(b.prepared_at).toISOString()}</a></p><RenewalNegotiation state={state} a={a} brief={b} locket={locket} active={false}/></div>)}</details>}
  </section>
 }
 function Brief({state,a,record,locket}:{state:LocketState;a:Row;record:Row;locket:Locket}) {
@@ -52,6 +53,11 @@ function Brief({state,a,record,locket}:{state:LocketState;a:Row;record:Row;locke
   {b.accountingComparison&&<p>Vendor bills equal {b.accountingComparison.percent}% of recorded contract value ${(b.accountingComparison.contractValueCents/100).toLocaleString('en-US',{minimumFractionDigits:2})} USD. Contract allocation unconfirmed; this is not proven contract consumption.</p>}
   <h4>Obligation and service-level history</h4><ul>{b.obligations.map((o:any)=><li key={o.id}>{o.description}: {o.status} · {o.due_date??'No due date'}{o.evidence_note?` · ${o.evidence_note}`:''}</li>)}</ul><p>{b.serviceLevels.length} recorded service-level intervals.</p><ul>{b.serviceLevels.map((s:any)=><li key={`${s.agreement_id}:${s.generation}`}>Service level {s.generation}: {s.outcome??'open'} · started {deadline(s.started_at,zone)} · due {deadline(s.due_at,zone)}{s.closed_at?` · closed ${deadline(s.closed_at,zone)}`:''}</li>)}</ul>
   <h4>Open issues</h4><ul>{b.issues.map((i:any)=><li key={i.id}>{i.body}</li>)}{b.deviations.map((d:any)=><li key={d.id}>{d.clause_key}: {d.result}</li>)}</ul>
+  <RenewalNegotiation state={state} a={a} brief={record} locket={locket} active={
+   can(state,'owner','approver')&&(state.actor.role==='owner'||state.actor.id===b.decisionMakerId)&&!stale&&
+   !state.familyBlocks.includes(a.id)&&state.portfolio.lifecycle[a.id]?.deadline?.at===record.deadline_at&&
+   state.portfolio.lifecycle[a.id]?.chain.at(-1)?.decision!=='terminate'
+  }/>
   <h4>Options and deadlines</h4><ul>{b.options.map((o:any)=><li key={o.decision}>{o.decision}: {deadline(o.deadline,zone)}</li>)}</ul>
   {record.request_id?<p><a href={`#agreement/${record.request_id}`}>Open linked renewal request</a></p>:can(state,'owner','approver')&&!stale&&(state.actor.role==='owner'||state.actor.id===b.decisionMakerId)&&<Form busy={locket.busy} submit="Open renewal request" onSubmit={async data=>{
    const result=await locket.run('renewal.workflow.open',{briefId:record.id,title:value(data,'title'),decision:value(data,'decision'),...(form?{formVersionId:form.id,formAnswers:await readIntakeFormAnswers(answers,fields)}:{}),customValues:readCustomValues(data,customFieldsFor(state,a.type))})

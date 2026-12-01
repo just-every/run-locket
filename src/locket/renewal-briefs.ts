@@ -16,6 +16,10 @@ import { agreementGuards, visibleAgreement, type AgreementRow } from './records'
 import { hiddenFields, policyVersionCheck, repositoryPolicy } from './repository-access'
 
 type Row={id:string;[key:string]:any}
+interface BriefRecord {
+ id:string; agreement_id:string; renewal_id:string; deadline_at:number; sources:string; content:string;
+ artifact_id:string; prepared_at:number; request_id:string|null
+}
 const rows=async(db:D1Database,query:string,...args:unknown[])=>(await db.prepare(query).bind(...args).all<Row>()).results
 export async function canReadBrief(db:D1Database,actor:Actor,b:{sources:string}) {
  const access=agreementAccessSql(actor.id)
@@ -72,17 +76,33 @@ export function briefText(b:any):string {
  return [`${b.reference}: ${b.title}`,`Snapshot ${new Date(b.preparedAt).toISOString()}`,`Current term ${b.current.start??'not recorded'} to ${b.current.end}; notice deadline ${new Date(b.deadline).toISOString()}`,'Confirmed terms and citations:',...b.terms.map(term),'Price-increase caps:',...b.caps.map((cap:any)=>`${cap.value}; ${cap.agreement_id}; ${JSON.parse(cap.citation).quote}`),'Amendments:',...b.amendments.map((a:any)=>`${a.reference}: ${a.title}`),b.spend?`Spend to date: $${(b.spend.totalCents/100).toFixed(2)} USD; ${b.spend.provider}; ${b.spend.since} through ${b.spend.through}. ${b.spend.basis}`:'Spend unavailable: no accounting vendor linked.',...(b.accountingComparison?[`Vendor bills equal ${b.accountingComparison.percent}% of recorded contract value $${(b.accountingComparison.contractValueCents/100).toFixed(2)} USD. Contract allocation unconfirmed; this is not proven contract consumption.`]:[]),...(b.spend?.bills??[]).map((i:any)=>`Bill ${i.id} ${i.date}: $${(i.totalCents/100).toFixed(2)} USD; outstanding $${(i.balanceCents/100).toFixed(2)}`),'Obligation history:',...b.obligations.map((o:any)=>`${o.description}: ${o.resolution??o.status}; due ${o.due_date}; ${o.evidence_note??''}`),'Service-level history:',...b.serviceLevels.map((s:any)=>`Service level ${s.generation}: ${s.outcome??'open'}; started ${deadline(s.started_at,b.timezone)}; due ${deadline(s.due_at,b.timezone)}${s.closed_at?'; closed '+deadline(s.closed_at,b.timezone):''}.`),'Open issues:',...b.issues.map((i:any)=>`${i.body}; ${i.quote??''}`),...b.deviations.map((d:any)=>`${d.clause_key}: ${d.result}; ${d.explanation}; source: ${d.quote}`),'Options:',...b.options.map((o:any)=>`${o.decision}: decide before ${new Date(o.deadline).toISOString()}`),'No automatic decision, notice, or supplier contact.'].join('\n')
 }
 const prepare:Handler=async(c,p)=>{requireRole(c.actor,may.renewalDecision,'prepare renewal briefs');return prepareBrief(c,p.agreementId)}
-const open:Handler=async(c,p)=>{
- requireRole(c.actor,may.renewalDecision,'open a renewal workflow')
- const b=await c.db.prepare('SELECT * FROM lk_renewal_briefs WHERE id=?').bind(text(p,'briefId',100)).first<any>()
+export async function decisionBrief(c:Ctx,briefId:unknown) {
+ requireRole(c.actor,may.renewalDecision,'act on a renewal brief')
+ const b=await c.db.prepare('SELECT * FROM lk_renewal_briefs WHERE id=?').bind(text({briefId},'briefId',100)).first<BriefRecord>()
  if(!b||!await canReadBrief(c.db,c.actor,b))fail('NOT_FOUND','No accessible renewal brief has that identity.',404)
- const a=await visibleAgreement(c,b.agreement_id),snapshot=JSON.parse(b.content)
- if(c.actor.role!=='owner'&&c.actor.id!==snapshot.decisionMakerId)fail('FORBIDDEN','The named decision-maker or owner chooses the renewal option.',403)
+ const snapshot=JSON.parse(b.content)
+ if(c.actor.role!=='owner'&&c.actor.id!==snapshot.decisionMakerId)fail('FORBIDDEN','The named decision-maker or owner can act on this renewal brief.',403)
+ return {b,snapshot}
+}
+
+export async function reviewBriefSources(c:Ctx,b:BriefRecord,settingsVersion:number) {
+ const setting=await c.db.prepare('SELECT version FROM lk_renewal_brief_settings WHERE agreement_id=?').bind(b.agreement_id).first<{version:number}>()
+ if(setting?.version!==settingsVersion)fail('STALE','The renewal configuration changed. Prepare a new brief.',409)
+ const sources=JSON.parse(b.sources) as {id:string;version:number}[]
+ const checks=[]
+ for(const source of sources){
+  const current=await visibleAgreement(c,source.id)
+  if(current.version!==source.version)fail('STALE','A source changed. Prepare and review a new brief.',409)
+  checks.push(...agreementGuards(c,current))
+ }
+ checks.push(sql('(SELECT version FROM lk_renewal_brief_settings WHERE agreement_id=?)=?',b.agreement_id,setting.version))
+ return {sources,checks}
+}
+const open:Handler=async(c,p)=>{
+ const {b,snapshot}=await decisionBrief(c,p.briefId)
+ const a=await visibleAgreement(c,b.agreement_id)
  if(b.request_id)fail('ALREADY_OPEN','This brief already has a linked renewal request.',409)
- const setting=await c.db.prepare('SELECT version FROM lk_renewal_brief_settings WHERE agreement_id=?').bind(a.id).first<any>()
- if(setting?.version!==snapshot.settingsVersion)fail('STALE','The renewal configuration changed. Prepare a new brief.',409)
- const sources=JSON.parse(b.sources),checks=[]
- for(const source of sources){const current=await visibleAgreement(c,source.id);if(current.version!==source.version)fail('STALE','A source changed. Prepare and review a new brief.',409);checks.push(...agreementGuards(c,current))}
+ const {sources,checks}=await reviewBriefSources(c,b,snapshot.settingsVersion)
  const decision=text(p,'decision',20)
  if(!['renew','renegotiate'].includes(decision))fail('INVALID','Only renew or renegotiate opens a renewal request. Record terminate separately.')
  const payload={...p,agreementId:undefined,title:text(p,'title',200),type:a.type,partyId:a.party_id,entityId:a.entity_id??undefined,currency:'USD',value:a.value_cents===null?undefined:(a.value_cents/100).toFixed(2),restricted:Boolean(a.restricted),parentId:a.id,relation:'renews',timezone:a.timezone}
@@ -91,7 +111,7 @@ const open:Handler=async(c,p)=>{
  const out=await agreementHandlers['request.create'](c,payload)
  const result=out.result as {id:string;reference:string}
  const attached=await storeArtifact({filename:`renewal-brief-${a.reference}.pdf`,mediaType:PDF,bytes},{agreementId:result.id,role:'attachment',actorId:c.actor.id,at:c.now,provenance:{kind:'renewal_brief',briefId:b.id,sourceAgreementId:a.id,sources}})
- return {...out,result:{...result,briefId:b.id},checks:[...(out.checks??[]),...checks,sql('(SELECT request_id FROM lk_renewal_briefs WHERE id=?) IS NULL',b.id),sql('(SELECT version FROM lk_renewal_brief_settings WHERE agreement_id=?)=?',a.id,setting.version)],writes:[...out.writes,sql("UPDATE lk_agreements SET relation='renews' WHERE id=?",result.id),sql('INSERT INTO lk_agreement_groups SELECT ?,audience_id FROM lk_agreement_groups WHERE agreement_id=?',result.id,a.id),...attached.writes,sql('UPDATE lk_renewal_briefs SET request_id=? WHERE id=?',result.id,b.id),sql('UPDATE lk_renewals SET decision=?,decided_by=?,decided_at=?,decision_reason=? WHERE id=?',decision,c.actor.id,c.now,'Opened linked renewal workflow from reviewed brief',b.renewal_id)],audit:[...out.audit,{action:'renewal.workflow.open',agreementId:a.id,summary:`Chose ${decision}; opened ${result.reference} through the current intake form with an exact copy of the renewal brief.`}]}
+ return {...out,result:{...result,briefId:b.id},checks:[...(out.checks??[]),...checks,sql('(SELECT request_id FROM lk_renewal_briefs WHERE id=?) IS NULL',b.id)],writes:[...out.writes,sql("UPDATE lk_agreements SET relation='renews' WHERE id=?",result.id),sql('INSERT INTO lk_agreement_groups SELECT ?,audience_id FROM lk_agreement_groups WHERE agreement_id=?',result.id,a.id),...attached.writes,sql('UPDATE lk_renewal_briefs SET request_id=? WHERE id=?',result.id,b.id),sql('UPDATE lk_renewals SET decision=?,decided_by=?,decided_at=?,decision_reason=? WHERE id=?',decision,c.actor.id,c.now,'Opened linked renewal workflow from reviewed brief',b.renewal_id)],audit:[...out.audit,{action:'renewal.workflow.open',agreementId:a.id,summary:`Chose ${decision}; opened ${result.reference} through the current intake form with an exact copy of the renewal brief.`}]}
 }
 const cap:Handler=async(c,p)=>{
  requireRole(c.actor,may.confirmTerms,'confirm a cited price-increase cap')

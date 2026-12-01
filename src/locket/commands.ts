@@ -1,3 +1,4 @@
+import { authorizeNegotiationResult } from './renewal-negotiation'
 import { completeQuestionCommand } from './repository-questions'
 import { actorLabel, agentCommandWrites } from './agent-provenance'
 import { completePlaybookDraft } from './playbook-drafting'
@@ -147,6 +148,7 @@ export async function runCommand(env: Bindings, actor: Actor, body: unknown, han
     if(type.startsWith('connection.'))requireRole(c.actor,['owner'],'read connection outcomes')
     if(type==='connection.check'){requireRole(c.actor,['owner'],'read connection checks');await alertConnectionFailure(env,(result as {id:string}).id)}
     await authorizeErasureResult(c,type,result)
+    await authorizeNegotiationResult(c,type,payload,result)
     if(type.startsWith('outcome-report.'))await authorizeOutcomeReportResult(c,type,payload)
     if(type==='outcome-report.deliver')await dispatchOutcomeReports(env,c.now)
     if(type.startsWith('remediation.'))await authorizeRemediationResult(c,type,payload,result)
