@@ -582,6 +582,12 @@
       "name": "0099_business_retired.sql",
       "sha256": "1bfc79bfe6432e03a4eba9843ab10fae6a501e7ac5b9fd98caf42054c9f36c0c",
       "sql": "-- Value-free tombstones of people erased from the installation: domain-separated SHA-256 digests of the roster\n-- address and the Business member id, with the invite number they had. Never a name, address or id.\nCREATE TABLE bs_retired (\n  digest TEXT PRIMARY KEY,\n  invite INTEGER NOT NULL CHECK(invite >= 0),\n  erasure_id TEXT NOT NULL\n);\n"
+    },
+    {
+      "binding": "DB",
+      "name": "0100_orbit_deal_sources.sql",
+      "sha256": "5260d412781e35504cdfb2e99ac35df589a09163f05960f3013de7143123a31a",
+      "sql": "CREATE TABLE lk_orbit_deal_sources (\n agreement_id TEXT PRIMARY KEY REFERENCES lk_agreements(id) ON DELETE CASCADE,\n origin TEXT NOT NULL,\n deal_id TEXT NOT NULL,\n products TEXT NOT NULL CHECK(json_valid(products))\n);\n"
     }
   ],
   "compatibilityDate": "2026-09-08",
@@ -636,6 +642,8 @@
     "WORKFORCE_SAML_SSO_URL",
     "WORKFORCE_SAML_CERT",
     "HUBSPOT_ACCESS_TOKEN",
+    "ORBIT_ORIGIN",
+    "ORBIT_TOKEN",
     "ICERTIS_IMPORT_PROFILE",
     "ICERTIS_IMPORT_TOKEN",
     "AGILOFT_IMPORT_PROFILE",

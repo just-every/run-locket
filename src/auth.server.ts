@@ -43,6 +43,8 @@ export interface Bindings {
  NETSUITE_ACCESS_TOKEN?: string
  PANTRY_ORIGIN?: string
  PANTRY_TOKEN?: string
+ ORBIT_ORIGIN?: string
+ ORBIT_TOKEN?: string
  QUICKBOOKS_ACCESS_TOKEN?: string
  QUICKBOOKS_REALM_ID?: string
  QUICKBOOKS_SANDBOX?: string

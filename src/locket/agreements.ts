@@ -1,5 +1,6 @@
 import { queuePdfRendition } from './pdf-renditions'
 import { chatLaunch } from './chat-intake'
+import { orbitSourceWrite, reviewedOrbitDeal } from './orbit-intake'
 import { captureSignatureRuleSet } from './signature-rules'
 import { applicableRecommendationPlaybook } from './playbook-recommendations'
 import { populateWord } from './word-templates'
@@ -165,6 +166,8 @@ async function templateVersion(c: Ctx, agreementId: string, number: number, p: R
 
 const createRequest: Handler = async (c, p) => {
   requireRole(c.actor, may.intake, 'create requests')
+  const orbit = p.orbitDeal === undefined ? null : await reviewedOrbitDeal(c, p.orbitDeal)
+  if (orbit) p = { ...p, title: orbit.title, value: orbit.value, currency: 'USD', neededBy: orbit.closeDate }
   const title = text(p, 'title', 200), type = oneOf(p, 'type', agreementTypes)
   const party = await partyFor(c, p)
   const value = amount(c, p)
@@ -196,6 +199,7 @@ const createRequest: Handler = async (c, p) => {
       value.originalCents, value.rate, value.rateBy, value.rateAt,
     ),
   )
+  if (orbit) writes.push(orbitSourceWrite(id, orbit))
   const chat=await chatLaunch(c,p,id);checks.push(...chat.checks);writes.push(...chat.writes)
   const signerSnapshot=await captureSignatureRuleSet(c,{id})
   checks.push(...signerSnapshot.checks);writes.push(...signerSnapshot.writes)
