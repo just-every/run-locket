@@ -9,6 +9,7 @@ import { resolve, join } from "node:path";
 import { tmpdir } from "node:os";
 import { createServer } from "node:net";
 import { randomUUID } from "node:crypto";
+import { setTimeout as delay } from "node:timers/promises";
 const workspace = resolve("."),
   parent = await mkdtemp(join(tmpdir(), "locket-portable-")),
   children = new Set();
@@ -169,6 +170,7 @@ try {
   // NOTIFY-001: personal channels, read state and honest delivery outcomes travel in the whole installation archive.
   await running.cmd('notification.preferences', { inApp: true, email: true, digest: false, timezone: 'America/Chicago' })
   const state = async () => (await running.request('/api/locket/state')).json()
+  const scan = await running.cmd('legacy.import', nativePdfImport(await scannedPdf(), 'Portable scanned agreement'))
   const tpl = await running.cmd('template.create', { name: 'NDA', type: 'nda', body: 'NDA with {{counterparty}}.\n[[clause:term]]', fields: [], clauses: [{ key: 'term', title: 'Term', variants: [{ id: 'two', label: '2 years', text: 'Obligations last 2 years.' }] }] })
   await running.cmd('template.decide', { versionId: tpl.versionId, decision: 'approve' })
   const created = await running.cmd('request.create', { title: 'Portable NDA', type: 'nda', party: { name: 'Portable Co', kind: 'partner' }, value: '1000', templateVersionId: tpl.versionId })
@@ -203,11 +205,14 @@ try {
   const notification = (await state()).notifications.items.find(n => !n.read_at)
   assert.ok(notification, 'NOTIFY-001 has a current event before export')
   await running.cmd('notification.read', { id: notification.id })
-  const scan = await running.cmd('legacy.import', nativePdfImport(await scannedPdf(), 'Portable scanned agreement'))
-  const tick = await running.request('/cdn-cgi/handler/scheduled?cron=' + encodeURIComponent('* * * * *'))
-  assert.equal(tick.status, 200, 'REPO-002 runs the local scheduled PDF reader')
-  const rendition = (await state()).pdfRenditions.find(row => row.agreement_id === scan.id)
-  assert.equal(rendition.status, 'partial')
+  // The local runtime dispatches its minute trigger internally.
+  const deadline = Date.now() + 90_000
+  let rendition = (await state()).pdfRenditions.find(row => row.agreement_id === scan.id)
+  while (['queued', 'processing'].includes(rendition.status) && Date.now() < deadline) {
+    await delay(1000)
+    rendition = (await state()).pdfRenditions.find(row => row.agreement_id === scan.id)
+  }
+  assert.equal(rendition.status, 'partial', 'REPO-002 local minute trigger reads the scan')
   const binding = { agreementId: scan.id, renditionId: rendition.id, revision: rendition.revision, page: 14,
     sourceSha256: rendition.source_sha256, versionDigest: rendition.version_digest }
   const machine = 'Aurora escr0w'
