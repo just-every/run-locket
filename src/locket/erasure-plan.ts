@@ -73,7 +73,10 @@ export async function erasurePlan(c:Ctx,email:string,token:string){
  for(const[table,rows]of [['lk_agreements',agreements],['lk_versions',allVersions],['lk_artifacts',artifacts]] as const){scope.push([table,rows.length]);checks.push(sql(`(SELECT COUNT(*) FROM ${table})=?`,rows.length))}
  for(const a of agreements){
   const versions=allVersions.filter(v=>v.agreement_id===a.id),files=artifacts.filter(f=>f.agreement_id===a.id)
-  let named=related.has(a.id)||versions.some(v=>typeof v.text==='string'&&scrub(v.text)!==v.text)||files.some(f=>scrub(f.filename)!==f.filename)
+  let named=related.has(a.id)||versions.some(v=>{
+   const review=parse<{intakeReview?:unknown}>(v.fields??'{}')?.intakeReview
+   return (typeof v.text==='string'&&scrub(v.text)!==v.text)||(review&&scrub(json(review))!==json(review))
+  })||files.some(f=>scrub(f.filename)!==f.filename)
   // Pending readings can name this person even under another counterparty.
   // Inspect their source bytes before freezing the erasure scope, so its atomic
   // rendition invalidation also fences a worker already reading those bytes.

@@ -1,5 +1,7 @@
 import { queuePdfRendition } from './pdf-renditions'
 import { chatLaunch } from './chat-intake'
+import { previewIntakeDraft, type DraftReview } from './intake-draft'
+import { refuseErasedAddress } from './erasure-addresses'
 import { captureSignatureRuleSet } from './signature-rules'
 import { applicableRecommendationPlaybook } from './playbook-recommendations'
 import { populateWord } from './word-templates'
@@ -115,25 +117,49 @@ interface NewVersion {
   digest: string
   number: number
 }
+interface UploadOptions {
+  priorFields?: string | null
+  baseVersionId?: string | null
+  intake?: { input: Record<string, unknown>; counterparty: string; entity: string | null }
+}
 /** Builds a version from an uploaded file, keeping its exact bytes. */
-async function uploadedVersion(c: Ctx, agreementId: string, number: number, kind: string, label: string, file: FileInput, suppliedText: string | null, priorFields: string | null = null, baseVersionId:string|null=null): Promise<NewVersion> {
+async function uploadedVersion(c: Ctx, agreementId: string, number: number, kind: string, label: string, file: FileInput, suppliedText: string | null, options: UploadOptions = {}): Promise<NewVersion> {
   if (!isPdf(file) && !isDocx(file)) fail('FILE_TYPE', 'A contract version must be a PDF or DOCX file.', 415)
   if(isDocx(file))file.mediaType='application/vnd.openxmlformats-officedocument.wordprocessingml.document'
   const id = crypto.randomUUID()
-  const word=isDocx(file)?await importWordReview(c,agreementId,id,file.bytes,baseVersionId):null
+  const word=isDocx(file)?await importWordReview(c,agreementId,id,file.bytes,options.baseVersionId):null
   let body = suppliedText, source = suppliedText ? 'person' : 'none'
   if (word) {
     body = word.text
     source = 'docx'
   }
+  let intakeReview: DraftReview | undefined
+  const checks: Sql[] = []
+  if (options.intake) {
+    const { input, counterparty, entity } = options.intake
+    if (input.confirmed !== true) fail('DRAFT_REVIEW', 'Review and confirm the draft details before creating the request.')
+    const { preview, entityCheck } = await previewIntakeDraft(c.db, file, word?.text)
+    if (input.fingerprint !== preview.fingerprint || !Object.keys(preview.suggestions).length) {
+      fail('DRAFT_REVIEW', 'The draft or its suggestions changed. Read the current draft and review it again.', 409)
+    }
+    intakeReview = {
+      source: 'local_text', sourceSha256: preview.sourceSha256, suggestions: preview.suggestions,
+      confirmed: { counterparty, entity, term: optionalText(input, 'term', 200), governingLaw: optionalText(input, 'governingLaw', 200) },
+      confirmedBy: c.actor.id, confirmedAt: c.now,
+    }
+    checks.push(entityCheck, ...await refuseErasedAddress(c, 'request.create', { intakeReview }))
+  }
   const artifact = await storeArtifact(file, { agreementId, versionId: id, role: 'original', provenance: { uploadedAs: kind, label }, actorId: c.actor.id, at: c.now })
-  const uses = retainedClauseUses(priorFields, body)
-  const fields = word ? {...word.fields,...(uses.length?{clauseLibrary:uses}:{})} : uses.length ? { clauseLibrary: uses } : null
+  const uses = retainedClauseUses(options.priorFields ?? null, body)
+  const fields = word || uses.length || intakeReview
+    ? { ...word?.fields, ...(uses.length ? { clauseLibrary: uses } : {}), ...(intakeReview ? { intakeReview } : {}) }
+    : null
   const digest = await versionDigest({ agreementId, number, files: [{ role: 'original', sha256: artifact.sha256 }], text: body, fields })
   return {
     id,
     number,
     digest,
+    checks,
     writes: [...artifact.writes, sql('INSERT INTO lk_versions VALUES(?,?,?,?,?,?,?,?,?,?,?,?)', id, agreementId, number, kind, label, null, fields ? json(fields) : null, body, source, digest, c.actor.id, c.now),...(word?.writes??[]),...(isPdf(file)?[queuePdfRendition(agreementId,id,artifact.id,artifact.sha256,digest,c.now)]:[])],
   }
 }
@@ -185,9 +211,14 @@ const createRequest: Handler = async (c, p) => {
   const zone = await zoneFor(c, p, entity)
   const relation = parentId ? (type === 'amendment' ? 'amends' : type === 'order_form' ? 'order_under' : oneOf(p, 'relation', relations)) : null
   const writes: Sql[] = [...party.writes]
+  const draftReview = p.draftReview === undefined ? undefined : object(p.draftReview, 'draftReview')
+  if (draftReview && (!p.file || p.templateVersionId)) fail('DRAFT_REVIEW', 'Draft review requires the original uploaded file.')
+  if (draftReview && entity) checks.push(sql('(SELECT version FROM lk_entities WHERE id=?)=?', entity.id, entity.version))
   let version: NewVersion | null = null
   if (p.templateVersionId) version = await templateVersion(c, id, 1, p, { counterparty: party.name, title }, entity,type)
-  else if (p.file) version = await uploadedVersion(c, id, 1, 'upload', 'Initial draft', fileInput(p.file), optionalText(p, 'text', 400_000))
+  else if (p.file) version = await uploadedVersion(c, id, 1, 'upload', 'Initial draft', fileInput(p.file), optionalText(p, 'text', 400_000), {
+    intake: draftReview && { input: draftReview, counterparty: party.name, entity: entity?.legal_name ?? null },
+  })
   writes.push(
     sql(
       agreementInsert,
@@ -217,7 +248,11 @@ const createRequest: Handler = async (c, p) => {
     result: { id, reference, versionId: version?.id ?? null },
     writes,
     checks: entity ? [...checks, sql('EXISTS(SELECT 1 FROM lk_entities WHERE id=?)', entity.id)] : [...checks, sql('NOT EXISTS(SELECT 1 FROM lk_entities)')],
-    audit: [...(p.chatLaunch?[{action:'request.chat',agreementId:id,summary:'Created through a signed Slack launch as the current mapped Locket person; native form and route checks applied.'}]:[]),{ action: 'request.create', agreementId: id, summary: `Requested ${title} with ${party.name}${entity ? ` for ${entity.legal_name}` : ''}; ${amountWords(value)}; ${zone}` }],
+    audit: [
+      ...(p.chatLaunch?[{action:'request.chat',agreementId:id,summary:'Created through a signed Slack launch as the current mapped Locket person; native form and route checks applied.'}]:[]),
+      ...(draftReview ? [{ action: 'request.draft.confirm', agreementId: id, summary: 'Confirmed the reviewed details from the locally read original draft.' }] : []),
+      { action: 'request.create', agreementId: id, summary: `Requested ${title} with ${party.name}${entity ? ` for ${entity.legal_name}` : ''}; ${amountWords(value)}; ${zone}` },
+    ],
   }
 }
 
@@ -312,7 +347,7 @@ const uploadVersion: Handler = async (c, p) => {
   const number = await nextVersion(c, a)
   const kind = oneOf(p, 'kind', ['upload', 'counterparty'] as const)
   const prior = await c.db.prepare('SELECT fields FROM lk_versions WHERE id=?').bind(a.current_version_id).first<{ fields: string | null }>()
-  const v = await uploadedVersion(c, a.id, number, kind, optionalText(p, 'label', 200) ?? (kind === 'counterparty' ? 'Counterparty markup' : 'Our revision'), fileInput(p.file), optionalText(p, 'text', 400_000), prior?.fields ?? null,a.current_version_id)
+  const v = await uploadedVersion(c, a.id, number, kind, optionalText(p, 'label', 200) ?? (kind === 'counterparty' ? 'Counterparty markup' : 'Our revision'), fileInput(p.file), optionalText(p, 'text', 400_000), { priorFields: prior?.fields, baseVersionId: a.current_version_id })
   return versionOutcome(c, a, p, v, `Added version ${number} (${kind})`)
 }
 const generateVersion: Handler = async (c, p) => {

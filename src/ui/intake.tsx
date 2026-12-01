@@ -1,8 +1,10 @@
 import { blankLine, PricingLines, type PricingLine } from './pricing-lines'
 import { evaluateForm } from '../locket/intake-form-definition'
 import { IntakeFormFields, formVisibleFields, readIntakeFormAnswers, type IntakeAnswers } from './intake-form-fields'
-import { useState } from 'react'
-import { fileToPayload, type LocketState, type Row } from './api'
+import { useRef, useState } from 'react'
+import { fileToPayload, previewDraft, type LocketState, type Row } from './api'
+import type { DraftPreview } from '../locket/intake-draft'
+import { draftFields, draftLabels, DraftPassage } from './intake-draft'
 import type { Locket } from './app'
 import { Field, Form, Icon, value } from './controls'
 import { can, parse, typeLabel } from './format'
@@ -22,20 +24,22 @@ export function TemplateFields({ template, entityId = null }: { template: Row; e
   )
 }
 
-function PartyField({ state }: { state: LocketState }) {
-  const [mode, setMode] = useState(state.parties.length ? 'existing' : 'new')
+function PartyField({ state, suggestion }: { state: LocketState; suggestion?: string }) {
+  const parties = state.parties.filter(p => !p.merged_into)
+  const suggestedParty = suggestion && parties.find(p => p.name.toLowerCase() === suggestion.toLowerCase())
+  const [mode, setMode] = useState(suggestion ? (suggestedParty ? 'existing' : 'new') : parties.length ? 'existing' : 'new')
   return (
     <fieldset className="lk-fieldset">
       <legend>Counterparty</legend>
       <div className="lk-segmented">
-        <label><input type="radio" name="partyMode" value="existing" checked={mode === 'existing'} disabled={!state.parties.length} onChange={() => setMode('existing')} /> Existing</label>
+        <label><input type="radio" name="partyMode" value="existing" checked={mode === 'existing'} disabled={!parties.length} onChange={() => setMode('existing')} /> Existing</label>
         <label><input type="radio" name="partyMode" value="new" checked={mode === 'new'} onChange={() => setMode('new')} /> New</label>
       </div>
       {mode === 'existing' ? (
-        <Field label="Counterparty"><select name="partyId">{state.parties.filter(p => !p.merged_into).map(p => <option key={p.id} value={p.id}>{p.name}</option>)}</select></Field>
+        <Field label="Counterparty"><select name="partyId" defaultValue={suggestedParty ? suggestedParty.id : undefined}>{parties.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}</select></Field>
       ) : (
         <div className="lk-grid2">
-          <Field label="Name"><input name="partyName" required /></Field>
+          <Field label="Name"><input name="partyName" defaultValue={suggestion} required /></Field>
           <Field label="Kind"><select name="partyKind"><option value="customer">Customer</option><option value="supplier">Supplier</option><option value="partner">Partner</option><option value="other">Other</option></select></Field>
           <Field label="EIN" hint="Nine digits written 12-3456789; leave blank if not supplied."><input name="partyEin" inputMode="numeric" pattern="\d{2}-\d{7}" /></Field>
         </div>
@@ -49,6 +53,11 @@ export function Intake({ state, locket, chatLaunch }: { state: LocketState; lock
   const { run, busy } = locket
   const [type, setType] = useState('customer')
   const [source, setSource] = useState('template')
+  const [draftFile, setDraftFile] = useState<File>()
+  const [draft, setDraft] = useState<DraftPreview>()
+  const [reading, setReading] = useState(false)
+  const [draftError, setDraftError] = useState('')
+  const draftRead = useRef<AbortController | null>(null)
   const [lineItems,setLineItems]=useState<PricingLine[]>([blankLine()])
   const [formId, setFormId] = useState('')
   const [answers, setAnswers] = useState<IntakeAnswers>({})
@@ -56,7 +65,8 @@ export function Intake({ state, locket, chatLaunch }: { state: LocketState; lock
   const [usdRate, setUsdRate] = useState('')
   const forms = state.intakeForms.filter(f=>f.published && f.canLaunch)
   const form = forms.find(f=>f.id===formId)?.published
-  const [entityId, setEntityId] = useState(state.entities[0]?.id ?? '')
+  const [entityChoice, setEntityId] = useState<string | null>(null)
+  const entityId = entityChoice ?? draft?.entityId ?? state.entities[0]?.id ?? ''
   const [currency, setCurrency] = useState('USD')
   const dollarValue = currency === 'USD' ? requestValue : requestValue && usdRate ? (Number(requestValue)*Number(usdRate)).toFixed(2) : ''
   const formAnswers = {...answers,value:dollarValue}
@@ -76,6 +86,38 @@ export function Intake({ state, locket, chatLaunch }: { state: LocketState; lock
   const template = approved.find(t => t.id === templateId)
   const word=state.wordTemplates.find(w=>w.id===templateId)
   const people = state.operators.filter(o => o.status === 'active')
+  const suggestedParty = draft?.suggestions.counterparty?.value
+  const hasSuggestions = draft && draftFields.some(key => draft.suggestions[key])
+
+  function chooseDraft(file?: File) {
+    draftRead.current?.abort()
+    setDraftFile(file)
+    setDraft(undefined)
+    setDraftError('')
+    setReading(false)
+  }
+
+  async function readDraft() {
+    if (!draftFile) return
+    const controller = new AbortController()
+    draftRead.current = controller
+    setReading(true)
+    setDraftError('')
+    try {
+      const result = await previewDraft(draftFile, controller.signal)
+      if (controller.signal.aborted) return
+      if (result.entityId) {
+        setEntityId(null)
+        setZone(null)
+      }
+      setDraft(result)
+    } catch (error) {
+      if (!controller.signal.aborted) setDraftError((error as Error).message)
+    } finally {
+      if (!controller.signal.aborted) setReading(false)
+    }
+  }
+
   if (!can(state, 'owner', 'counsel', 'approver', 'requester')) return <p className="lk-empty">Your role cannot create requests.</p>
   return (
     <div className="lk-intake">
@@ -83,7 +125,8 @@ export function Intake({ state, locket, chatLaunch }: { state: LocketState; lock
       <div className="lk-titlebar"><div><h1>New agreement request</h1><p className="lk-muted">Capture the deal, choose an approved template or attach the draft, and list what must be attached before review.</p></div></div>
       {chatLaunch&&<p role="status">Opened from Slack. Sign in as the mapped Locket member and complete the current request form. The link expires after ten minutes.</p>}
       {forms.length>0 && <section className="lk-panel"><Field label="Request form"><select value={formId} onChange={e=>{setFormId(e.target.value);setAnswers({});setCurrency('USD')}}><option value="">Standard request</option>{forms.map(f=><option key={f.id} value={f.id}>{f.published!.definition.name} · v{f.published!.number}</option>)}</select></Field></section>}
-      {!requestType ? <p className="lk-empty">No request forms are available to your current role or memberships.</p> : <Form busy={busy} submit="Create request" className="lk-intake-form" onSubmit={async data => {
+      {!requestType ? <p className="lk-empty">No request forms are available to your current role or memberships.</p> : <Form busy={busy || reading} submit="Create request" className="lk-intake-form" onSubmit={async data => {
+        if (reading) return
         const file = data.get('file') as File | null
         const fields: Record<string, string> = {}, clauseChoices: Record<string, string> = {}
         for (const [k, v] of data.entries()) {
@@ -97,6 +140,10 @@ export function Intake({ state, locket, chatLaunch }: { state: LocketState; lock
           parentId: value(data, 'parentId') || undefined, requirements: value(data, 'requirements').split('\n').map(s => s.trim()).filter(Boolean),
           ...(source === 'template' && template ? { templateVersionId: template.id, fields, clauseChoices,...(word?.pricing?{lineItems}:{}) } : {}),
           ...(source === 'file' && file?.size ? { file: await fileToPayload(file), text: value(data, 'text') || undefined } : {}),
+          ...(hasSuggestions && draft ? { draftReview: {
+            fingerprint: draft.fingerprint, confirmed: data.get('confirmDraft') === 'on',
+            term: value(data, 'draftTerm'), governingLaw: value(data, 'draftGoverningLaw'),
+          } } : {}),
         })
         if (result) window.location.hash = `agreement/${result.id}`
       }}>
@@ -116,7 +163,7 @@ export function Intake({ state, locket, chatLaunch }: { state: LocketState; lock
               {['amendment', 'order_form'].includes(requestType) && <Field label="Belongs to agreement *"><select name="parentId" required>{state.agreements.map(x => <option key={x.id} value={x.id}>{x.reference} {x.title}</option>)}</select></Field>}
             </div>
             {state.entities.length > 0 && <EntitySelect state={state} value={entityId} onChange={id => { setEntityId(id); setZone(null) }} />}
-            <PartyField state={state} />
+            <PartyField key={suggestedParty ?? ''} state={state} suggestion={suggestedParty} />
             <CustomFieldInputs state={state} fields={customFieldsFor(state, requestType)} stage="draft" />
             {form && <fieldset className="lk-fieldset"><legend>{form.definition.name} questions</legend>
               <div className="lk-grid2">
@@ -131,9 +178,9 @@ export function Intake({ state, locket, chatLaunch }: { state: LocketState; lock
           <section className="lk-panel">
             <div className="lk-panel-head"><h2>Document</h2></div>
             <div className="lk-segmented">
-              <label><input type="radio" checked={source === 'template'} disabled={!approved.length} onChange={() => setSource('template')} /> Approved template</label>
+              <label><input type="radio" checked={source === 'template'} disabled={!approved.length} onChange={() => { chooseDraft(); setSource('template') }} /> Approved template</label>
               <label><input type="radio" checked={source === 'file'} onChange={() => setSource('file')} /> Attach draft</label>
-              <label><input type="radio" checked={source === 'later'} onChange={() => setSource('later')} /> Add later</label>
+              <label><input type="radio" checked={source === 'later'} onChange={() => { chooseDraft(); setSource('later') }} /> Add later</label>
             </div>
             {source === 'template' && (approved.length ? (
               <>
@@ -144,7 +191,24 @@ export function Intake({ state, locket, chatLaunch }: { state: LocketState; lock
             ) : <p className="lk-muted">No approved template yet. Owner or counsel approve templates in the Library.</p>)}
             {source === 'file' && (
               <>
-                <Field label="Draft (PDF or DOCX)"><input type="file" name="file" accept=".pdf,.docx" required /></Field>
+                <Field label="Draft (PDF or DOCX)"><input type="file" name="file" accept=".pdf,.docx" required onChange={e => chooseDraft(e.target.files?.[0])} /></Field>
+                {!draft && <button type="button" disabled={!draftFile || reading || busy} onClick={() => void readDraft()}>{reading ? 'Reading draft…' : 'Read draft'}</button>}
+                {draftError && <p role="alert">{draftError}</p>}
+                {draft?.incomplete && <p role="status">Some of the draft’s text was unavailable. Enter any missing details from the original.</p>}
+                {draft && !hasSuggestions && <p role="status">No draft details could be suggested. Enter the request details manually.</p>}
+                {hasSuggestions && draft && <fieldset className="lk-fieldset" key={draft.fingerprint}>
+                  <legend>Draft suggestions</legend>
+                  <p>Review the passages and correct the request fields before confirming.</p>
+                  <ul className="lk-checklist">
+                    {draftFields.map(key => {
+                      const suggestion = draft.suggestions[key]
+                      return suggestion && <li key={key}><span><strong>{draftLabels[key]}</strong> · {suggestion.value}<DraftPassage suggestion={suggestion} /></span></li>
+                    })}
+                  </ul>
+                  <Field label="Term"><input name="draftTerm" defaultValue={draft.suggestions.term?.value} maxLength={200} /></Field>
+                  <Field label="Governing law"><input name="draftGoverningLaw" defaultValue={draft.suggestions.governingLaw?.value} maxLength={200} /></Field>
+                  <label className="lk-check"><input type="checkbox" name="confirmDraft" required /> Confirm reviewed draft details</label>
+                </fieldset>}
                 <Field label="Text (optional for PDF)"><textarea name="text" rows={3} /></Field>
               </>
             )}
