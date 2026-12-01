@@ -195,6 +195,24 @@ try {
     const term = await running.cmd('term.propose', { agreementId: a.id, key, value, citation: { quote } })
     await running.cmd('term.decide', { agreementId: a.id, termId: term.id, decision: 'confirm' })
   }
+  a = await agreement()
+  await running.cmd('renewal.brief.configure', { agreementId: a.id, version: a.version, leadDays: 3650, decisionMakerId: (await state()).actor.id })
+  const brief = await running.cmd('renewal.brief.prepare', { agreementId: a.id })
+  const amendmentTemplate = await running.cmd('template.create', {
+    name: 'Portable renewal amendment', type: 'amendment', body: 'Annual price USD {{annual_price}} for {{term_months}} months.',
+    fields: [{ name: 'annual_price', label: 'Annual price' }, { name: 'term_months', label: 'Term in months' }],
+  })
+  await running.cmd('template.decide', { versionId: amendmentTemplate.versionId, decision: 'approve' })
+  const mandate = await running.cmd('renewal.mandate.set', {
+    briefId: brief.id, revision: 0, templateVersionId: amendmentTemplate.versionId,
+    targetPrice: '950', maximumPrice: '980', minimumMonths: 24, maximumMonths: 24, clauseLimits: {},
+  })
+  const scope = { briefId: brief.id, mandateId: mandate.id }
+  const offer = await running.cmd('renewal.offer.propose', { ...scope, termMonths: 24, clauseChoices: {} })
+  const round = { ...scope, roundId: offer.id }
+  await running.cmd('renewal.response.review', { ...round, decision: 'approve' })
+  await running.cmd('renewal.response.sent', { ...round, sentReference: 'Portable opening offer sent by email.' })
+  const amendment = await running.cmd('renewal.offer.accept', { ...round, offer: 'response', acceptanceReference: 'Portable email acceptance.' })
   const MSA = '3F2A9C10-5B7E-4D21-9A6B-1C2D3E4F5A60'
   const dry = await running.cmd('import.preview', { kit: 'docusign-archive', label: 'Portable move-in', dateFormat: 'dmy', manifest: file('envelopes.csv', await readFile('tests/fixtures/docusign-archive/envelopes.csv')), files: [{ path: `${MSA}/MSA.pdf`, base64: pdf('Signed MSA', 2).toString('base64') }, { path: `${MSA}/Summary.pdf`, base64: pdf('MSA certificate').toString('base64') }] })
   let batch = (await state()).imports.find(b => b.id === dry.batchId)
@@ -233,6 +251,9 @@ try {
   assert.equal(before.records.lk_agreements.length, 3)
   assert.equal(before.records.lk_renewals.length, 1)
   assert.equal(before.records.lk_proposals.find(p => p.id === reviewFinding('liability').id).decision_reason, 'Retain the reviewer’s wording.')
+  assert.ok(before.records.lk_renewal_mandates.some(record => record.id === mandate.id))
+  assert.ok(before.records.lk_renewal_rounds.some(record => record.id === offer.id && record.amendment_id === amendment.id && record.sent_reference))
+  assert.deepEqual(before.records.lk_renewal_amendment_sources, [{ agreement_id: amendment.id, source_id: a.id }])
   const oldSession = running.sessionCookie()
   await running.close()
   running = null

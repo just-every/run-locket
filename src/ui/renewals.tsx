@@ -16,9 +16,9 @@ import { can, clock, day, daysUntil, deadline, partyName, personName } from './f
 
 const capital = (word: string) => word[0].toUpperCase() + word.slice(1)
 
-export function Renewals({ state, locket }: { state: LocketState; locket: Locket }) {
+export function Renewals({ state, locket, selectedAgreementId }: { state: LocketState; locket: Locket; selectedAgreementId?: string }) {
   const renewals = state.renewals.filter(r=>r.deadline_at > 0).sort((a, b) => a.deadline_at - b.deadline_at)
-  const [selected, setSelected] = useState(renewals[0]?.id ?? '')
+  const [selected, setSelected] = useState(renewals.find(r=>r.agreement_id===selectedAgreementId)?.id ?? renewals[0]?.id ?? '')
   return (
     <div className="lk-renewals">
       <div className="lk-titlebar"><div><h1>Renewals</h1><a href="#obligations">My obligations</a><p className="lk-muted">Notice deadlines from confirmed terms, decisions, and notices approved and sent. A prepared or approved notice is not a sent notice.</p></div></div>

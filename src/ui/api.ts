@@ -21,6 +21,8 @@ export interface LocketState extends importReconciliationWorkspace,ServiceLevelW
  familyBlocks:string[]
  wordTemplates:Row[]
  renewalBriefs:Row[]
+ renewalMandates:Row[]
+ renewalRounds:Row[]
  renewalBriefSettings:Row[]
  accountingReads:Row[]
  accountingAllocations:Row[]

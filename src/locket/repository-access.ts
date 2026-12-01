@@ -111,7 +111,7 @@ export function redactWorkspace<T extends Record<string,any>>(workspace:T,hidden
  // obligation wording, citations and evidence notes are withheld with them.
  w.redactedRenditions=[]
  w.versions=workspace.versions.map((v:any)=>({...v,text:null,fields:null,label:'Document version'}))
- for(const key of ['pdfRenditions','summaries','proposalSources','billingProposals','executionFollowups','executionRetrievals','renewalGenerations','renewalHistory','renewalTerminations','calendarEvents','familyAnalyses','renewalBriefs','accountingLinks','accountingSchedules','accountingReads','accountingAllocations','versionAudiences','commentAudiences','legalHolds','artifacts','comments','deviations','approvals','packages','executions','requestForms','proposals','noticeSources','noticePlans','noticeLetters','noticeDispatches','noticeEvents','noticeTracking','notices','audit','familyTerms','obligations','ownerObligations'])w[key]=[]
+ for(const key of ['pdfRenditions','summaries','proposalSources','billingProposals','executionFollowups','executionRetrievals','renewalGenerations','renewalHistory','renewalTerminations','calendarEvents','familyAnalyses','renewalBriefs','renewalMandates','renewalRounds','accountingLinks','accountingSchedules','accountingReads','accountingAllocations','versionAudiences','commentAudiences','legalHolds','artifacts','comments','deviations','approvals','packages','executions','requestForms','proposals','noticeSources','noticePlans','noticeLetters','noticeDispatches','noticeEvents','noticeTracking','notices','audit','familyTerms','obligations','ownerObligations'])w[key]=[]
  if(workspace.signature)w.signature={...workspace.signature,packets:[],renditions:[],dispatches:[],canCoordinate:[]}
  if(workspace.chatNotifications)w.chatNotifications={...workspace.chatNotifications,deliveries:[]}
  if(workspace.approvalChannels)w.approvalChannels={...workspace.approvalChannels,requests:[],deliveries:[]}
@@ -129,7 +129,7 @@ export function redactWorkspace<T extends Record<string,any>>(workspace:T,hidden
 }
 
 /** Re-evaluate group hiding inside the command transaction, after any membership change. */
-export function fullFieldsCheck(actor:Actor){
+export function fullFieldsCheck(actor:Pick<Actor,'id'>){
  return sql(`((${roleSql}) IN ('owner','counsel') OR NOT EXISTS(SELECT 1 FROM lk_repository_policy p,json_each(p.hidden_fields) h WHERE json_array_length(json_extract(h.value,'$.fields'))>0 AND (json_extract(h.value,'$.role')=(${roleSql}) OR EXISTS(SELECT 1 FROM lk_intake_members m WHERE m.operator_id=? AND m.audience_id=json_extract(h.value,'$.audienceId')))))`,actor.id,actor.id,actor.id)
 }
 

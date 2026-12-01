@@ -79,7 +79,7 @@ export function LocketApp() {
             {route.view === 'clickwrap' && <Clickwrap state={state} locket={locket} />}
             {route.view === 'library' && <Library state={state} locket={locket} />}
             {route.view === 'obligations' && <OwnerObligations state={state} />}
-            {route.view === 'renewals' && <Renewals state={state} locket={locket} />}
+            {route.view === 'renewals' && <Renewals key={route.id} state={state} locket={locket} selectedAgreementId={route.id} />}
             {route.view === 'notifications' && <Notifications state={state} locket={locket} />}
             {route.view === 'proposals' && <Proposals state={state} locket={locket} />}
             {route.view === 'imports' && <Imports state={state} locket={locket} />}
