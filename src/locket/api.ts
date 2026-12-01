@@ -176,7 +176,7 @@ export async function locketResponse(request: Request, env: Bindings): Promise<R
     if (request.method === 'POST' && path === '/intake/draft-preview') {
       requireRole(actor, may.intake, 'read drafts at intake')
       await requireFullFields(env.DB, actor)
-      const { preview } = await previewIntakeDraft(env.DB, await draftPreviewFile(request))
+      const { preview } = await previewIntakeDraft(env.DB, actor.sessionId, await draftPreviewFile(request))
       return reply(preview)
     }
     if(request.method==='GET'&&path.startsWith('/questions/'))return reply(await readRepositoryQuestion(env,actor,decodeURIComponent(path.slice('/questions/'.length))))

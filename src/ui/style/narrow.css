@@ -85,7 +85,7 @@
   .lk-log-item > div { grid-column: 2; }
   .lk-activity-log .lk-panel-head .lk-search { width: 100%; }
   .lk-people { grid-template-columns: minmax(0, 1fr); }
-  .lk-log li { grid-template-columns: 1fr; gap: 2px; }
+  .lk-log li { grid-template-columns: minmax(0, 1fr); gap: 2px; overflow-wrap: anywhere; }
   .lk-recipient { grid-template-columns: 22px minmax(0, 1fr); }
   .lk-recipient > select, .lk-recipient > input[type=email], .lk-recipient > button { grid-column: 2; }
   .lk-obligation-facts { grid-template-columns: repeat(2, minmax(0, 1fr)); }

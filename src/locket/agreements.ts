@@ -138,9 +138,9 @@ async function uploadedVersion(c: Ctx, agreementId: string, number: number, kind
   if (options.intake) {
     const { input, counterparty, entity } = options.intake
     if (input.confirmed !== true) fail('DRAFT_REVIEW', 'Review and confirm the draft details before creating the request.')
-    const { preview, entityCheck } = await previewIntakeDraft(c.db, file, word?.text)
+    const { preview, entityCheck } = await previewIntakeDraft(c.db, c.actor.sessionId, file, word?.text)
     if (input.fingerprint !== preview.fingerprint || !Object.keys(preview.suggestions).length) {
-      fail('DRAFT_REVIEW', 'The draft or its suggestions changed. Read the current draft and review it again.', 409)
+      fail('DRAFT_REVIEW', 'Read the current draft and review its suggestions in this session before confirming.', 409)
     }
     intakeReview = {
       source: 'local_text', sourceSha256: preview.sourceSha256, suggestions: preview.suggestions,

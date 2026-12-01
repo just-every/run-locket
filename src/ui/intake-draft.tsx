@@ -11,7 +11,7 @@ export const draftLabels: Record<DraftField, string> = {
 export const draftFields = Object.keys(draftLabels) as DraftField[]
 
 export function DraftPassage({ suggestion }: { suggestion: DraftSuggestion }) {
-  return <small className="lk-muted">{suggestion.page ? `Page ${suggestion.page}` : `Line ${suggestion.line} of document text`} · “{suggestion.quote}”</small>
+  return <small className="lk-draft-passage lk-muted">{suggestion.page ? `Page ${suggestion.page}` : `Line ${suggestion.line} of document text`} · “{suggestion.quote}”</small>
 }
 
 export function DraftConfirmation({ state, agreementId }: { state: LocketState; agreementId: string }) {
@@ -28,7 +28,7 @@ export function DraftConfirmation({ state, agreementId }: { state: LocketState; 
           const confirmed = review.confirmed[key]
           if (!confirmed && !suggestion) return null
           return <li key={key}><span><strong>{draftLabels[key]}</strong> · {confirmed ?? 'Cleared'}
-            {suggestion && confirmed !== suggestion.value && <small>Suggested {suggestion.value}</small>}
+            {suggestion && confirmed !== suggestion.value && <small className="lk-draft-passage">Suggested {suggestion.value}</small>}
             {suggestion && <DraftPassage suggestion={suggestion} />}
           </span></li>
         })}

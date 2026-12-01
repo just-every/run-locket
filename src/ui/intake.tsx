@@ -24,7 +24,7 @@ export function TemplateFields({ template, entityId = null }: { template: Row; e
   )
 }
 
-function PartyField({ state, suggestion }: { state: LocketState; suggestion?: string }) {
+function PartyField({ state, suggestion, kind = 'customer' }: { state: LocketState; suggestion?: string; kind?: string }) {
   const parties = state.parties.filter(p => !p.merged_into)
   const suggestedParty = suggestion && parties.find(p => p.name.toLowerCase() === suggestion.toLowerCase())
   const [mode, setMode] = useState(suggestion ? (suggestedParty ? 'existing' : 'new') : parties.length ? 'existing' : 'new')
@@ -40,7 +40,7 @@ function PartyField({ state, suggestion }: { state: LocketState; suggestion?: st
       ) : (
         <div className="lk-grid2">
           <Field label="Name"><input name="partyName" defaultValue={suggestion} required /></Field>
-          <Field label="Kind"><select name="partyKind"><option value="customer">Customer</option><option value="supplier">Supplier</option><option value="partner">Partner</option><option value="other">Other</option></select></Field>
+          <Field label="Kind"><select name="partyKind" defaultValue={kind}><option value="customer">Customer</option><option value="supplier">Supplier</option><option value="partner">Partner</option><option value="other">Other</option></select></Field>
           <Field label="EIN" hint="Nine digits written 12-3456789; leave blank if not supplied."><input name="partyEin" inputMode="numeric" pattern="\d{2}-\d{7}" /></Field>
         </div>
       )}
@@ -106,7 +106,7 @@ export function Intake({ state, locket, chatLaunch }: { state: LocketState; lock
     try {
       const result = await previewDraft(draftFile, controller.signal)
       if (controller.signal.aborted) return
-      if (result.entityId) {
+      if (result.entityId && result.entityId !== draft?.entityId) {
         setEntityId(null)
         setZone(null)
       }
@@ -163,7 +163,7 @@ export function Intake({ state, locket, chatLaunch }: { state: LocketState; lock
               {['amendment', 'order_form'].includes(requestType) && <Field label="Belongs to agreement *"><select name="parentId" required>{state.agreements.map(x => <option key={x.id} value={x.id}>{x.reference} {x.title}</option>)}</select></Field>}
             </div>
             {state.entities.length > 0 && <EntitySelect state={state} value={entityId} onChange={id => { setEntityId(id); setZone(null) }} />}
-            <PartyField key={suggestedParty ?? ''} state={state} suggestion={suggestedParty} />
+            <PartyField key={suggestedParty ?? ''} state={state} suggestion={suggestedParty} kind={suggestedParty && requestType === 'supplier' ? 'supplier' : 'customer'} />
             <CustomFieldInputs state={state} fields={customFieldsFor(state, requestType)} stage="draft" />
             {form && <fieldset className="lk-fieldset"><legend>{form.definition.name} questions</legend>
               <div className="lk-grid2">
@@ -192,10 +192,10 @@ export function Intake({ state, locket, chatLaunch }: { state: LocketState; lock
             {source === 'file' && (
               <>
                 <Field label="Draft (PDF or DOCX)"><input type="file" name="file" accept=".pdf,.docx" required onChange={e => chooseDraft(e.target.files?.[0])} /></Field>
-                {!draft && <button type="button" disabled={!draftFile || reading || busy} onClick={() => void readDraft()}>{reading ? 'Reading draft…' : 'Read draft'}</button>}
+                <button type="button" disabled={!draftFile || reading || busy} onClick={() => void readDraft()}>{reading ? 'Reading draft…' : draft ? 'Read draft again' : 'Read draft'}</button>
                 {draftError && <p role="alert">{draftError}</p>}
                 {draft?.incomplete && <p role="status">Some of the draft’s text was unavailable. Enter any missing details from the original.</p>}
-                {draft && !hasSuggestions && <p role="status">No draft details could be suggested. Enter the request details manually.</p>}
+                {draft && !draft.incomplete && !hasSuggestions && <p role="status">No draft details could be suggested. Enter the request details manually.</p>}
                 {hasSuggestions && draft && <fieldset className="lk-fieldset" key={draft.fingerprint}>
                   <legend>Draft suggestions</legend>
                   <p>Review the passages and correct the request fields before confirming.</p>

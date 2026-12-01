@@ -102,10 +102,12 @@ function labelled(line: string, labels: RegExp): string | undefined {
 const partyLabels = /^(?:counterparty(?: legal name)?|supplier(?: legal name)?|vendor)\s*[:–—]\s*(.+)$/i
 const entityLabels = /^(?:our (?:contracting |signing )?entity|contracting entity|signing entity|customer|buyer|client)\s*[:–—]\s*(.+)$/i
 const termLabels = /^(?:(?:initial|agreement|contract)\s+)?term\s*[:–—]\s*(.+)$/i
-const termClause = /\b(?:the (?:initial term|term of this agreement) (?:shall be|is|will be|lasts)|this agreement (?:shall|will) remain in (?:effect|force) for)\s+([^.;]+)/i
+const termClause = /\b(?:the (?:initial term(?: of (?:this|the) agreement)?|term of (?:this|the) agreement) (?:shall be|is|will be|lasts)|this agreement (?:shall|will) (?:remain in (?:effect|force)|continue) for)\s+([^.;]+)/i
 const lawLabels = /^(?:governing law|applicable law)\s*[:–—]\s*(.+)$/i
-const lawClause = /\b(?:governed by(?: and construed in accordance with)?|construed in accordance with)\s+(?:the laws? of\s+)?([^.;]+)/i
+const lawClause = /\b(?:governed by(?: and construed in accordance with)?|construed in accordance with)\s+(?:the laws? of\s+)?(?!(?:and construed|the laws? of)\b)([^.;]+)/i
 const lawQualifier = /,?\s+(?:without regard to|regardless of|excluding|without giving effect to|and (?:the |any )?courts?\b).*$/i
+const termCue = /\b(?:term|remain in|continue for)\b/i
+const lawCue = /\b(?:governed by|construed in accordance|governing law|applicable law)\b/i
 
 function partyName(value?: string) {
   return value?.split(/\s*\(|,\s+(?:an?|with its)\s+/i)[0].trim().replace(/;$/, '').replace(/(?<!\b(?:Inc|Co|Corp|Ltd))\.$/i, '')
@@ -130,21 +132,36 @@ function collect(passages: Passage[], entities: Entity[]) {
     if (!entityFor(counterparty)) add('counterparty', passage, counterparty)
     const own = entityFor(partyName(labelled(line, entityLabels)))
     if (own) add('entity', passage, own[1])
-    add('term', passage, labelled(line, termLabels) ?? line.match(termClause)?.[1])
-    const law = labelled(line, lawLabels)
-    add('governingLaw', passage, (line.match(lawClause)?.[1] ?? law)?.replace(lawQualifier, ''))
 
-    // A two-party preamble needs an exact match to one of this installation's own entities.
-    // A PDF may wrap the two names over multiple lines on the same page.
+    // PDF lines can wrap a clause. Extend a passage only on the same page.
+    const preamble = /\bbetween\b/i.test(line)
+    const term = termCue.test(line), law = lawCue.test(line)
     const candidates = [passage]
-    if (passage.page && /\bbetween\b/i.test(line)) {
+    if (passage.page && (preamble || term || law)) {
       for (let count = 2; count <= 3; count++) {
         const adjacent = passages.slice(index, index + count)
         if (adjacent.length === count && adjacent.every(p => p.page === passage.page)) {
-          candidates.push({ ...passage, quote: adjacent.map(p => p.quote).join('\n') })
+          const quote = adjacent.map(p => p.quote).join('\n')
+          if (quote.length <= maxPassage) candidates.push({ ...passage, quote })
         }
       }
     }
+    for (const field of ['term', 'governingLaw'] as const) {
+      if (field === 'term' ? !term : !law) continue
+      for (const candidate of candidates) {
+        const sentence = normalize(candidate.quote)
+        const value = field === 'term'
+          ? sentence.match(termClause)?.[1] ?? labelled(sentence, termLabels)
+          : (sentence.match(lawClause)?.[1] ?? labelled(sentence, lawLabels))?.replace(lawQualifier, '')
+        if (value) {
+          add(field, candidate, value)
+          break
+        }
+      }
+    }
+
+    // A two-party preamble needs an exact match to one of this installation's own entities.
+    if (!preamble) continue
     for (const candidate of candidates) {
       const ends = normalize(candidate.quote).match(/\bbetween\s+(.{1,200}?)\s+and\s+(.{1,200}?)(?=\s*\(|\s*[;.]\s|$)/i)
       if (!ends) continue
@@ -152,7 +169,6 @@ function collect(passages: Passage[], entities: Entity[]) {
       const leftEntity = entityFor(left), rightEntity = entityFor(right)
       if (Boolean(leftEntity) === Boolean(rightEntity)) continue
       const other = leftEntity ? right : left
-      // A right-hand name cut at the end of a PDF line can still be incomplete.
       if (!other || /^(?:the parties|the parties hereto|us|you)$/i.test(other)) continue
       add('entity', candidate, (leftEntity || rightEntity)![1])
       add('counterparty', candidate, other)
@@ -167,12 +183,12 @@ function collect(passages: Passage[], entities: Entity[]) {
   return { suggestions, entityId: entity ? entity[0] : undefined }
 }
 
-export async function previewIntakeDraft(db: D1Database, file: FileInput, wordText?: string) {
+export async function previewIntakeDraft(db: D1Database, sessionId: string, file: FileInput, wordText?: string) {
   const [source, sourceSha256, directory] = await Promise.all([
     readPassages(file, wordText), sha256(file.bytes), db.prepare(entityDirectory).first<string>('directory'),
   ])
   const { suggestions, entityId } = collect(source.passages, JSON.parse(directory ?? '[]') as Entity[])
-  const fingerprint = await sha256(canonical({ sourceSha256, suggestions, entityId: entityId ?? null, incomplete: source.incomplete }))
+  const fingerprint = await sha256(canonical({ sessionId, sourceSha256, suggestions, entityId: entityId ?? null, incomplete: source.incomplete }))
   const preview: DraftPreview = { fingerprint, sourceSha256, suggestions, entityId, incomplete: source.incomplete }
   return { preview, entityCheck: sql(`(${entityDirectory})=?`, directory ?? '[]') }
 }
