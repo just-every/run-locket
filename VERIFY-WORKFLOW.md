@@ -41,6 +41,14 @@ retains both arrays. Moving whole slow installer and README journey files to
 nightly changes scheduling, not local or release coverage. Empty nightly arrays
 produce an empty selection and skip matrix expansion safely.
 
+The core shard checks `test-budget.json` against the suite's 200-test cap.
+`node scripts/test-budget.mjs --count` reports the current total after a frozen
+dependency install. The count includes Node API registrations from the Verify
+partitions, Playwright cases discovered with the repository config, and
+standalone test commands in Verify and Nightly acceptance. Browser launchers
+that select existing Playwright cases reuse those registrations. Put variants
+of the same flow in a case table inside a test so the runner reports one flow.
+
 ## Push evidence and integration trees
 
 The planner uses the current numeric workflow ID, workflow name, repository ID,

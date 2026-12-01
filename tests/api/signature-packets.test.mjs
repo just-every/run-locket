@@ -23,11 +23,27 @@ test('Signer rules preview and freeze type, exact USD bounds, entity, department
  await h.owner.command('signature.rules.publish',{version:2},{error:'PREVIEW'})
 })
 
-test('Approved MSA plus DPA and template fields reach three real adapter network edges; the identical manifest shape prepares only a draft in Inkwell',async t=>{
+test('Signing adapters send template and page-seven packets with exact approved bytes; Inkwell prepares only drafts',async t=>{
  const edge=signatureEdge(),h=await installation(edge);t.after(()=>h.close())
- const f=await signerRules(h),main=await signingTemplate(h.owner,'MSA'),dpa=await signingTemplate(h.owner,'DPA')
- for(const provider of ['docusign','adobe-acrobat-sign','dropbox-sign','inkwell']){
+ const providers=['docusign','adobe-acrobat-sign','dropbox-sign','inkwell']
+ // First send manually placed fields on incoming paper. Then reuse the same
+ // connections for packets generated after the installation publishes rules.
+ for(const provider of providers){
   await configureConnection(h.owner,provider)
+  const f=await manualPacket(h.owner),prepared=await preparePacket(h.owner,f.id,provider)
+  assert.deepEqual(prepared.manifest.fields.map(f=>[f.kind,f.page,f.x,f.y]),[['signature',7,70,500],['date',7,70,550]])
+  await sendPacket(h.owner,f.id,prepared)
+  const receipt=(await h.owner.state()).signature.dispatches.find(d=>d.package_id===prepared.packageId);assert.equal(receipt.status,provider==='inkwell'?'provider_prepared':'sent',provider+': '+receipt.outcome_code)
+  assert.equal(edge.requests.filter(r=>r.provider===provider).length,1)
+  const request=edge.requests.at(-1);const original=(await h.owner.state()).artifacts.find(a=>a.agreement_id===f.id&&a.role==='original');assert.deepEqual(Buffer.from(await(await h.owner.request('/api/locket/files/'+original.id)).arrayBuffer()),f.bytes);assert.ok(request.documents[0].bytes.equals(Buffer.from(await(await h.owner.request('/api/locket/files/'+prepared.manifest.documents[0].artifactId)).arrayBuffer())),provider+' must send the exact reviewed bytes');if(!['adobe-acrobat-sign','dropbox-sign'].includes(provider))assert.deepEqual(request.documents[0].bytes,f.bytes)
+  if(provider==='docusign'){assert.equal(request.body.recipients.carbonCopies[0].email,'cc@example.test');assert.equal(request.body.recipients.signers[0].tabs.signHereTabs[0].pageNumber,'7')}
+  if(provider==='dropbox-sign'){assert.equal(request.values['cc_email_addresses[0]'],'cc@example.test');assert.equal(request.values.use_text_tags,'true');assert.deepEqual(request.fields.map(f=>f.page),[7,7]);assert.match(request.fields[0].tag,/signer0/)}
+  if(provider==='adobe-acrobat-sign'){assert.equal(request.body.ccs[0].email,'cc@example.test');assert.deepEqual(request.fields.map(f=>f.page),[7,7]);assert.match(request.fields[0].tag,/signer1:signature/)}
+  if(provider==='inkwell'){assert.equal(request.body.copies[0].email,'cc@example.test');assert.deepEqual(request.body.fields.map(f=>f.documentPage),[6,6])}
+ }
+
+ const f=await signerRules(h),main=await signingTemplate(h.owner,'MSA'),dpa=await signingTemplate(h.owner,'DPA')
+ for(const provider of providers){
   const id=await templatePacket(h.owner,{main,dpa}),prepared=await preparePacket(h.owner,id,provider),manifest=prepared.manifest
   assert.equal(manifest.documents.length,2);assert.equal(manifest.fields.length,20);assert.equal(manifest.signerRule.signerId,f.cfo.id)
   assert.ok(manifest.fields.every(f=>f.anchor&&f.page===1));assert.equal(new Set(manifest.documents.map(d=>d.sha256)).size,2)
@@ -41,7 +57,7 @@ test('Approved MSA plus DPA and template fields reach three real adapter network
   const observed=(await h.owner.state()).connections.find(c=>c.id===provider);assert.equal(observed.status,'healthy');assert.ok(observed.last_sync_at);assert.equal(observed.last_success_at,null)
   assert.equal(dispatch.status,provider==='inkwell'?'provider_prepared':'sent',provider+': '+dispatch.outcome_code)
   if(provider!=='inkwell'){const delivered=await h.owner.state();assert.equal(delivered.notifications.items.filter(n=>n.agreement_id===id&&n.kind==='signature').length,1,provider+' signature notification; '+JSON.stringify(delivered.notifications.items.map(n=>({kind:n.kind,agreementId:n.agreement_id}))));assert.ok(delivered.workflowHistory.some(w=>w.agreement_id===id&&w.from_status==='approved'&&w.to_status==='out_for_signature'))}
-  assert.equal(dispatch.status,provider==='inkwell'?'provider_prepared':'sent');assert.equal(edge.requests.filter(r=>r.provider===provider).length,1)
+  assert.equal(dispatch.status,provider==='inkwell'?'provider_prepared':'sent');assert.equal(edge.requests.filter(r=>r.provider===provider).length,2)
   assert.deepEqual(request.documents.map(d=>d.sha256),manifest.documents.map(d=>d.sha256))
   for(const [i,d] of request.documents.entries())assert.deepEqual(Buffer.from(await (await h.owner.request('/api/locket/files/'+manifest.documents[i].artifactId)).arrayBuffer()),d.bytes)
   if(provider==='docusign'){await assertTemplatePlacements(request.documents.map((d,i)=>({...d,id:manifest.documents[i].id})),manifest.fields);assert.equal(request.body.recipients.signers.length,2);assert.equal(request.body.recipients.signers.flatMap(s=>s.tabs.signHereTabs).length,4)}
@@ -65,22 +81,6 @@ test('Approved MSA plus DPA and template fields reach three real adapter network
  const fallback=await preparePacket(h.owner,frozen)
  assert.equal(fallback.manifest.signerRule.signerId,f.fallback.id)
  assert.equal(fallback.manifest.signerRule.fallback,true)
-})
-
-test('Counterparty PDF page seven signature and date plus CC travel through every adapter without changing approved bytes',async t=>{
- const edge=signatureEdge(),h=await installation(edge);t.after(()=>h.close())
- for(const provider of ['docusign','adobe-acrobat-sign','dropbox-sign','inkwell']){
-  await configureConnection(h.owner,provider)
-  const f=await manualPacket(h.owner),prepared=await preparePacket(h.owner,f.id,provider)
-  assert.deepEqual(prepared.manifest.fields.map(f=>[f.kind,f.page,f.x,f.y]),[['signature',7,70,500],['date',7,70,550]])
-  await sendPacket(h.owner,f.id,prepared)
-  const receipt=(await h.owner.state()).signature.dispatches.find(d=>d.package_id===prepared.packageId);assert.equal(receipt.status,provider==='inkwell'?'provider_prepared':'sent',provider+': '+receipt.outcome_code)
-  const request=edge.requests.at(-1);const original=(await h.owner.state()).artifacts.find(a=>a.agreement_id===f.id&&a.role==='original');assert.deepEqual(Buffer.from(await(await h.owner.request('/api/locket/files/'+original.id)).arrayBuffer()),f.bytes);assert.ok(request.documents[0].bytes.equals(Buffer.from(await(await h.owner.request('/api/locket/files/'+prepared.manifest.documents[0].artifactId)).arrayBuffer())),provider+' must send the exact reviewed bytes');if(!['adobe-acrobat-sign','dropbox-sign'].includes(provider))assert.deepEqual(request.documents[0].bytes,f.bytes)
-  if(provider==='docusign'){assert.equal(request.body.recipients.carbonCopies[0].email,'cc@example.test');assert.equal(request.body.recipients.signers[0].tabs.signHereTabs[0].pageNumber,'7')}
-  if(provider==='dropbox-sign'){assert.equal(request.values['cc_email_addresses[0]'],'cc@example.test');assert.equal(request.values.use_text_tags,'true');assert.deepEqual(request.fields.map(f=>f.page),[7,7]);assert.match(request.fields[0].tag,/signer0/)}
-  if(provider==='adobe-acrobat-sign'){assert.equal(request.body.ccs[0].email,'cc@example.test');assert.deepEqual(request.fields.map(f=>f.page),[7,7]);assert.match(request.fields[0].tag,/signer1:signature/)}
-  if(provider==='inkwell'){assert.equal(request.body.copies[0].email,'cc@example.test');assert.deepEqual(request.body.fields.map(f=>f.documentPage),[6,6])}
- }
 })
 
 test('Current coordinator group and requester relationship guard signer edits; edits withdraw exact packet approval and archives retain evidence',async t=>{
