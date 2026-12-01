@@ -1,7 +1,7 @@
 import { test, expect } from '@playwright/test'
 import { mkdir } from 'node:fs/promises'
 import { join } from 'node:path'
-import { productPage } from './product-harness.mjs'
+import { clickCommand, productPage } from './product-harness.mjs'
 import { bulkClock, bulkFixture } from '../api/bulk-reminders-fixture.mjs'
 
 test.use({ ignoreHTTPSErrors: true, locale: 'en-US', timezoneId: 'America/New_York' })
@@ -29,7 +29,8 @@ test(`RENEW-004 selects a filtered imported view, reviews 34 deadlines and 6 ski
         await panel.getByRole('heading',{name:'Bulk reminder schedules'}).scrollIntoViewIfNeeded()
         await page.screenshot({path:join(process.env.LOCKET_SCREENSHOTS,`${width}-renew-004-selection-viewport.png`)})
       }
-      await panel.getByRole('button', { name: 'Preview reminder schedules', exact: true }).click()
+      await clickCommand(page, panel.getByRole('button', { name: 'Preview reminder schedules', exact: true }), 'renewal.bulk.start')
+      await expect(panel).toHaveAttribute('aria-busy', 'false', { timeout: 60_000 })
       await expect(panel.getByRole('heading', { name: '34 tracked deadlines · 6 skipped' })).toBeVisible()
       await expect(panel.getByRole('status').filter({hasText:'Previewed 40 of 40 agreements.'})).toBeVisible()
       await page.reload()
@@ -49,7 +50,8 @@ test(`RENEW-004 selects a filtered imported view, reviews 34 deadlines and 6 ski
         await page.evaluate(() => scrollTo(0, 0))
         await page.screenshot({ path: join(process.env.LOCKET_SCREENSHOTS, `${width}-renew-004-preview.png`), fullPage: true })
       }
-      await panel.getByRole('button', { name: 'Apply reviewed schedules', exact: true }).click()
+      await clickCommand(page, panel.getByRole('button', { name: 'Apply reviewed schedules', exact: true }), 'renewal.bulk.next')
+      await expect(panel).toHaveAttribute('aria-busy', 'false', { timeout: 60_000 })
       await expect(panel.getByRole('status').filter({hasText:'34 agreements scheduled.'})).toHaveText('34 agreements scheduled. No reminders delivered.')
       await expect(panel.getByRole('status').filter({hasText:'Processed 40 of 40 agreements.'})).toBeVisible()
       await expect(panel.locator('[data-reminder-schedule]')).toHaveCount(34)

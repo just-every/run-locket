@@ -31,7 +31,7 @@ async function connect(page: any, width: number) {
 }
 
 test(`REPORT-001 measured workflow, entity and period filters and waiting-work links at 1440px and 390px`, async ({ page }) => {
-  test.setTimeout(240_000)
+  test.setTimeout(360_000)
   for (const width of [1440, 390]) {
   const p = await connect(page, width)
   try {

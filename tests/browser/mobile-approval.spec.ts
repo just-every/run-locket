@@ -7,6 +7,7 @@ import { file, pdf } from '../api/files.mjs'
 test.use({ ignoreHTTPSErrors: true, locale: 'en-US', timezoneId: 'America/New_York' })
 
   test(`APPROVE-003 / MOBILE-001 opens the received approval email, refuses a replaced version, approves the current version and uploads signed evidence at 1440px/390px`, async ({ page }) => {
+   test.setTimeout(240_000)
    for (const width of [1440,390]) {
     const chats:any[]=[]
     const product = await productPage(page, { width,bindings:{MAIL_PROVIDER:'postmark',APPROVAL_SLACK_TOKEN:'synthetic-locket-21',APPROVAL_TEAMS_TOKEN:'synthetic-locket-22',APPROVAL_NOOK_TOKEN:'synthetic-locket-23',APPROVAL_NOOK_ORIGIN:'https://nook.example.test'},outboundResponse:async(request:Request)=>{

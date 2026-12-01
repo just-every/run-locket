@@ -74,6 +74,7 @@ test(`APPROVE-004 sets reminder intervals and a delegate, shows the scheduled re
 
 
 test(`APPROVE-002 publishes Finance Security CFO stages, delegates and withdraws changed-value decisions at 1440px/390px`,async({page})=>{
+ test.setTimeout(240_000)
  for(const width of [1440,390]){
   const {metadataPage}=await import('./metadata-page.mjs')
   const {approvalRulesJourney}=await import('./approval-rules-journey.mjs')

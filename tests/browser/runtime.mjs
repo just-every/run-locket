@@ -40,7 +40,7 @@ export async function setupBrowser(root, port) {
   }), { mode: 0o600, flag: 'wx' })
   try {
     await command(join(root, 'node_modules/.bin/rer'), [
-      'setup', '--answers', '.acceptance-answers.json', '--non-interactive', '--port', String(port), '--no-queue',
+      'setup', '--answers', '.acceptance-answers.json', '--non-interactive', '--port', String(port), '--no-queue', '--json',
     ], root)
   } finally {
     await rm(answers, { force: true })

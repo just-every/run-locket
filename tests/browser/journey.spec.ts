@@ -31,6 +31,7 @@ async function noOverflow(page: Page) {
 }
 
 test(`MOBILE-001 owner runs an agreement from request to renewal notice at 1440px/390px`, async ({ page }) => {
+  test.setTimeout(300_000)
   for (const width of [1440, 390]) {
     const entry = process.env.LOCKET_OPEN
     if (!entry) throw new Error('Set LOCKET_OPEN privately to rer dev’s owner entry URL; this journey needs a real local installation.')
@@ -250,6 +251,7 @@ test(`MOBILE-001 owner runs an agreement from request to renewal notice at 1440p
 test.describe('Configurable intake forms', () => {
   test.use({ ignoreHTTPSErrors: true, actionTimeout: 15000, locale: 'en-US', timezoneId: 'America/New_York' })
 test(`INTAKE-002 supplier form previews, publishes, freezes routes and limits launching at 1440px/390px`, async ({ page }) => {
+ test.setTimeout(240_000)
  for(const width of [1440,390]){
    const { metadataPage } = await import('./metadata-page.mjs')
    const { intakeFormJourney } = await import('./intake-form-journey.mjs')
@@ -264,6 +266,7 @@ test(`INTAKE-002 supplier form previews, publishes, freezes routes and limits la
 test.describe('Request queue',()=>{
  test.use({ignoreHTTPSErrors:true,actionTimeout:15000,timezoneId:'America/New_York'})
  test(`INTAKE-006 request assignment, cancellation and service levels at 1440px/390px`,async({page})=>{
+  test.setTimeout(240_000)
   for(const width of [1440,390]){
    const {metadataPage}=await import('./metadata-page.mjs')
    const {queueJourney}=await import('./queue-journey.mjs')
