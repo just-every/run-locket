@@ -2,6 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { createHmac, randomUUID } from 'node:crypto'
 import { installation } from './harness.mjs'
+import { applyBulk, prepareBulk } from './repository-bulk-fixture.mjs'
 import { executed, find, library, team } from './setup.mjs'
 
 const minuteCron = '* * * * *'
@@ -100,6 +101,9 @@ test('INT-002 signs committed request, approval and execution webhooks and logs 
   assert.deepEqual(completed.history, [failure.history[0], { at: retryAt, outcome: 'accepted', httpStatus: 204 }])
   assert.equal((await lookup('request.created')).status, 'delivered')
   assert.equal((await lookup('agreement.executed')).status, 'delivered')
+  const workspace = await h.owner.state()
+  assert.ok(workspace.audit.some(entry => entry.agreement_id === id && entry.action === 'webhook.delivery_failed' && entry.summary.includes('HTTP 503')))
+  assert.equal(h.mails.filter(mail => mail.subject === 'A Locket connection needs attention').length, 1)
 })
 
 test('INT-002 protects owner settings and drops pending webhooks on access or destination changes', async t => {
@@ -124,15 +128,24 @@ test('INT-002 protects owner settings and drops pending webhooks on access or de
   await h.owner.command('connection.lifecycle-webhook', configuration, { error: 'STALE' })
   await h.owner.command('request.create', { ...requestPayload, restricted: true })
   const { id: restrictedLater } = await h.owner.command('request.create', requestPayload)
+  const { id: groupedLater } = await h.owner.command('request.create', requestPayload)
   const { id: redirected } = await h.owner.command('request.create', requestPayload)
   const agreement = await find(h.owner, restrictedLater)
   await h.owner.command('request.update', { agreementId: agreement.id, version: agreement.version, restricted: true })
+  const group = await h.owner.command('audience.save', { name: 'Private group', kind: 'group', memberIds: [viewer.id] })
+  const bulk = await prepareBulk(h.owner, [groupedLater], { changes: { groups: [group.id] } })
+  assert.equal((await applyBulk(h.owner, bulk.operationId)).applied, 1)
   await h.scheduled(now, minuteCron)
   assert.deepEqual(requests, [endpoint])
   let deliveries = (await h.owner.state()).lifecycleWebhooks.deliveries
-  assert.equal(deliveries.length, 2)
+  assert.equal(deliveries.length, 3)
   assert.equal(deliveries.find(d => d.agreement_id === restrictedLater).cancellation, 'access_changed')
+  assert.equal(deliveries.find(d => d.agreement_id === groupedLater).cancellation, 'access_changed')
   assert.equal(deliveries.find(d => d.agreement_id === redirected).history[0].httpStatus, 307)
+  const failing = (await h.owner.state()).lifecycleWebhooks.health
+  assert.equal(failing.status, 'failing')
+  assert.equal(failing.alert_status, 'accepted')
+  assert.match(failing.reason, /HTTP 307/)
   await h.owner.command('connection.lifecycle-webhook', { ...configuration, enabled: false, revision: 1 })
   await h.scheduled(now + 60_000, minuteCron)
   assert.deepEqual(requests, [endpoint])
@@ -143,10 +156,49 @@ test('INT-002 protects owner settings and drops pending webhooks on access or de
   await h.scheduled(now + 120_000, minuteCron)
   assert.deepEqual(requests, [endpoint])
   deliveries = (await h.owner.state()).lifecycleWebhooks.deliveries
-  assert.equal(deliveries.length, 3)
+  assert.equal(deliveries.length, 4)
   assert.equal(deliveries.find(d => d.agreement_id === beforePolicy).cancellation, 'access_changed')
   const cancelled = deliveries.find(d => d.agreement_id === redirected)
   assert.equal(cancelled.status, 'cancelled')
   assert.equal(cancelled.cancellation, 'configuration_changed')
   assert.equal(cancelled.history.length, 1)
+})
+
+test('INT-002 retains the outcome when an owner disables a delivery in flight', async t => {
+  const arrived = Promise.withResolvers()
+  const release = Promise.withResolvers()
+  let sends = 0
+  const h = await installation({
+    bindings: { TEST_NOW: String(now) },
+    async outboundResponse() {
+      sends++
+      arrived.resolve()
+      await release.promise
+      return new Response(null, { status: 503 })
+    },
+  })
+  t.after(() => h.close())
+  const configureId = randomUUID()
+  await h.owner.command('connection.lifecycle-webhook', configuration, { commandId: configureId })
+  const { id } = await h.owner.command('request.create', requestPayload)
+  const scheduled = h.scheduled(now, minuteCron)
+  try {
+    await Promise.race([arrived.promise, scheduled])
+    assert.equal(sends, 1)
+    await h.owner.command('connection.lifecycle-webhook', { enabled: false, revision: 1, consent: true })
+  } finally {
+    release.resolve()
+    await scheduled
+  }
+  await h.scheduled(now + 600_000, minuteCron)
+  const state = await h.owner.state()
+  const [delivery] = state.lifecycleWebhooks.deliveries
+  assert.equal(sends, 1)
+  assert.equal(delivery.status, 'cancelled')
+  assert.equal(delivery.next_attempt_at, null)
+  assert.equal(delivery.agreement_id, id)
+  assert.deepEqual(delivery.history, [{ at: now, outcome: 'http_error', httpStatus: 503 }])
+  assert.ok(state.audit.some(entry => entry.agreement_id === id && entry.action === 'webhook.delivery_failed'))
+  const replay = await h.owner.command('connection.lifecycle-webhook', configuration, { commandId: configureId })
+  assert.equal(Object.hasOwn(replay, 'signingKey'), false)
 })

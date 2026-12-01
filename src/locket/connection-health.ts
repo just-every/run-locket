@@ -68,8 +68,8 @@ const check:Handler=async(c,p)=>{
  const alert=status==='failing'?(prior?.status==='failing'?prior.alert_status:'pending'):null
  return{allowed:['owner'],result:{id,status,reason},checks:[sourceCheck,sql('COALESCE((SELECT version FROM lk_connection_health WHERE id=?),0)=?',id,version)],writes:[...(expiresAt!==null?[providerExpiryWrite(entry,expiresAt,c.now)]:[]),sql('INSERT INTO lk_connection_health(id,account,status,reason,checked_at,last_success_at,incident_id,alert_status,version,provider_account) VALUES(?,?,?,?,?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET account=excluded.account,status=excluded.status,reason=excluded.reason,checked_at=excluded.checked_at,last_success_at=excluded.last_success_at,incident_id=excluded.incident_id,alert_status=excluded.alert_status,version=excluded.version,provider_account=excluded.provider_account',id,entry.account,status,reason,c.now,status==='healthy'?c.now:prior?.last_success_at??null,incident,alert,version+1,providerAccount)],audit:[{action:'connection.check',summary:`Owner requested a read-only ${id} probe: ${status} (${reason}). No business operation was retried.`}]}
 }
-export async function alertConnectionFailure(env:Bindings,id:string){
- const db=env.DB,row=await db.prepare("SELECT * FROM lk_connection_health WHERE id=? AND status='failing' AND alert_status='pending'").bind(id).first<any>()
+export async function alertConnectionFailure(env:Bindings,id:string,account?:string){
+ const db=env.DB,row=await db.prepare("SELECT * FROM lk_connection_health WHERE id=? AND (? IS NULL OR account=?) AND status='failing' AND alert_status='pending'").bind(id,account??null,account??null).first<any>()
  if(!row)return
  const claimed=await db.prepare("UPDATE lk_connection_health SET alert_status='sending' WHERE id=? AND incident_id=? AND alert_status='pending'").bind(id,row.incident_id).run()
  if(!claimed.meta.changes)return

@@ -417,7 +417,7 @@ Locket sends `POST` with JSON `{id,type,agreementId,occurredAt}`. The types are 
 
 Verify `X-Locket-Signature` by computing a hex HMAC-SHA256 using the signing key as UTF-8 text over `X-Locket-Timestamp + "." + rawBody`. The header holds `v1=<hex>`. Use a constant-time comparison and check that the timestamp, in Unix seconds, is recent. `X-Locket-Event-ID` repeats the signed body ID. Deduplicate on that ID because retries can arrive out of order or repeat an accepted request after an interrupted Worker run. Each retry uses the same body and ID with a fresh timestamp and signature.
 
-The minute scheduler attempts eligible deliveries. A 2xx records acceptance by the endpoint. Non-2xx responses, redirects and network failures are retried up to five total attempts with waits of one, two, four and eight minutes. The owner can refresh the 50 most recent deliveries and see safe attempt outcomes and HTTP status codes in Connections. Receiver response bodies are discarded.
+The minute scheduler attempts eligible deliveries. A 2xx records acceptance by the endpoint. Non-2xx responses, redirects and network failures are retried up to five total attempts with waits of one, two, four and eight minutes. The owner can refresh the 50 most recent deliveries and see attempt outcomes, HTTP status codes and the last accepted delivery in Connections. Failures appear in the agreement’s history and trigger the existing generic owner alert when the connection starts failing. Receiver response bodies are discarded.
 
 ## Exchange capability separation
 

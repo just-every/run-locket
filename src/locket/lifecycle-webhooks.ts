@@ -1,5 +1,7 @@
 import type { Bindings } from '../auth.server'
-import { requireRole } from './access'
+import { authority, requireRole } from './access'
+import { alertConnectionFailure } from './connection-health'
+import { operationObservation } from './connection-observations'
 import type { Ctx, Handler } from './commands'
 import { fail, integer, json, sha256, sql, text } from './model'
 
@@ -20,6 +22,7 @@ const shareable = `a.restricted=0 AND NOT ${accessPolicyEnabled}
 const activeOwner = "EXISTS(SELECT 1 FROM oa_operators o WHERE o.id=w.configured_by AND o.role='owner' AND o.status='active')"
 const maxAttempts = 5
 const minute = 60_000
+const connectionId = 'lifecycle-webhook'
 
 async function configuration(db: D1Database) {
   return db.prepare("SELECT revision,endpoint,key_id,key_digest FROM lk_lifecycle_webhook WHERE id='installation'").first<Configuration>()
@@ -77,10 +80,12 @@ export const lifecycleWebhookHandlers = { 'connection.lifecycle-webhook': config
 
 export async function lifecycleWebhookResult(c: Ctx, result: unknown) {
   requireWebhookOwner(c)
-  const current = await configuration(c.db)
-  if (!current?.endpoint || current.key_id !== c.commandId) return result
-  const key = await signingKey(c.env, current.key_id)
-  if (await sha256(key) !== current.key_digest) return result
+  const key = await signingKey(c.env, c.commandId)
+  const guard = authority(c.actor, owner)
+  const current = await c.db.prepare(`SELECT 1 FROM lk_lifecycle_webhook
+    WHERE id='installation' AND endpoint IS NOT NULL AND configured_by=? AND key_id=? AND key_digest=? AND ${guard.sql}`)
+    .bind(c.actor.id, c.commandId, await sha256(key), ...guard.params).first()
+  if (!current) return result
   return { ...result as object, signingKey: key }
 }
 
@@ -127,6 +132,9 @@ interface Delivery {
 export async function lifecycleWebhookView(env: Bindings) {
   const current = await configuration(env.DB)
   const policy = await env.DB.prepare(`SELECT ${accessPolicyEnabled} AS enabled`).first<{enabled: number}>()
+  const health = current?.endpoint ? await env.DB.prepare(`SELECT status,reason,last_sync_at,alert_status
+    FROM lk_connection_health WHERE id=? AND account=?`).bind(connectionId, current.key_id)
+    .first<{status: string; reason: string; last_sync_at: number | null; alert_status: string | null}>() : null
   const rows = (await env.DB.prepare(`SELECT id,agreement_id,kind,occurred_at,revision,status,attempts,next_attempt_at,history,cancellation
     FROM lk_lifecycle_webhook_deliveries ORDER BY occurred_at DESC,rowid DESC LIMIT 50`).all<Delivery>()).results
   return {
@@ -134,6 +142,7 @@ export async function lifecycleWebhookView(env: Bindings) {
     endpoint: current?.endpoint ?? null,
     needsKey: Boolean(current?.endpoint && await sha256(await signingKey(env, current.key_id)) !== current.key_digest),
     policyEnabled: Boolean(policy?.enabled),
+    health,
     deliveries: rows.map(row => ({
       ...row,
       ...(!current && ['queued','retrying','sending'].includes(row.status)
@@ -149,6 +158,8 @@ export async function runLifecycleWebhooks(env: Bindings, now: number) {
   if (!current?.endpoint) return
   const key = await signingKey(env, current.key_id)
   if (await sha256(key) !== current.key_digest) return
+  // Recover a pending incident alert if the prior scheduled run stopped after recording the failure.
+  await alertConnectionFailure(env, connectionId, current.key_id)
   const eligible = `EXISTS(SELECT 1 FROM lk_lifecycle_webhook w JOIN lk_agreements a ON a.id=d.agreement_id
     WHERE w.id='installation' AND w.revision=d.revision AND w.endpoint IS NOT NULL AND ${activeOwner} AND ${shareable})`
   await db.batch([
@@ -167,16 +178,16 @@ export async function runLifecycleWebhooks(env: Bindings, now: number) {
     ORDER BY next_attempt_at,rowid LIMIT 10`).bind(current.revision, now).all<Delivery>()).results
   for (const event of due) {
     const body = json({ id: event.id, type: event.kind, agreementId: event.agreement_id, occurredAt: event.occurred_at })
-    const timestamp = Math.floor(Date.now() / 1000)
+    const at = Date.now()
+    const timestamp = Math.floor(at / 1000)
     const signature = await hmac(key, `${timestamp}.${body}`)
     const claim = await db.prepare(`UPDATE lk_lifecycle_webhook_deliveries AS d
       SET status='sending',attempts=attempts+1,lease_until=?
       WHERE id=? AND revision=? AND status IN ('queued','retrying') AND next_attempt_at<=? AND ${eligible}
-      RETURNING attempts`).bind(now + 2 * minute, event.id, current.revision, now).first<{attempts: number}>()
+      RETURNING attempts`).bind(at + 2 * minute, event.id, current.revision, now).first<{attempts: number}>()
     if (!claim) continue
 
     let attempt: LifecycleWebhookAttempt
-    const at = Date.now()
     try {
       const response = await fetch(current.endpoint, {
         method: 'POST', body, redirect: 'manual', signal: AbortSignal.timeout(5000),
@@ -192,11 +203,29 @@ export async function runLifecycleWebhooks(env: Bindings, now: number) {
     } catch {
       attempt = { at, outcome: 'network_error' }
     }
-    const status = attempt.outcome === 'accepted' ? 'delivered' : claim.attempts < maxAttempts ? 'retrying' : 'failed'
-    const retryAt = status === 'retrying' ? now + minute * 2 ** (claim.attempts - 1) : null
-    await db.prepare(`UPDATE lk_lifecycle_webhook_deliveries
-      SET status=?,next_attempt_at=?,lease_until=NULL,history=json_insert(history,'$[#]',json(?))
-      WHERE id=? AND status='sending' AND attempts=?`)
-      .bind(status, retryAt, json(attempt), event.id, claim.attempts).run()
+    const accepted = attempt.outcome === 'accepted'
+    const status = accepted ? 'delivered' : claim.attempts < maxAttempts ? 'retrying' : 'failed'
+    const retryAt = status === 'retrying' ? Date.now() + minute * 2 ** (claim.attempts - 1) : null
+    const reason = accepted ? 'The endpoint accepted a lifecycle webhook.'
+      : attempt.httpStatus ? `The endpoint returned HTTP ${attempt.httpStatus}.` : 'The endpoint could not be reached.'
+    const observation = operationObservation(connectionId, current.key_id, at, accepted, reason, sql(`EXISTS(
+      SELECT 1 FROM lk_lifecycle_webhook_deliveries d WHERE d.id=? AND d.attempts=? AND d.status='sending' AND ${eligible})`,
+    event.id, claim.attempts))
+    const statements = [db.prepare(observation.sql).bind(...observation.params)]
+    if (!accepted) {
+      statements.push(db.prepare(`INSERT INTO lk_audit
+        SELECT ?,?,'locket','Locket','system','webhook.delivery_failed',agreement_id,?,NULL
+        FROM lk_lifecycle_webhook_deliveries WHERE id=? AND attempts=? AND status IN ('sending','cancelled')`)
+        .bind(crypto.randomUUID(), at, `Lifecycle webhook ${event.kind} failed. ${reason}`, event.id, claim.attempts))
+    }
+    // A withdrawal can end retries while this request is in flight. Keep its outcome.
+    statements.push(db.prepare(`UPDATE lk_lifecycle_webhook_deliveries
+      SET status=CASE WHEN status='cancelled' THEN status ELSE ? END,
+          next_attempt_at=CASE WHEN status='cancelled' THEN NULL ELSE ? END,
+          lease_until=NULL,history=json_insert(history,'$[#]',json(?))
+      WHERE id=? AND status IN ('sending','cancelled') AND attempts=?`)
+      .bind(status, retryAt, json(attempt), event.id, claim.attempts))
+    await db.batch(statements)
+    if (!accepted) await alertConnectionFailure(env, connectionId, current.key_id)
   }
 }

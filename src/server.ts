@@ -69,13 +69,12 @@ export default withDemo({
     return dispatch(request, () => api.fetch(request, env, execution), async () => noTransform(await start.fetch(request)))
   },
   // APPROVE-004 approval and RENEW-002 deadline reminders, hourly (triggers.crons in wrangler.jsonc, crons in deploy.json).
-  async scheduled(controller, env) {
-    await runPdfRenditions(runtimeBindings(env),controller.scheduledTime)
-    await runExecutionRetrievals(runtimeBindings(env),controller.scheduledTime)
-    if(controller.cron==='* * * * *') {
-      await runLifecycleWebhooks(runtimeBindings(env),controller.scheduledTime)
-      return
-    }
+  async scheduled(controller, env, execution) {
+    const runtime = runtimeBindings(env)
+    if(controller.cron==='* * * * *') execution.waitUntil(runLifecycleWebhooks(runtime,controller.scheduledTime))
+    await runPdfRenditions(runtime,controller.scheduledTime)
+    await runExecutionRetrievals(runtime,controller.scheduledTime)
+    if(controller.cron==='* * * * *')return
     await runConnectionExpiry(runtimeBindings(env),controller.scheduledTime)
     await runRenewalLifecycle(runtimeBindings(env),controller.scheduledTime)
     await runRenewalCalendars(runtimeBindings(env),controller.scheduledTime)
