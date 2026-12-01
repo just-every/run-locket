@@ -25,7 +25,7 @@ export const personName = (state: LocketState, id: string | null | undefined) =>
 export const partyName = (state: LocketState, id: string) => state.parties.find(p => p.id === id)?.name ?? '—'
 export const versionsOf = (state: LocketState, agreementId: string) => state.versions.filter(v => v.agreement_id === agreementId).sort((a, b) => a.number - b.number)
 export const currentVersion = (state: LocketState, a: Row) => state.versions.find(v => v.id === a.current_version_id) ?? null
-export const renewalOf = (state: LocketState, agreementId: string) => state.renewals.find(r => r.agreement_id === agreementId) ?? null
+export const renewalOf = (state: LocketState, agreementId: string) => state.renewals.find(r => r.agreement_id === agreementId && r.deadline_at) ?? null
 export const parse = <T = any>(value: unknown): T => (typeof value === 'string' ? JSON.parse(value) : (value as T))
 export const can = (state: LocketState, ...roles: string[]) => !state.fieldAccess?.documentsWithheld && roles.includes(state.actor.role)
 
