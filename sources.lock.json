@@ -2404,7 +2404,7 @@
       "executable": false
     },
     "src/locket/playbook-recommendations.ts": {
-      "sha256": "32b89b9e00fe180322394491e023f118032022150708f9fbf4ab28c94c38c666",
+      "sha256": "698b082dba6da5bf62c4f90360b5bd26f4bf534fd05e2aaf64f4aef4bd07bc9e",
       "executable": false
     },
     "src/locket/portfolio.ts": {
@@ -5828,7 +5828,7 @@
       "executable": false
     },
     "tests/api/flows.test.mjs": {
-      "sha256": "9a371b4ebcea36aa54ebe05274c24fa87ee7f95504bbf677747a0aa98e307fae",
+      "sha256": "9430a238b5b0935bd15e344694e6c15eb07b4848733ec09fa3871706adef96bc",
       "executable": false
     },
     "tests/api/harness.mjs": {
@@ -5904,7 +5904,7 @@
       "executable": false
     },
     "tests/api/playbook-recommendation-fixture.mjs": {
-      "sha256": "d338a04cd987f8c12d64a2497e34e18678ef92c3f75afd88813d315bf6d340cd",
+      "sha256": "d3fc35124c6898f72b94f61d3b1f74baff0df9a08e1f3765d639444b79f99a44",
       "executable": false
     },
     "tests/api/portfolio-fixture.mjs": {

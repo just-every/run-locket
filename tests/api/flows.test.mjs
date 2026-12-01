@@ -919,7 +919,8 @@ test('AGENT-007 measures thirty recorded negotiations, preserves twenty-two exac
     return Response.json(body)
   }
   const h = await installation({ bindings: {...reconciliationBindings, ...serviceLevelBindings,TEST_NOW:String(Date.parse('2026-10-23T12:00:00Z'))}, outboundResponse }); t.after(() => h.close())
-  const f = await negotiationFixture(h, { nativeCredit: true })
+  const stillProhibited = 'Liability is uncapped.'
+  const f = await negotiationFixture(h, { nativeCredit: true, prohibited: [fallback, stillProhibited] })
   const agent = await h.invite('synthetic-locket-agent@example.test', 'agent')
   const viewer = await h.invite('synthetic-locket-viewer@example.test', 'viewer')
   const before = await f.counsel.state(), first = f.rows[0]
@@ -1052,7 +1053,10 @@ test('AGENT-007 measures thirty recorded negotiations, preserves twenty-two exac
   const approved = await f.counsel.command('playbook.recommendation.decide', decision)
   const after = await f.counsel.state()
   assert.equal(after.playbooks.find(p => p.id === approved.playbookId).status, 'active')
-  assert.ok(JSON.parse(after.playbooks.find(p => p.id === approved.playbookId).rules)[0].alternatives.includes(fallback))
+  const approvedRule = JSON.parse(after.playbooks.find(p => p.id === approved.playbookId).rules)[0]
+  assert.ok(approvedRule.alternatives.includes(fallback))
+  assert.deepEqual(approvedRule.prohibited, [stillProhibited])
+  assert.deepEqual(JSON.parse(after.playbooks.find(p => p.id === f.source.id).rules)[0].prohibited, [fallback, stillProhibited])
   assert.deepEqual(after.approvals.filter(a => a.agreement_id === first.id), oldApprovals)
   assert.deepEqual(after.deviations.filter(a => a.agreement_id === first.id), oldFindings)
   assert.equal(after.deviations.find(d => d.id === first.findingId).playbook_version_id, f.source.id)
@@ -1061,9 +1065,13 @@ test('AGENT-007 measures thirty recorded negotiations, preserves twenty-two exac
   for (const type of ['supplier', 'nda']) {
     const contents = `synthetic-locket-scope-${type}\n${fallback}`
     const a = await h.owner.command('request.create', { title: `synthetic-locket-scope-${type}`, type, party: { name: `synthetic-locket-scope-${type}`, kind: 'supplier' }, file: file('synthetic-locket-scope.pdf', pdf(contents)), text: contents })
+    const playbookVersionId = type === 'supplier' ? approved.playbookId : f.source.id
+    await h.owner.command('review.run', { agreementId: a.id, versionId: a.versionId, playbookVersionId })
     const finding = await f.counsel.command('deviation.add', { agreementId: a.id, versionId: a.versionId, clauseKey: 'liability', result: 'met', start: contents.indexOf(fallback), end: contents.length, quote: fallback, explanation: 'Check the version chosen for this future review.', questions: [] })
     const state = await f.counsel.state()
-    assert.equal(state.deviations.find(d => d.id === finding.id).playbook_version_id, type === 'supplier' ? approved.playbookId : f.source.id)
+    assert.equal(state.deviations.find(d => d.id === finding.id).playbook_version_id, playbookVersionId)
+    const local = state.proposals.find(p => p.agreement_id === a.id && p.local_playbook_id === playbookVersionId)
+    assert.equal(JSON.parse(local.payload).findings[0].result, type === 'supplier' ? 'met' : 'breached')
   }
   for (const client of [h.owner, viewer, agent]) assert.deepEqual((await client.state()).playbookRecommendations, { outcomes: [], issues: [], recommendations: [], applications: [] })
   const archive = await (await h.owner.request('/api/locket/export')).json()

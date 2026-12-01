@@ -21,9 +21,9 @@ export async function attachNegotiationRequirements(client,id) {
  for(const r of (await client.state()).requirements.filter(r=>r.agreement_id===id))await client.command('requirement.attach',{agreementId:id,requirementId:r.id,file:file('synthetic-locket-attachment.pdf',pdf(r.label))})
 }
 
-export async function negotiationFixture(h, { count = 30, nativeCredit = false } = {}) {
+export async function negotiationFixture(h, { count = 30, nativeCredit = false, prohibited = [] } = {}) {
   const counsel = await h.invite('synthetic-locket-counsel@example.test', 'counsel')
-  const source = await counsel.command('playbook.draft', { rules: [{ key: 'liability', title: 'Limitation of liability', preferred, alternatives: [], authority: 'counsel' }] })
+  const source = await counsel.command('playbook.draft', { rules: [{ key: 'liability', title: 'Limitation of liability', preferred, alternatives: [], prohibited, authority: 'counsel' }] })
   await counsel.command('playbook.activate', { id: source.id })
   const base = Date.parse('2026-10-23T12:00:00Z'), rows = []
   for (let i = 0; i < count; i++) {

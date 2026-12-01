@@ -79,7 +79,11 @@ const decide: Handler = async (c, p) => {
   const current = await measuredPlaybookRecommendation(c, source, recommendation.clause_key, scope, recommendation.wording)
   checks.push(...snapshotGuards(current.input))
   if (canonical(current.input) !== canonical(original.input)) fail('STALE', 'Negotiation or operational evidence changed. Prepare and review a fresh recommendation.', 409)
-  const rules = parse<any[]>(source.rules).map(rule => rule.key === recommendation.clause_key ? { ...rule, alternatives: [...rule.alternatives, recommendation.wording] } : rule)
+  const rules = parse<any[]>(source.rules).map(rule => rule.key === recommendation.clause_key ? {
+    ...rule,
+    alternatives: [...rule.alternatives, recommendation.wording],
+    prohibited: rule.prohibited?.filter((wording: string) => wording !== recommendation.wording),
+  } : rule)
   const draft = await libraryHandlers['playbook.draft'](c, { rules })
   const version = draft.result as { id: string; number: number }
   return {
