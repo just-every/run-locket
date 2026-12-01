@@ -588,6 +588,12 @@
       "name": "0100_personal_calendars.sql",
       "sha256": "1fab985d5be4727f5077f6bf2c963e0fdcae6de3a41e78f05f7f32664ee5b465",
       "sql": "CREATE TABLE lk_personal_calendars (\n  operator_id TEXT NOT NULL PRIMARY KEY REFERENCES oa_operators(id) ON DELETE CASCADE,\n  id TEXT NOT NULL UNIQUE\n);\n\nCREATE INDEX lk_calendar_confirmed_terms ON lk_terms(agreement_id) WHERE status='confirmed';\nCREATE INDEX lk_calendar_open_obligations ON lk_obligations(agreement_id) WHERE status='confirmed' AND due_date IS NOT NULL;\nCREATE INDEX lk_calendar_sent_notices ON lk_notices(agreement_id) WHERE status='sent';\n"
+    },
+    {
+      "binding": "DB",
+      "name": "0101_revoke_inactive_calendars.sql",
+      "sha256": "9719bfaf9d2169bd8a40aed23fb4276d293fe738670b1fea70e3e4cab7f20302",
+      "sql": "CREATE TRIGGER lk_revoke_inactive_calendar AFTER UPDATE OF status ON oa_operators\nWHEN NEW.status <> 'active'\nBEGIN\n  DELETE FROM lk_personal_calendars WHERE operator_id=NEW.id;\nEND;\n"
     }
   ],
   "compatibilityDate": "2026-09-08",

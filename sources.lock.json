@@ -116,7 +116,7 @@
       "executable": false
     },
     "ACCEPTANCE.md": {
-      "sha256": "c10d3c804ce4e4c04bb717da6f25abfeacc46120bcf273522af8b9e60eb81c01",
+      "sha256": "378dcd8ef1967c05b2cb31b7acba05f12ee15f708e20f9736031a206c1a20634",
       "executable": false
     },
     "agent-surface.json": {
@@ -132,7 +132,7 @@
       "executable": false
     },
     "API.md": {
-      "sha256": "c9ec2c424994207a89a5793fb62cc1e11349a33f2ebda5948d1489d1f5f3c564",
+      "sha256": "488e8f3740676a6576d6ae8b234c326e7587dcfda51a0eb8356c73c2e1aa9e45",
       "executable": false
     },
     "base-copies.json": {
@@ -144,7 +144,7 @@
       "executable": false
     },
     "CONTRACT.md": {
-      "sha256": "47d2181cac44b1716dd566ef9299ed63175eb100062815a69747872a39573f0a",
+      "sha256": "17e798ccd787371ee1756373f72aa0856c51746aa4a4c3c7e53254ee5788ec3a",
       "executable": false
     },
     "DEMO.md": {
@@ -232,7 +232,7 @@
       "executable": false
     },
     "management/integration/deployment-spec.json": {
-      "sha256": "224197a9a5b29af4f2e2915c072c2bb000288b68ab994fa48f5c20d71e67bcfd",
+      "sha256": "7c6a52088c4aaa14c37cc8a585d49d28f1c4b6ef784f10569dcfcc77ec96bf49",
       "executable": false
     },
     "migrations/core/0001_owner.sql": {
@@ -623,6 +623,10 @@
       "sha256": "1fab985d5be4727f5077f6bf2c963e0fdcae6de3a41e78f05f7f32664ee5b465",
       "executable": false
     },
+    "migrations/core/0101_revoke_inactive_calendars.sql": {
+      "sha256": "9719bfaf9d2169bd8a40aed23fb4276d293fe738670b1fea70e3e4cab7f20302",
+      "executable": false
+    },
     "ONBOARDING.md": {
       "sha256": "541709c7ed9ee9236004941e1f9046223305ab54289b38366e2bdd6dfcf22761",
       "executable": false
@@ -632,7 +636,7 @@
       "executable": false
     },
     "OPERATIONS.md": {
-      "sha256": "a42d270be6935a0de8c04e453b9724ef59d0458b0ddad4278444487a57919756",
+      "sha256": "7adcb7b7905d8b7979c1beb7b2bc68e1ae491e5f2eefdb4bfffc11c586c2aa21",
       "executable": false
     },
     "package.json": {
@@ -1832,7 +1836,7 @@
       "executable": false
     },
     "src/locket/access.ts": {
-      "sha256": "c97284c0d5f9c76d77380df668556ff8decea8a6f0bd77263b3f41b8e6a90d2e",
+      "sha256": "9bea0ea75341f73b6688416061c012b3c0924e772753580321e5a57c1e80d0f6",
       "executable": false
     },
     "src/locket/accounting-allocation.ts": {
@@ -1900,7 +1904,7 @@
       "executable": false
     },
     "src/locket/api.ts": {
-      "sha256": "90f274f009da9dbe69a1562e66d8838fbca79ef04a0b4bd48981e3a66ad89d0b",
+      "sha256": "7f925f61583337e530a686226bbb7b3a833db765101d22697527bd3b7c1ec9cd",
       "executable": false
     },
     "src/locket/approval-channel-automatic.ts": {
@@ -2480,7 +2484,7 @@
       "executable": false
     },
     "src/locket/renewal-calendar.ts": {
-      "sha256": "452070f9139cc0815d213729199f13e0481ce1b841839a895bc37ce92494cff2",
+      "sha256": "161514e553ce4516c39ae7fb1ae0d666e6eaa059013a5ff827b7d29ae853630e",
       "executable": false
     },
     "src/locket/renewal-lifecycle.ts": {
@@ -2700,7 +2704,7 @@
       "executable": false
     },
     "src/locket/views.ts": {
-      "sha256": "eb627924eeb5d4bfaf0cf196e643eb36941e402917c5792aa78133dfedab2483",
+      "sha256": "61be34cba77f82f938c5967c23a986b8fba3a99563cc988cfa3354908dd7ccf0",
       "executable": false
     },
     "src/locket/word-pricing.ts": {
@@ -5500,7 +5504,7 @@
       "executable": false
     },
     "src/ui/renewals.tsx": {
-      "sha256": "62501231cef9d6ab2bb0aa2e17ffbae5c063a4331877c15b6345b133e7a57294",
+      "sha256": "02ae0c63af9eda8c6306ce089c984c1cd45640c67c5d9c10f3c23c834aaef049",
       "executable": false
     },
     "src/ui/reports.tsx": {
@@ -5928,7 +5932,7 @@
       "executable": false
     },
     "tests/api/renewal-calendar.test.mjs": {
-      "sha256": "31116a4d933c6e582d2521ef82986543143a2f6c57f77ed6103a9daf1247da85",
+      "sha256": "3904751efd711177abe307e41c92193182515a1215cad6276dab15c48c80499c",
       "executable": false
     },
     "tests/api/report-fixture.mjs": {
@@ -6340,7 +6344,7 @@
       "executable": false
     },
     "tests/portable.mjs": {
-      "sha256": "bc93e06e37099ef98c0064d52c086e1e0d054656a87554c66b7ab42244413504",
+      "sha256": "651a1886cab27ac6e0fb021998d3f58a488d0f1854250e3590fa0a5cdedcd29e",
       "executable": false
     },
     "tests/runtime.mjs": {

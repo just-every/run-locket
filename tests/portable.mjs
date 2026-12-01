@@ -8,6 +8,7 @@ import { resolve, join } from "node:path";
 import { tmpdir } from "node:os";
 import { createServer } from "node:net";
 import { randomUUID } from "node:crypto";
+import { fileRecords } from "@runeditrun/rer/modules/portability/files";
 const workspace = resolve("."),
   parent = await mkdtemp(join(tmpdir(), "locket-portable-")),
   children = new Set();
@@ -202,7 +203,16 @@ try {
   const notification = (await state()).notifications.items.find(n => !n.read_at)
   assert.ok(notification, 'NOTIFY-001 has a current event before export')
   await running.cmd('notification.read', { id: notification.id })
+  await running.cmd('preferences.calendar.enable', {})
+  const subscriptionPath = '/api/locket/calendar/subscription'
+  const subscription = await running.request(subscriptionPath)
+  assert.equal(subscription.status, 200)
+  const calendar = new URL((await subscription.json()).url)
+  const calendarPath = calendar.pathname + calendar.search
+  assert.equal((await running.request(calendarPath, 'GET', undefined, '')).status, 200)
   const before = await (await running.request('/api/locket/export')).json()
+  assert.ok(!Object.hasOwn(before.records, 'lk_personal_calendars'))
+  assert.ok(!JSON.stringify(before).includes(calendar.searchParams.get('key')))
   assert.ok(before.records.lk_workflow_history.some(e => e.agreement_id === a.id && e.to_status === 'executed'), 'REPORT-001 observed execution is archived')
   assert.ok(before.records.lk_notifications.some(n => n.id === notification.id && n.read_at), 'NOTIFY-001 read state is archived')
   assert.ok(before.records.lk_notification_deliveries.some(n => n.status === 'suppressed'), 'NOTIFY-001 retains honest local suppression')
@@ -213,15 +223,27 @@ try {
   running = null
   const archive = join(parent, 'installation.rer')
   await command(source, ['export', '--output', archive, '--no-queue'])
+  for await (const record of fileRecords(archive)) {
+    if (record.kind !== 'manifest') continue
+    assert.ok(record.excludedTables.includes('lk_personal_calendars'))
+    assert.ok(!record.tables.some(table => table.name === 'lk_personal_calendars'))
+  }
   await command(destination, ['import', '--input', archive, '--yes', '--no-queue'])
   const p2 = await port()
   await command(destination, ['setup', '--owner-email', 'owner@example.test', '--port', String(p2), '--non-interactive', '--no-queue'])
   running = await start(destination, p2)
   assert.equal((await running.request('/api/locket/state', 'GET', undefined, oldSession)).status, 401, 'restored operator evidence does not restore the source session')
+  assert.equal((await running.request(subscriptionPath)).status, 404, 'restore requires a fresh subscription')
+  assert.equal((await running.request(calendarPath, 'GET', undefined, '')).status, 404, 'the source link has no access to the restored installation')
   const after = await (await running.request('/api/locket/export')).json()
   const ids = rows => [...rows].sort((x, y) => String(x.id ?? x.operator_id ?? x.agreement_id).localeCompare(String(y.id ?? y.operator_id ?? y.agreement_id)))
   for (const table of Object.keys(before.records)) assert.deepEqual(ids(after.records[table]), ids(before.records[table]), `${table.startsWith('lk_notification') || table === 'lk_person_preferences' ? 'NOTIFY-001 ' : ''}${table} restored exactly`)
   assert.deepEqual(after.files.map(f => [f.id, f.sha256, f.base64]).sort(), before.files.map(f => [f.id, f.sha256, f.base64]).sort(), 'every file restored byte for byte')
+  await running.cmd('preferences.calendar.enable', {})
+  const freshCalendar = await running.request(subscriptionPath)
+  assert.equal(freshCalendar.status, 200)
+  const freshLink = new URL((await freshCalendar.json()).url)
+  assert.equal((await running.request(freshLink.pathname + freshLink.search, 'GET', undefined, '')).status, 200)
   // The restored owner continues work: the move-in journal still undoes, and new terms still compute.
   batch = (await (await running.request('/api/locket/state')).json()).imports.find(b => b.id === dry.batchId)
   await running.cmd('import.undo', { batchId: batch.id, version: batch.version, reason: 'Undo the restored move-in through its retained journal' })

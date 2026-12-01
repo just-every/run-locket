@@ -22,7 +22,7 @@ import { outcomeReportHandlers, outcomeReport } from './outcome-report'
 import { reviewRedlineHandlers } from './review-redlines'
 import { remediationHandlers } from './remediation'
 import { renewalLifecycleHandlers } from './renewal-lifecycle'
-import { calendarSubscriptionLink, personalCalendar, renewalCalendarHandlers } from './renewal-calendar'
+import { calendarSubscriptionLink, personalCalendar, renewalCalendarHandlers, requireCalendarSubscriber } from './renewal-calendar'
 import { playbookRecommendationHandlers } from './playbook-recommendations'
 import { reconciliationHandlers } from './reconciliation'
 import { serviceLevelHandlers } from './service-levels'
@@ -156,6 +156,7 @@ export async function locketResponse(request: Request, env: Bindings): Promise<R
     if (request.method === 'GET' && path === '/calendar/subscription') {
       if (request.headers.has('authorization')) fail('FORBIDDEN', 'Open your calendar link from your signed-in workspace.', 403)
       const actor = await currentActor(request, env)
+      requireCalendarSubscriber(actor)
       await requireFullFields(env.DB, actor)
       const subscription = await personalCalendar(env.DB, actor.id)
       if (!subscription) fail('NOT_FOUND', 'Create a personal deadline calendar to get a subscription link.', 404)

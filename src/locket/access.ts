@@ -96,7 +96,7 @@ export function visibleSql(actor: Actor, agreementId: string): Sql {
  const access=agreementAccessSql(actor.id)
  return sql(`EXISTS(SELECT 1 FROM lk_agreements a WHERE a.id=? AND (${access.sql}))`,agreementId,...access.params)
 }
-export function visibleSetSql(actor: Actor, ids: string[]): Sql {
+export function visibleSetSql(actor: Pick<Actor,'id'>, ids: string[]): Sql {
  const access=agreementAccessSql(actor.id)
  return sql(`NOT EXISTS(SELECT 1 FROM json_each(?) selected LEFT JOIN lk_agreements a ON a.id=selected.value WHERE a.id IS NULL OR NOT(${access.sql}))`,JSON.stringify(ids),...access.params)
 }

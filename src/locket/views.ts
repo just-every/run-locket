@@ -16,7 +16,7 @@ import { outcomeReportState, outcomeArchiveTables } from './outcome-report'
 import { familyEvaluationApproved } from './family-evaluations'
 import { remediationState,remediationArchiveTables } from './remediation-records'
 import { renewalLifecycleState } from './renewal-lifecycle'
-import { personalCalendarEvents, personalCalendarText, renewalCalendarState, verifiedSubscription } from './renewal-calendar'
+import { personalCalendarAuthority, personalCalendarEvents, personalCalendarText, renewalCalendarState, verifiedSubscription } from './renewal-calendar'
 import { playbookRecommendationState } from './playbook-recommendations'
 import { selectScopedPlaybook } from './playbook-recommendation-analysis'
 import { reconciliationState } from './reconciliation-records'
@@ -24,7 +24,7 @@ import { canReadServiceSources,serviceLevelState } from './service-level-records
 import { familyAnalysisState } from './family-analysis-state'
 import { canReadBrief } from './renewal-briefs'
 import { ruleDraft } from './approval-rules'
-import { fullFieldsCheck, hiddenFields, repositoryPolicy, redactWorkspace, requireFullFields } from './repository-access'
+import { hiddenFields, repositoryPolicy, redactWorkspace, requireFullFields } from './repository-access'
 import { requestQueue } from './request-queue'
 import { intakeForms } from './intake-forms'
 import { intakeAudiences } from './intake-audiences'
@@ -34,7 +34,7 @@ import { reports } from './reports'
 // Read endpoints. Every read starts from the current session and filters
 // restricted agreements (and everything hanging off them) before returning.
 import type { Bindings } from '../auth.server'
-import { activeOperatorSql, agreementAccessSql, canSee, fullReaders, grantsFor, may, requireRole } from './access'
+import { agreementAccessSql, canSee, fullReaders, grantsFor, may, requireRole, roleSql, visibleSetSql } from './access'
 import { encodeBase64, readArtifactBytes } from './artifacts'
 import { diffLines } from './diff'
 import { fail, parse, type Actor } from './model'
@@ -62,13 +62,12 @@ export async function personalCalendarFeed(env: Bindings, key: string) {
   if (!id) return unavailable()
   const subscriber = await env.DB.prepare('SELECT operator_id AS id FROM lk_personal_calendars WHERE id=?').bind(id).first<{id: string}>()
   if (!subscriber) return unavailable()
+  const authority = personalCalendarAuthority(id, subscriber)
   const access = agreementAccessSql(subscriber.id)
-  const fields = fullFieldsCheck(subscriber)
   const entries = await all(env.DB, `WITH subscription AS (
-      SELECT 1 FROM lk_personal_calendars s JOIN oa_operators o ON o.id=s.operator_id
-      WHERE s.id=? AND o.id=? AND ${activeOperatorSql} AND ${fields.sql}
+      SELECT 1 WHERE ${authority.sql}
     ), visible AS (
-      SELECT a.id, a.status, a.timezone, a.created_at FROM lk_agreements a
+      SELECT a.id, a.status, a.timezone, a.created_at, a.restricted FROM lk_agreements a
       WHERE EXISTS(SELECT 1 FROM subscription) AND ${access.sql}
     ), claim_sources AS (
       SELECT obligation_id, sources FROM lk_service_level_claims
@@ -89,11 +88,23 @@ export async function personalCalendarFeed(env: Bindings, key: string) {
         AND NOT EXISTS(SELECT 1 FROM claim_sources claim, json_each(claim.sources) source
           WHERE claim.obligation_id=b.id AND NOT EXISTS(SELECT 1 FROM visible WHERE id=json_extract(source.value,'$.id')))) AS obligations
     FROM subscription LEFT JOIN visible a ON a.status IN ('executed','imported') AND ${familyClearExpression('a.id')}`,
-    id, subscriber.id, ...fields.params, ...access.params)
+    ...authority.params, ...access.params)
   if (!entries.length) return unavailable()
   const now = Date.now()
   const events = entries.filter(row => row.id).flatMap(row => personalCalendarEvents(row,
     JSON.parse(row.terms), JSON.parse(row.renewals), JSON.parse(row.notices), JSON.parse(row.obligations), now, row.roll === 1))
+  const eventAgreements = new Set(events.map(event => event.agreementId))
+  const restricted = entries.filter(row => row.restricted && eventAgreements.has(row.id))
+  if (restricted.length) {
+    const visible = visibleSetSql(subscriber, [...eventAgreements])
+    const audit = restricted.map(row => ({ id: crypto.randomUUID(), agreement: row.id }))
+    const result = await env.DB.prepare(`INSERT INTO lk_audit(id,at,actor_id,actor_name,actor_role,action,agreement_id,summary,command_id)
+      SELECT json_extract(entry.value,'$.id'), ?, o.id, o.display_name, ${roleSql}, 'agreement.view',
+        json_extract(entry.value,'$.agreement'), 'Read restricted deadline data through a personal calendar subscription.', NULL
+      FROM oa_operators o, json_each(?) entry WHERE o.id=? AND ${authority.sql} AND ${visible.sql}`)
+      .bind(now, subscriber.id, JSON.stringify(audit), subscriber.id, ...authority.params, ...visible.params).run()
+    if (result.meta.changes !== restricted.length) return unavailable()
+  }
   return personalCalendarText(events, env.AUTH_ORIGIN, now)
 }
 

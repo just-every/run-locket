@@ -104,6 +104,8 @@ Use the signed-in browser session to call `preferences.calendar.enable` or `pref
 
 Calendar clients fetch that private URL without a session. The `text/calendar` response uses current agreement access and field restrictions. It includes undecided notice deadlines, agreement ends and confirmed open obligation due dates, using the agreement's time zone. Dates may move under the same event UID. Revoking the subscription invalidates the URL, and creating another subscription issues a new URL. A revoked or invalid URL returns 404.
 
+Personal subscriptions are available to human workspace roles. Fetches of restricted agreement deadlines record an attributed agreement view. Account deactivation revokes the link permanently. Workspace exports exclude personal calendar subscriptions, so a restored installation requires a fresh subscription.
+
 ## Bulk renewal schedules (`RENEW-004`)
 
 Owner/approver starts a whole-selection operation with `renewal.bulk.start` and `{agreementIds, ownerId, offsets}`. Repeated sequential `renewal.bulk.next` `{operationId}` requests preview the next internal batch; the final status is `reviewed`. The UI performs that sequence as one action and shows progress. State exposes only the actor's currently visible `reminderOperations`, so a reload can resume the same operation. After review, sequential `renewal.bulk.next` `{operationId, apply:true}` requests apply batches until `done`; a refused batch leaves earlier completed batches recorded, with resumable progress. There is no user-facing selection count cap; each internal batch holds at most 100 agreements.

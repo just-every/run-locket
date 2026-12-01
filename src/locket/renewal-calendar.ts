@@ -2,12 +2,12 @@
 // Subscription links and provider tokens stay out of workspace state.
 import { observeOperation } from './connection-observations'
 import type { Bindings } from '../auth.server'
-import { agreementAccessSql, may, requireRole } from './access'
+import { activeOperatorSql, agreementAccessSql, requireRole, roleSql } from './access'
 import { guardSql, type Ctx, type Handler } from './commands'
 import { familyClear } from './family-analysis-guard'
 import { installationSettings } from './installation'
 import { lifecycle, endInstant, type Lifecycle } from './lifecycle'
-import { fail, oneOf, sha256, sql, text, type Actor } from './model'
+import { fail, oneOf, sha256, sql, text, type Actor, type Role } from './model'
 import { notificationBatch, notificationCheck } from './notifications'
 import { fullFieldsCheck, hiddenFields, requireFullFields } from './repository-access'
 type Row={id:string;[key:string]:any}
@@ -19,15 +19,20 @@ const connect:Handler=async(c,p)=>{
  const prior=await c.db.prepare('SELECT id FROM lk_calendar_connections WHERE operator_id=? AND provider=? AND calendar_id=?').bind(c.actor.id,provider,calendar).first<{id:string}>(),id=prior?.id??crypto.randomUUID()
  return {allowed:['owner'],result:{id,provider,calendarId:calendar,status:'connected_not_synchronized'},writes:[sql('INSERT INTO lk_calendar_connections(id,operator_id,provider,calendar_id,token,last_error,created_at) VALUES(?,?,?,?,?,NULL,?) ON CONFLICT(operator_id,provider,calendar_id) DO UPDATE SET token=excluded.token,last_error=NULL,version=version+1',id,c.actor.id,provider,calendar,token,c.now),sql('DELETE FROM lk_connection_health WHERE id=?','calendar:'+id)],audit:[{action:'calendar.connect',summary:`Approved ${provider} calendar ${calendar} for deadlines from all agreements the owner can currently access.`}]}
 }
+const subscriberRoles: readonly Role[] = ['owner', 'counsel', 'approver', 'requester', 'viewer']
+export function requireCalendarSubscriber(actor: Actor) {
+ requireRole(actor, subscriberRoles, 'manage a personal calendar subscription')
+}
 function signedInCalendarManagement(c: Ctx) {
  if (!c.request || c.request.headers.has('authorization') || c.actor.agentAdmission)
   fail('FORBIDDEN', 'Manage your calendar subscription from your signed-in workspace.', 403)
+ requireCalendarSubscriber(c.actor)
 }
 const enableSubscription: Handler = async c => {
  signedInCalendarManagement(c)
  await requireFullFields(c.db, c.actor)
  return {
-  allowed: may.read, result: {},
+  allowed: subscriberRoles, result: {},
   checks: [fullFieldsCheck(c.actor)],
   writes: [sql('INSERT INTO lk_personal_calendars(operator_id,id) VALUES(?,?) ON CONFLICT(operator_id) DO NOTHING', c.actor.id, crypto.randomUUID())],
   audit: [{action: 'calendar.subscription.enable', summary: 'Enabled a personal deadline calendar.'}],
@@ -36,7 +41,7 @@ const enableSubscription: Handler = async c => {
 const revokeSubscription: Handler = async c => {
  signedInCalendarManagement(c)
  return {
-  allowed: may.read, result: {},
+  allowed: subscriberRoles, result: {},
   writes: [sql('DELETE FROM lk_personal_calendars WHERE operator_id=?', c.actor.id)],
   audit: [{action: 'calendar.subscription.revoke', summary: 'Revoked a personal deadline calendar.'}],
  }
@@ -48,6 +53,14 @@ export const renewalCalendarHandlers:Record<string,Handler>={
 }
 export const personalCalendar = (db: D1Database, operatorId: string) =>
  db.prepare('SELECT id FROM lk_personal_calendars WHERE operator_id=?').bind(operatorId).first<{id: string}>()
+
+export function personalCalendarAuthority(id: string, subscriber: Pick<Actor,'id'>) {
+ const fields = fullFieldsCheck(subscriber)
+ return sql(`EXISTS(SELECT 1 FROM lk_personal_calendars s JOIN oa_operators o ON o.id=s.operator_id
+  WHERE s.id=? AND o.id=? AND ${activeOperatorSql} AND ${fields.sql}
+  AND ${roleSql} IN (${subscriberRoles.map(() => '?').join(',')}))`,
+  id, subscriber.id, ...fields.params, subscriber.id, ...subscriberRoles)
+}
 
 async function calendarKey(env: Bindings) {
  return crypto.subtle.importKey('raw', new TextEncoder().encode(env.SESSION_SECRET), {name: 'HMAC', hash: 'SHA-256'}, false, ['sign', 'verify'])

@@ -16,8 +16,11 @@ test('RENEW-003 personal calendar follows confirmed deadlines and current access
   const h = await installation({ bindings: { TEST_NOW: String(clock) } })
   t.after(() => h.close())
   const viewer = await h.invite('calendar@example.test', 'viewer')
+  const agent = await h.invite('calendar-agent@example.test', 'agent')
   assert.equal((await h.request(subscription)).status, 401)
   assert.equal((await viewer.request(subscription)).status, 404)
+  assert.equal((await agent.request(subscription)).status, 403)
+  await agent.command('preferences.calendar.enable', {}, { error: 'FORBIDDEN' })
   await viewer.command('preferences.calendar.enable', {})
   const url = await subscriptionURL(viewer)
   assert.equal(url.origin, h.origin)
@@ -67,6 +70,13 @@ test('RENEW-003 personal calendar follows confirmed deadlines and current access
   ])
   assert.ok(events.every(e => e.URL === h.origin + '/app#agreement/' + a.id + '/terms'))
   assert.doesNotMatch(JSON.stringify(events), /Private contract title|Private obligation description/)
+  const audit = async () => (await (await h.owner.request(
+    '/api/locket/audit?person=' + viewer.id + '&agreement=' + a.id + '&action=agreement.view')).json()).rows
+  const calendarReads = async () => (await audit()).filter(row => row.summary.includes('personal calendar subscription'))
+  const reads = await calendarReads()
+  assert.equal(reads.length, 1, 'one audit entry covers all events for the restricted agreement')
+  assert.equal(reads[0].actor_role, 'viewer')
+  assert.ok(!JSON.stringify(reads).includes(key))
   const byKind = kind => events.find(e => e.SUMMARY === kind)
   const notice = byKind('Notice deadline'), end = byKind('Agreement end')
   const correction = await h.owner.command('term.propose', { agreementId: a.id, key: 'end_date', value: '2027-03-31', citation: { quote: a.quote } })
@@ -83,8 +93,10 @@ test('RENEW-003 personal calendar follows confirmed deadlines and current access
   await h.owner.command('renewal.decide', { renewalId: renewal.id, decision: 'renew' })
   events = await calendar()
   assert.deepEqual(events.map(e => e.SUMMARY), ['Agreement end'])
+  const readCount = (await calendarReads()).length
   await access('revoke')
   assert.deepEqual(await calendar(), [])
+  assert.equal((await calendarReads()).length, readCount)
 
   await access('grant')
   assert.deepEqual((await calendar()).map(e => e.SUMMARY), ['Agreement end'])
@@ -97,6 +109,27 @@ test('RENEW-003 personal calendar follows confirmed deadlines and current access
   await h.owner.command('repository.access', { version: 1, enabled: false, grants: [], hiddenFields: [] })
   assert.equal((await h.request(path)).status, 404)
   await viewer.command('preferences.calendar.enable', {})
-  assert.ok((await subscriptionURL(viewer)).href !== url.href)
+  const replacement = await subscriptionURL(viewer)
+  const replacementPath = replacement.pathname + replacement.search
+  assert.ok(replacement.href !== url.href)
   assert.equal((await h.request(path)).status, 404)
+  assert.equal((await h.request(replacementPath)).status, 200)
+
+  const operatorStatus = status => h.owner.request('/auth/operator/status', {
+    method: 'POST', body: { operatorId: viewer.id, status },
+  })
+  assert.equal((await operatorStatus('inactive')).status, 200)
+  assert.equal((await h.request(replacementPath)).status, 404)
+  assert.equal((await operatorStatus('active')).status, 200)
+  assert.equal((await h.request(replacementPath)).status, 404)
+  const reactivated = await h.signIn('calendar@example.test')
+  assert.equal((await reactivated.state()).personalCalendarEnabled, false)
+  await reactivated.command('preferences.calendar.enable', {})
+  const newLink = await subscriptionURL(reactivated)
+  assert.equal((await h.request(newLink.pathname + newLink.search)).status, 200)
+  assert.equal((await h.request(replacementPath)).status, 404)
+
+  const foreign = await installation()
+  t.after(() => foreign.close())
+  assert.equal((await foreign.request(newLink.pathname + newLink.search)).status, 404)
 })
