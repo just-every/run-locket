@@ -9,12 +9,17 @@ walks through the same steps with concrete settings.
 Set `name` and `primaryColor` (a six-digit hex colour) in
 [`src/branding.json`](../src/branding.json) before launching. Setup also
 accepts these as `APP_NAME` and `PRIMARY_COLOR`. The name appears in the Lobby,
-sign-in, first-run setup and the signed-in workspace. The colour is used for
-the workspace's primary buttons. Add the optional `emptyAgreementsMessage`
+sign-in, first-run setup and the signed-in workspace. A custom colour styles
+the workspace's primary buttons. The stock colour in the checkout keeps the
+default Locket button style. Add the optional `emptyAgreementsMessage`
 to tell users what to do on the empty Agreements page. Setup preserves this
 copy when it writes the name and colour. Keep the file public and free of
 credentials. Restart the local server after changing it. The public Locket
 run site and shared logo artwork have their own source files.
+
+Keep the customized source with your business's checkout. A `rer` data
+archive carries the stored fields, forms and saved views. To restore into
+another checkout with the same appearance, use your branded source there too.
 
 ## Store, find and export a business field
 
@@ -29,7 +34,8 @@ run site and shared logo artwork have their own source files.
 3. On **Agreements**, the bottom search box matches visible custom values.
    To list a field as a column, choose **Saved repository views → New view**,
    add the field to **Result columns**, and choose **Apply view**. The same
-   field can be used as a filter. Use **Save view** to keep the definition and
+   field can be used as a filter. Enter a **View name** and use **Save view**
+   to keep the definition. Use
    **Export view CSV** to download the displayed columns and rows. View
    sharing respects current agreement and field access.
 

@@ -8,7 +8,7 @@ import { workspaceBrand } from '../workspace-brand'
 // root chrome sits in a HydrationUnit. Never set shellComponent, wrapInSuspense
 // or pendingComponent on this root route.
 export const Route = createRootRoute({
-  head: () => ({ meta: [{ charSet: 'utf-8' }, { name: 'viewport', content: 'width=device-width, initial-scale=1' }], title: workspaceBrand.name }),
+  head: () => ({ meta: [{ charSet: 'utf-8' }, { name: 'viewport', content: 'width=device-width, initial-scale=1' }, { title: workspaceBrand.name }] }),
   notFoundComponent: () => <h1>Not found</h1>,
   component: () => <html lang="en"><head>
     <link rel="icon" href="/favicon.ico" sizes="32x32" />

@@ -38,9 +38,9 @@ and open **Agreements**. Expect the Kettle & Crumb name, a dark green
    is still blocked until you attach the **Current wholesale price list**.
 4. In **Agreements**, search for **North Shore**. In **Saved repository
    views → New view**, add **Delivery route** to **Result columns** and add
-   a **Delivery route** equals **North Shore** filter. Apply the view and
-   export its CSV. The result and CSV include Kauri Street Café's agreement
-   and its route.
+   a **Delivery route** equals **North Shore** filter. Apply the view, name it
+   **North Shore cafés**, and choose **Save view**. Choose **Export view CSV**.
+   The result and CSV include Kauri Street Café's agreement and its route.
 
 For API setup, send the field JSON to `field.save`. Substitute active
 installation operator IDs into the form JSON and send it as `definition`

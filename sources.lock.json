@@ -164,7 +164,7 @@
       "executable": false
     },
     "docs/adapt-a-business.md": {
-      "sha256": "46c7466e9a8e89453297f1ae6ae04ed145b9eb14a73a73cc583862dcae8b893d",
+      "sha256": "5d7eeb9c1ea6ceae0ab5bc33f174f7b6a0afca2276e75967abcb2685a2f14bce",
       "executable": false
     },
     "docs/agents-and-the-api.md": {
@@ -232,7 +232,7 @@
       "executable": false
     },
     "examples/kettle-and-crumb/README.md": {
-      "sha256": "c1904c78d3c885ae5630d217279621287faa42f7a5a0f001a89a805783bad5ba",
+      "sha256": "9712422fc4a7fc2ebc1605a0bbb8eb064ba0a994d9f60c8b2f99cde96882407f",
       "executable": false
     },
     "examples/kettle-and-crumb/wholesale-form.json": {
@@ -5032,7 +5032,7 @@
       "executable": false
     },
     "src/routes/__root.tsx": {
-      "sha256": "4fd693eafce1406324ae16b9cf0b6751c523ba0703dba97c18ece9e379a7ba91",
+      "sha256": "159f5dec809399a1acbb8809447eb5d705b98664bed3bbdee64f675177396e86",
       "executable": false
     },
     "src/routes/app.tsx": {
@@ -6364,7 +6364,7 @@
       "executable": false
     },
     "tests/runtime.mjs": {
-      "sha256": "689485b4646178d972541da157290cec0916b3577fd65fed7885b3d894cbd059",
+      "sha256": "9d76d10834a8a4ef5db58adef9820550cdc5f5446a330ca187f5076295d00204",
       "executable": false
     },
     "tsconfig.json": {
