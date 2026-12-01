@@ -8,6 +8,7 @@ import { resolve, join } from "node:path";
 import { tmpdir } from "node:os";
 import { createServer } from "node:net";
 import { randomUUID } from "node:crypto";
+import { counterparty, entity, supplierDocx } from "./api/intake-draft-fixture.mjs";
 const workspace = resolve("."),
   parent = await mkdtemp(join(tmpdir(), "locket-portable-")),
   children = new Set();
@@ -251,10 +252,29 @@ try {
   const reviewFinding = key => reviewFindings.find(p => JSON.parse(p.payload).findings[0].clauseKey === key)
   const accepted = await running.cmd('review.decide', { agreementId: reviewDraft.id, proposalId: reviewFinding('liability').id,
     decision: 'accept', proposedWording: 'Liability is capped at fees paid.', reason: 'Retain the reviewer’s wording.' })
+  const { id: entityId } = await running.cmd('entity.save', entity)
+  const draftBytes = supplierDocx()
+  const draftFile = file('supplier.docx', draftBytes)
+  const preview = await running.request('/api/locket/intake/draft-preview', 'POST', { file: draftFile })
+  assert.equal(preview.status, 200)
+  const draft = await preview.json()
+  const intake = await running.cmd('request.create', {
+    title: 'Reviewed supplier draft', type: 'supplier', entityId, party: { name: counterparty, kind: 'supplier' },
+    restricted: true, file: draftFile,
+    draftReview: { fingerprint: draft.fingerprint, confirmed: true, term: '18 months', governingLaw: 'New York' },
+  })
   const before = await (await running.request('/api/locket/export')).json()
   assert.ok(before.records.lk_workflow_history.some(e => e.agreement_id === a.id && e.to_status === 'executed'), 'REPORT-001 observed execution is archived')
   assert.ok(before.records.lk_notifications.some(n => n.id === notification.id && n.read_at), 'NOTIFY-001 read state is archived')
   assert.ok(before.records.lk_notification_deliveries.some(n => n.status === 'suppressed'), 'NOTIFY-001 retains honest local suppression')
+  const intakeReview = JSON.parse(before.records.lk_versions.find(v => v.id === intake.versionId).fields).intakeReview
+  const confirmation = before.records.lk_audit.find(e => e.agreement_id === intake.id && e.action === 'request.draft.confirm')
+  assert.deepEqual(intakeReview.suggestions, draft.suggestions)
+  assert.deepEqual(intakeReview.confirmed, { counterparty, entity: entity.legalName, term: '18 months', governingLaw: 'New York' })
+  assert.equal(intakeReview.confirmedBy, confirmation.actor_id)
+  const draftOriginal = before.files.find(f => f.version_id === intake.versionId && f.role === 'original')
+  assert.equal(intakeReview.sourceSha256, draftOriginal.sha256)
+  assert.deepEqual(Buffer.from(draftOriginal.base64, 'base64'), draftBytes)
   assert.equal(before.records.lk_agreements.length, 3)
   assert.equal(before.records.lk_renewals.length, 1)
   assert.equal(before.records.lk_proposals.find(p => p.id === reviewFinding('liability').id).decision_reason, 'Retain the reviewer’s wording.')
@@ -280,6 +300,12 @@ try {
   const reviewState = await (await running.request('/api/locket/state')).json()
   assert.deepEqual(reviewState.routes[reviewDraft.id].filter(step => step.kind === 'exception').map(step => step.deviationId), [accepted.deviationId])
   await running.cmd('review.decide', { agreementId: reviewDraft.id, proposalId: reviewFinding('term').id, decision: 'reject', reason: 'Closed after restore.' })
+  const restored = await (await running.request('/api/locket/state')).json()
+  assert.deepEqual(JSON.parse(restored.versions.find(v => v.id === intake.versionId).fields).intakeReview, intakeReview)
+  assert.deepEqual(restored.audit.find(e => e.id === confirmation.id), confirmation)
+  const download = await running.request('/api/locket/files/' + draftOriginal.id)
+  assert.equal(download.status, 200)
+  assert.deepEqual(Buffer.from(await download.arrayBuffer()), draftBytes)
   // The restored owner continues work: the move-in journal still undoes, and new terms still compute.
   batch = (await (await running.request('/api/locket/state')).json()).imports.find(b => b.id === dry.batchId)
   await running.cmd('import.undo', { batchId: batch.id, version: batch.version, reason: 'Undo the restored move-in through its retained journal' })
@@ -296,7 +322,7 @@ try {
   const fix = await running.cmd('term.propose', { agreementId: a.id, key: 'end_date', value: '2028-09-01', reason: 'Correction after restore', citation: { quote: 'Obligations last 3 years.' } })
   await running.cmd('term.decide', { agreementId: a.id, termId: fix.id, decision: 'confirm' })
   const final = await (await running.request('/api/locket/state')).json()
-  assert.equal(final.agreements.length, 2)
+  assert.deepEqual(final.agreements.map(agreement => agreement.id).sort(), [a.id, amendment.id, reviewDraft.id, intake.id].sort())
   assert.equal(final.proposals.find(p => p.id === reviewFinding('term').id).status, 'rejected')
   assert.equal(final.renewals.find(r => r.agreement_id === a.id).deadline_date, '2028-07-18')
   await running.close()

@@ -177,6 +177,13 @@ export async function fetchJson<T = any>(path: string): Promise<T> {
   return read(await fetch(path, { credentials: 'same-origin', cache: 'no-store' }))
 }
 
+export async function previewDraft(file: File, signal: AbortSignal): Promise<import('../locket/intake-draft').DraftPreview> {
+  return read(await fetch('/api/locket/intake/draft-preview', {
+    method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ file: await fileToPayload(file) }), signal,
+  }))
+}
+
 export function fileToPayload(file: File): Promise<{ filename: string; mediaType: string; base64: string }> {
   return new Promise((resolve, reject) => {
     const reader = new FileReader()

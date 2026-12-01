@@ -5,6 +5,7 @@ import { WordReview } from './word-review'
 import { LegalHold } from './erasure'
 import { AgreementDepartment } from './repository-access'
 import { IntakeSnapshot } from './intake-snapshot'
+import { DraftConfirmation } from './intake-draft'
 // One agreement: the document workspace (its default), and the review,
 // approval, signature, execution, terms and access tabs under the same head.
 import { AgreementMetadata } from './agreement-metadata'
@@ -153,7 +154,7 @@ function Details({ state, a, locket }: { state: LocketState; a: Row; locket: Loc
   const editable = can(state, 'owner', 'counsel', 'approver', 'requester') && ['draft', 'in_review', 'approved'].includes(a.status)
   const classifies = can(state, 'owner', 'counsel')
   return (
-    <div className="lk-tab-page"><LegalHold state={state} a={a} locket={locket}/><AgreementDepartment state={state} a={a} locket={locket}/>
+    <div className="lk-tab-page"><DraftConfirmation state={state} agreementId={a.id} /><LegalHold state={state} a={a} locket={locket}/><AgreementDepartment state={state} a={a} locket={locket}/>
       <section className="lk-panel">
         <div className="lk-panel-head"><h2>Request details</h2></div>
         {state.actor.role==='requester'&&a.requester_id===state.actor.id&&state.fieldAccess.hidden.includes('value')&&['draft','in_review','approved'].includes(a.status)&&<Form busy={busy} submit="Submit hidden value" onSubmit={async(data,form)=>{if(await run('agreement.hidden-value',{agreementId:a.id,version:a.version,value:value(data,'hiddenValue')}))form.reset()}}><p>Submit a value without reading it back. This withdraws prior approvals.</p><Field label="Hidden value (USD)"><input name="hiddenValue" inputMode="decimal" required autoComplete="off"/></Field></Form>}

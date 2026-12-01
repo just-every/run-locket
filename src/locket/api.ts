@@ -10,6 +10,7 @@ import { accessReport } from './repository-access'
 import { redactedRenditionHandlers } from './redacted-renditions'
 import { workforceHandlers, workforceResponse } from './workforce'
 import { chatIntakeResponse } from './chat-intake'
+import { draftPreviewFile, previewIntakeDraft } from './intake-draft'
 import { chatHandlers } from './chat-notifications'
 import { integrationActor, scopedTokenHandlers } from './scoped-tokens'
 import { approvalChannelConfigHandlers } from './approval-channel-config'
@@ -70,7 +71,7 @@ import { bulkReminderHandlers } from './bulk-reminders'
 import { portfolio } from './portfolio'
 import { publicClickwrapResponse } from './clickwrap/http'
 import { acceptanceCsv, acceptanceRecords, clickwrapHandlers } from './clickwrap/records'
-import { currentActor, fullReaders } from './access'
+import { currentActor, fullReaders, may, requireRole } from './access'
 import { auditCsv, auditTrail, recordReads } from './audit'
 import { insertClause } from './clause-insertion'
 import { approvedClauses } from './clause-provenance'
@@ -173,6 +174,12 @@ export async function locketResponse(request: Request, env: Bindings): Promise<R
     const exchange = await publicExchangeResponse(request,env)
     if(exchange)return exchange
     const actor = await integrationActor(env,request,path) ?? await currentActor(request, env)
+    if (request.method === 'POST' && path === '/intake/draft-preview') {
+      requireRole(actor, may.intake, 'read drafts at intake')
+      await requireFullFields(env.DB, actor)
+      const { preview } = await previewIntakeDraft(env.DB, actor.sessionId, await draftPreviewFile(request))
+      return reply(preview)
+    }
     if(request.method==='GET'&&path.startsWith('/questions/'))return reply(await readRepositoryQuestion(env,actor,decodeURIComponent(path.slice('/questions/'.length))))
     if(request.method==='GET'&&path.startsWith('/summaries/'))return reply(await readAgreementSummary(env,actor,decodeURIComponent(path.slice('/summaries/'.length))))
     if(request.method==='GET'&&path==='/access-report')return reply(await accessReport(env,actor,url.searchParams.get('agreementId')??''))
