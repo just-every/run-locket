@@ -77,6 +77,9 @@ characters on the Worker and relay. Use the private Worker bindings, or
 the address. **Request queue → Held intake email** lets the owner review
 held mail, download its original attachments and dismiss it. To turn held
 mail into a request, use **New request** and the normal intake form.
+Locket holds the email with its original files if a form, access policy or
+contracting entity requires a manual decision, or if the first Word attachment
+cannot be read.
 
 The relay sends HTTPS `POST /api/locket/email-intake/inbound` with
 `Authorization: Bearer <relay secret>` and `Content-Type: application/json`.

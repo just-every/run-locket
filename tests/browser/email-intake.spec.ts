@@ -45,6 +45,8 @@ for (const width of [1440, 390]) {
       await email.getByRole('button', { name: 'Confirm request details' }).click()
       await expect(page.getByRole('button', { name: 'Submit for review' })).toBeVisible()
       await expect(page.locator('.lk-doc-meta').getByRole('link', { name: 'Brightline', exact: true })).toBeVisible()
+      await page.getByRole('button', { name: 'Submit for review' }).click()
+      await expect.poll(async () => (await product.state()).agreements.find(a => a.id === draft.id)?.status).toBe('in_review')
 
       await page.goto(product.origin + '/app#queue')
       const held = page.locator('section').filter({ has: page.getByRole('heading', { name: 'Held intake email', exact: true }) })

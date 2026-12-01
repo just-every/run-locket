@@ -2,12 +2,12 @@
 // every child and directory is owned by this script and closed in finally.
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
-import { mkdtemp, cp, rm, readFile } from "node:fs/promises";
+import { appendFile, mkdtemp, cp, rm, readFile } from "node:fs/promises";
 import { pdf, docx, file } from "./api/files.mjs";
 import { resolve, join } from "node:path";
 import { tmpdir } from "node:os";
 import { createServer } from "node:net";
-import { randomUUID } from "node:crypto";
+import { randomBytes, randomUUID } from "node:crypto";
 const workspace = resolve("."),
   parent = await mkdtemp(join(tmpdir(), "locket-portable-")),
   children = new Set();
@@ -28,6 +28,20 @@ const clean = (s) =>
     .replace(/RER_OPEN[^\n]*/g, "RER_OPEN [private]")
     .replace(/token=[^\s"&<>]+/g, "token=[private]")
     .replace(/rer-dev=[^\s"&<>]+/g, "rer-dev=[private]");
+const intakeAddress = 'requests@portable.example.test'
+async function relayFor(root, port) {
+  const secret = randomBytes(32).toString('hex')
+  await appendFile(join(root, '.dev.vars'),
+    `\nLOCKET_EMAIL_INTAKE_ADDRESS=${intakeAddress}\nLOCKET_EMAIL_INTAKE_SECRET=${secret}\n`, { mode: 0o600 })
+  return async envelope => {
+    const response = await fetch(`http://127.0.0.1:${port}/api/locket/email-intake/inbound`, {
+      method: 'POST',
+      headers: { authorization: `Bearer ${secret}`, 'content-type': 'application/json' },
+      body: JSON.stringify({ recipient: intakeAddress, ...envelope }),
+    })
+    assert.equal(response.status, 200, await response.text())
+  }
+}
 async function copy(name) {
   const root = join(parent, name);
   await cp(workspace, root, {
@@ -164,6 +178,7 @@ let running
 try {
   const source = await copy('source'), destination = await copy('destination'), p = await port()
   await command(source, ['setup', '--owner-email', 'owner@example.test', '--port', String(p), '--non-interactive', '--no-queue'])
+  const sourceRelay = await relayFor(source, p)
   running = await start(source, p)
   // NOTIFY-001: personal channels, read state and honest delivery outcomes travel in the whole installation archive.
   await running.cmd('notification.preferences', { inApp: true, email: true, digest: false, timezone: 'America/Chicago' })
@@ -202,11 +217,26 @@ try {
   const notification = (await state()).notifications.items.find(n => !n.read_at)
   assert.ok(notification, 'NOTIFY-001 has a current event before export')
   await running.cmd('notification.read', { id: notification.id })
+  const forwarded = {
+    from: 'owner@example.test', senderVerified: true, messageId: '<forwarded@portable.example.test>',
+    subject: 'Portable contract', text: 'Retain the proposal and both original files.',
+    attachments: [file('original.docx', docx(['Forwarded contract'])), file('schedule.pdf', pdf('Forwarded schedule'))],
+  }
+  await sourceRelay(forwarded)
+  await sourceRelay({
+    from: 'unknown@portable.example.test', senderVerified: true, messageId: '<unknown@portable.example.test>',
+    subject: 'Portable held email', text: 'Retain the queue entry and original file.',
+    attachments: [file('held.pdf', pdf('Held request'))],
+  })
   const before = await (await running.request('/api/locket/export')).json()
   assert.ok(before.records.lk_workflow_history.some(e => e.agreement_id === a.id && e.to_status === 'executed'), 'REPORT-001 observed execution is archived')
   assert.ok(before.records.lk_notifications.some(n => n.id === notification.id && n.read_at), 'NOTIFY-001 read state is archived')
   assert.ok(before.records.lk_notification_deliveries.some(n => n.status === 'suppressed'), 'NOTIFY-001 retains honest local suppression')
-  assert.equal(before.records.lk_agreements.length, 2)
+  assert.equal(before.records.lk_agreements.length, 3)
+  const emailDraft = before.records.lk_email_intake_messages.find(message => message.subject === forwarded.subject)
+  assert.equal(emailDraft.status, 'attached')
+  assert.equal(emailDraft.needs_details, 1)
+  assert.equal(before.records.lk_email_intake_messages.filter(message => message.status === 'held').length, 1)
   assert.equal(before.records.lk_renewals.length, 1)
   const oldSession = running.sessionCookie()
   await running.close()
@@ -216,23 +246,33 @@ try {
   await command(destination, ['import', '--input', archive, '--yes', '--no-queue'])
   const p2 = await port()
   await command(destination, ['setup', '--owner-email', 'owner@example.test', '--port', String(p2), '--non-interactive', '--no-queue'])
+  const restoredRelay = await relayFor(destination, p2)
   running = await start(destination, p2)
   assert.equal((await running.request('/api/locket/state', 'GET', undefined, oldSession)).status, 401, 'restored operator evidence does not restore the source session')
   const after = await (await running.request('/api/locket/export')).json()
   const ids = rows => [...rows].sort((x, y) => String(x.id ?? x.operator_id ?? x.agreement_id).localeCompare(String(y.id ?? y.operator_id ?? y.agreement_id)))
   for (const table of Object.keys(before.records)) assert.deepEqual(ids(after.records[table]), ids(before.records[table]), `${table.startsWith('lk_notification') || table === 'lk_person_preferences' ? 'NOTIFY-001 ' : ''}${table} restored exactly`)
-  assert.deepEqual(after.files.map(f => [f.id, f.sha256, f.base64]).sort(), before.files.map(f => [f.id, f.sha256, f.base64]).sort(), 'every file restored byte for byte')
+  assert.deepEqual(ids(after.files), ids(before.files), 'every file restored with its exact bytes, digests and metadata')
+  await restoredRelay(forwarded)
+  await restoredRelay({
+    ...forwarded, messageId: '<reply@portable.example.test>', inReplyTo: forwarded.messageId,
+    subject: 'Re: Portable contract', text: 'A reply to the restored draft.', attachments: [],
+  })
+  const restoredMail = (await state()).emailIntake
+  assert.equal(restoredMail.messages.length, 2)
+  assert.ok(restoredMail.messages.every(message => message.agreement_id === emailDraft.agreement_id))
+  assert.equal(restoredMail.held.length, 1)
   // The restored owner continues work: the move-in journal still undoes, and new terms still compute.
   batch = (await (await running.request('/api/locket/state')).json()).imports.find(b => b.id === dry.batchId)
   await running.cmd('import.undo', { batchId: batch.id, version: batch.version, reason: 'Undo the restored move-in through its retained journal' })
   const fix = await running.cmd('term.propose', { agreementId: a.id, key: 'end_date', value: '2028-09-01', reason: 'Correction after restore', citation: { quote: 'Obligations last 3 years.' } })
   await running.cmd('term.decide', { agreementId: a.id, termId: fix.id, decision: 'confirm' })
   const final = await (await running.request('/api/locket/state')).json()
-  assert.equal(final.agreements.length, 1)
+  assert.equal(final.agreements.length, 2)
   assert.equal(final.renewals.find(r => r.agreement_id === a.id).deadline_date, '2028-07-18')
   await running.close()
   running = null
-  console.log('NOTIFY-001: fresh rer export/import restored every Locket record and file byte for byte; a new owner session undid the restored move-in and corrected a term.')
+  console.log('Fresh rer export/import preserved notification history and intake email with exact files and metadata. A reply attached to the restored draft, and the owner undid the restored move-in and corrected a term.')
 } finally {
   if (running) await running.close().catch(() => {})
   for (const proc of children) {

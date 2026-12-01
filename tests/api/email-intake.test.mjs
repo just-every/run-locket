@@ -144,3 +144,46 @@ test('INTAKE-003 holds new email when a published form requires native intake', 
   assert.equal(state.agreements.length, 0)
   assert.match(state.emailIntake.held[0].reason, /normal intake form/)
 })
+
+test('INTAKE-003 keeps the originals in owner review when Word or entity selection blocks draft creation', async t => {
+  const secret = randomBytes(32).toString('hex')
+  const h = await installation({ bindings: { LOCKET_EMAIL_INTAKE_ADDRESS: intakeAddress, LOCKET_EMAIL_INTAKE_SECRET: secret } })
+  t.after(() => h.close())
+  const deliver = relay(h, secret)
+  const envelope = { from: 'owner@example.test', recipient: intakeAddress, senderVerified: true }
+  const brokenWord = Buffer.from('PK incomplete Word package')
+  const appendix = pdf('Exact supporting document')
+  const malformed = await deliver({
+    ...envelope, messageId: '<unreadable@company.example.test>', subject: 'Unreadable Word attachment',
+    attachments: [file('Unreadable.docx', brokenWord), file('Appendix.pdf', appendix)],
+  })
+  assert.equal(malformed.status, 200, await malformed.text())
+  let state = await h.owner.state()
+  assert.equal(state.agreements.length, 0)
+  const unreadable = state.emailIntake.held[0]
+  assert.match(unreadable.reason, /could not be read as a Word document/)
+  const originals = state.artifacts.filter(artifact => artifact.source_id === unreadable.id)
+  assert.equal(originals.length, 2)
+  await assertFile(h.owner, originals.find(artifact => artifact.filename === 'Unreadable.docx'), brokenWord)
+  await assertFile(h.owner, originals.find(artifact => artifact.filename === 'Appendix.pdf'), appendix)
+
+  await h.owner.command('entity.save', {
+    legalName: 'Brightline Holdings', entityType: 'Corporation', formation: 'Delaware',
+    registeredAddress: '100 Pine Street', noticeAddress: '100 Pine Street', currency: 'USD', timezone: 'America/New_York',
+  })
+  const needsEntity = {
+    ...envelope, messageId: '<entity@company.example.test>', subject: 'Needs a contracting entity',
+    attachments: [file('Contract.pdf', appendix)],
+  }
+  for (const result of await Promise.all([deliver(needsEntity), deliver(needsEntity)])) {
+    assert.equal(result.status, 200, await result.text())
+  }
+  state = await h.owner.state()
+  assert.equal(state.agreements.length, 0)
+  const held = state.emailIntake.held.filter(message => message.subject === needsEntity.subject)
+  assert.equal(held.length, 1)
+  assert.match(held[0].reason, /Choose the contracting entity/)
+  const heldFiles = state.artifacts.filter(artifact => artifact.source_id === held[0].id)
+  assert.equal(heldFiles.length, 1)
+  await assertFile(h.owner, heldFiles[0], appendix)
+})

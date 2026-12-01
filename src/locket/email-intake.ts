@@ -20,6 +20,8 @@ const dispositions = {
   thread: 'The reply could not be matched to this sender’s open draft.',
   format: 'A new email request needs a PDF or DOCX.',
   policy: 'The request needs to be started through the normal intake form or access policy.',
+  entity: 'Choose the contracting entity through the normal intake form.',
+  document: 'The first contract attachment could not be read as a Word document.',
 }
 
 export function intakeAddress(env: Bindings): string | null {
@@ -116,7 +118,6 @@ async function matchOperator(env: Bindings, sender: string) {
 }
 
 const heldArtifactClause = "agreement_id IS NULL AND source_system='email-intake-held' AND source_id=?"
-const isAttachmentPolicy = (error: unknown) => error instanceof Problem && ['FORM_REQUIRED', 'FIELDS', 'FIELD_ACCESS', 'FORBIDDEN', 'ASSIGNMENT'].includes(error.code)
 
 async function receive(env: Bindings, message: InboundMessage) {
   const db = env.DB
@@ -159,8 +160,14 @@ async function receive(env: Bindings, message: InboundMessage) {
       return
     } catch (error) {
       if (await repeat(db, message)) return
-      if (!isAttachmentPolicy(error) && !(error instanceof Problem && error.code === 'NOT_FOUND' && parent)) throw error
-      reason = parent ? dispositions.thread : dispositions.policy
+      if (!(error instanceof Problem)) throw error
+      if (error.code === 'AUTHORITY') reason = dispositions.operator
+      else if (parent && error.code === 'NOT_FOUND') reason = dispositions.thread
+      else if (['FORM_REQUIRED', 'FIELDS', 'FIELD_ACCESS', 'FORBIDDEN', 'ASSIGNMENT'].includes(error.code)) {
+        reason = parent ? dispositions.thread : dispositions.policy
+      } else if (!parent && error.code === 'ENTITY_REQUIRED') reason = dispositions.entity
+      else if (!parent && /^DOCX(?:_|$)/.test(error.code)) reason = dispositions.document
+      else throw error
     }
   }
 
