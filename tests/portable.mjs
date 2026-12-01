@@ -2,7 +2,7 @@
 // every child and directory is owned by this script and closed in finally.
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
-import { mkdtemp, cp, rm, readFile } from "node:fs/promises";
+import { mkdtemp, cp, rm, readFile, writeFile } from "node:fs/promises";
 import { pdf, docx, file } from "./api/files.mjs";
 import { resolve, join } from "node:path";
 import { tmpdir } from "node:os";
@@ -23,6 +23,10 @@ const excluded = new Set([
   "exports",
   "test-results",
 ]);
+const example = 'examples/saltmarsh-outdoor'
+const branding = JSON.parse(await readFile(join(workspace, example, 'branding.json'), 'utf8'))
+const saltmarsh = JSON.parse(await readFile(join(workspace, example, 'settings.json'), 'utf8'))
+const ownerEmail = 'owner@example.test'
 const clean = (s) =>
   s
     .replace(/RER_OPEN[^\n]*/g, "RER_OPEN [private]")
@@ -83,6 +87,11 @@ async function command(root, args, executable) {
   const p = child(root, args, executable),
     code = await p.done;
   assert.equal(code, 0, clean(p.output()).slice(-5000));
+}
+async function setupSaltmarsh(root, p) {
+  const answers = '.env.setup-answers.json'
+  await writeFile(join(root, answers), JSON.stringify({ ...branding, OWNER_EMAIL: ownerEmail }), { mode: 0o600 })
+  await command(root, ['setup', '--answers', answers, '--port', String(p), '--non-interactive', '--no-queue'])
 }
 async function port() {
   const server = createServer();
@@ -157,17 +166,69 @@ async function start(root, p) {
     throw error;
   }
 }
+async function addSaltmarshRequest(runtime, fieldId, templateVersionId, title, value, lane) {
+  return runtime.cmd('request.create', {
+    title, type: 'supplier', value, templateVersionId,
+    party: { name: 'Maine Gear Supply', kind: 'supplier' },
+    customValues: { [fieldId]: lane },
+  })
+}
+async function checkSaltmarsh(runtime, { ownerId, fieldId, viewId, templateVersionId, oldId, belowId, matchingId }) {
+  const lobby = await (await runtime.request('/', 'GET', undefined, '')).text()
+  assert.ok(lobby.includes(branding.APP_NAME), 'The installation displays its own name')
+  const theme = await (await runtime.request('/rer-theme.css', 'GET', undefined, '')).text()
+  assert.ok(theme.includes(`--rer-accent: ${branding.PRIMARY_COLOR}`), 'The installed theme uses the company accent')
+  const state = await (await runtime.request('/api/locket/state')).json()
+  assert.equal(state.actor.id, ownerId, 'The policy retains the installation owner identity')
+  assert.equal(state.customFields.find(field => field.id === fieldId)?.name, saltmarsh.field.name)
+  assert.ok(state.customValues.some(value => value.agreement_id === matchingId && value.field_id === fieldId && JSON.parse(value.value) === 'Oversize freight'))
+  assert.ok(state.versions.some(version => version.agreement_id === matchingId && version.template_version_id === templateVersionId && version.text === saltmarsh.template.body.replace('{{counterparty}}', 'Maine Gear Supply')))
+  for (const id of [oldId, belowId])
+    assert.deepEqual(state.routes[id].map(step => step.label), ['Commercial approval'])
+  assert.deepEqual(state.routes[matchingId].map(step => [step.label, step.approverId]), [[saltmarsh.approvalRule.name, ownerId]])
+  const search = await (await runtime.request('/api/locket/search?q=Oversize%20freight')).json()
+  assert.deepEqual(search.results.map(row => row.id), [matchingId])
+  const view = await (await runtime.request(`/api/locket/repository?viewId=${viewId}`)).json()
+  assert.deepEqual(view.rows.map(row => [row.id, row.values[`custom:${fieldId}`]]), [[matchingId, 'Oversize freight']])
+  const csv = await (await runtime.request(`/api/locket/repository?viewId=${viewId}&format=csv`)).text()
+  assert.equal(csv, '"Agreement","Receiving lane"\r\n"Paddle restock","Oversize freight"\r\n')
+}
 // Locket's leave-and-return proof: a populated installation (library, an
 // executed agreement with files, confirmed terms, a renewal and a DocuSign
 // move-in) goes through `rer export` and `rer import` into an empty install.
 let running
 try {
   const source = await copy('source'), destination = await copy('destination'), p = await port()
-  await command(source, ['setup', '--owner-email', 'owner@example.test', '--port', String(p), '--non-interactive', '--no-queue'])
+  for (const root of [source, destination])
+    await command(root, ['apply', join(example, 'theme.patch')], 'git')
+  await setupSaltmarsh(source, p)
   running = await start(source, p)
   // NOTIFY-001: personal channels, read state and honest delivery outcomes travel in the whole installation archive.
   await running.cmd('notification.preferences', { inApp: true, email: true, digest: false, timezone: 'America/Chicago' })
   const state = async () => (await running.request('/api/locket/state')).json()
+  const ownerId = (await state()).actor.id
+  const { id: fieldId } = await running.cmd('field.save', saltmarsh.field)
+  const { versionId: templateVersionId } = await running.cmd('template.create', saltmarsh.template)
+  await running.cmd('template.decide', { versionId: templateVersionId, decision: 'approve' })
+  const { id: oldId } = await addSaltmarshRequest(running, fieldId, templateVersionId, 'Previous purchase', '25000', 'Standard cartons')
+  const { version: policyVersion } = await running.cmd('approval.rules.save', { version: 0, rules: [{ ...saltmarsh.approvalRule, approverId: ownerId }] })
+  for (const [value, matches] of [['24999.99', 0], ['25000', 1]]) {
+    const { steps } = await running.cmd('approval.rules.preview', { version: policyVersion, sample: { type: 'supplier', value, risk: 'unknown', dataProcessing: false, findingKeys: [] } })
+    assert.equal(steps.length, matches)
+  }
+  await running.cmd('approval.rules.publish', { version: policyVersion })
+  const { id: belowId } = await addSaltmarshRequest(running, fieldId, templateVersionId, 'Tent restock', '24999.99', 'Standard cartons')
+  const { id: matchingId } = await addSaltmarshRequest(running, fieldId, templateVersionId, 'Paddle restock', '25000', 'Oversize freight')
+  const fieldKey = `custom:${fieldId}`
+  const { id: viewId } = await running.cmd('view.save', {
+    name: 'Dock appointments', sharedRoles: [],
+    definition: {
+      query: '', filters: [{ field: fieldKey, operator: 'eq', value: 'Oversize freight' }],
+      sort: { field: 'title', direction: 'asc' }, columns: ['title', fieldKey],
+    },
+  })
+  const adapted = { ownerId, fieldId, viewId, templateVersionId, oldId, belowId, matchingId }
+  await checkSaltmarsh(running, adapted)
   const tpl = await running.cmd('template.create', { name: 'NDA', type: 'nda', body: 'NDA with {{counterparty}}.\n[[clause:term]]', fields: [], clauses: [{ key: 'term', title: 'Term', variants: [{ id: 'two', label: '2 years', text: 'Obligations last 2 years.' }] }] })
   await running.cmd('template.decide', { versionId: tpl.versionId, decision: 'approve' })
   const created = await running.cmd('request.create', { title: 'Portable NDA', type: 'nda', party: { name: 'Portable Co', kind: 'partner' }, value: '1000', templateVersionId: tpl.versionId })
@@ -206,7 +267,7 @@ try {
   assert.ok(before.records.lk_workflow_history.some(e => e.agreement_id === a.id && e.to_status === 'executed'), 'REPORT-001 observed execution is archived')
   assert.ok(before.records.lk_notifications.some(n => n.id === notification.id && n.read_at), 'NOTIFY-001 read state is archived')
   assert.ok(before.records.lk_notification_deliveries.some(n => n.status === 'suppressed'), 'NOTIFY-001 retains honest local suppression')
-  assert.equal(before.records.lk_agreements.length, 2)
+  assert.equal(before.records.lk_agreements.length, 5)
   assert.equal(before.records.lk_renewals.length, 1)
   const oldSession = running.sessionCookie()
   await running.close()
@@ -215,24 +276,39 @@ try {
   await command(source, ['export', '--output', archive, '--no-queue'])
   await command(destination, ['import', '--input', archive, '--yes', '--no-queue'])
   const p2 = await port()
-  await command(destination, ['setup', '--owner-email', 'owner@example.test', '--port', String(p2), '--non-interactive', '--no-queue'])
+  // Branding source and private setup answers are supplied outside the archive.
+  await setupSaltmarsh(destination, p2)
   running = await start(destination, p2)
   assert.equal((await running.request('/api/locket/state', 'GET', undefined, oldSession)).status, 401, 'restored operator evidence does not restore the source session')
   const after = await (await running.request('/api/locket/export')).json()
   const ids = rows => [...rows].sort((x, y) => String(x.id ?? x.operator_id ?? x.agreement_id).localeCompare(String(y.id ?? y.operator_id ?? y.agreement_id)))
   for (const table of Object.keys(before.records)) assert.deepEqual(ids(after.records[table]), ids(before.records[table]), `${table.startsWith('lk_notification') || table === 'lk_person_preferences' ? 'NOTIFY-001 ' : ''}${table} restored exactly`)
   assert.deepEqual(after.files.map(f => [f.id, f.sha256, f.base64]).sort(), before.files.map(f => [f.id, f.sha256, f.base64]).sort(), 'every file restored byte for byte')
+  await checkSaltmarsh(running, adapted)
+  await running.close()
+  running = null
+  // Rehearse a forward-only schema change on the restored copy.
+  await writeFile(join(destination, 'migrations/core/9999_portability_probe.sql'),
+    'ALTER TABLE lk_custom_fields ADD COLUMN portability_probe INTEGER NOT NULL DEFAULT 1;\n')
+  await command(destination, ['install', '--no-queue'])
+  running = await start(destination, p2)
+  const upgraded = await (await running.request('/api/locket/export')).json()
+  assert.equal(upgraded.records.lk_custom_fields.find(field => field.id === fieldId)?.portability_probe, 1)
+  await checkSaltmarsh(running, adapted)
+  const { id: restoredRequest } = await addSaltmarshRequest(running, fieldId, templateVersionId, 'New purchase after restore', '25000', 'Direct to customer')
+  assert.equal((await state()).routes[restoredRequest][0].label, saltmarsh.approvalRule.name, 'New requests use the restored publication')
   // The restored owner continues work: the move-in journal still undoes, and new terms still compute.
   batch = (await (await running.request('/api/locket/state')).json()).imports.find(b => b.id === dry.batchId)
   await running.cmd('import.undo', { batchId: batch.id, version: batch.version, reason: 'Undo the restored move-in through its retained journal' })
   const fix = await running.cmd('term.propose', { agreementId: a.id, key: 'end_date', value: '2028-09-01', reason: 'Correction after restore', citation: { quote: 'Obligations last 3 years.' } })
   await running.cmd('term.decide', { agreementId: a.id, termId: fix.id, decision: 'confirm' })
   const final = await (await running.request('/api/locket/state')).json()
-  assert.equal(final.agreements.length, 1)
+  assert.equal(final.agreements.length, 5)
   assert.equal(final.renewals.find(r => r.agreement_id === a.id).deadline_date, '2028-07-18')
   await running.close()
   running = null
   console.log('NOTIFY-001: fresh rer export/import restored every Locket record and file byte for byte; a new owner session undid the restored move-in and corrected a term.')
+  console.log('Saltmarsh: restored and upgraded the receiving lane, search, saved view and CSV, published threshold and original request snapshots.')
 } finally {
   if (running) await running.close().catch(() => {})
   for (const proc of children) {

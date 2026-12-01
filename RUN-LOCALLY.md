@@ -113,8 +113,9 @@ below their own floor, described next.
 
 Missing non-interactive setup answers exit 3 and name the manifest fields.
 Read `rer-setup.json` and pass a private, mode-0600 JSON object keyed by those
-names using `rer setup --answers PATH --non-interactive`,
-for example `{"OWNER_EMAIL":"owner@example.com"}`. Secret values stay in
+names using `rer setup --answers .env.setup-answers.json --non-interactive`.
+The runner takes a relative path inside the checkout. Use a gitignored filename.
+An example payload is `{"OWNER_EMAIL":"owner@example.com"}`. Secret values stay in
 private inputs and never go in command arguments. A setup rerun with the saved
 owner and origin preserves existing owner/data and exact private settings.
 Conflicting saved identity or origin reports an actionable recovery path.
@@ -198,7 +199,7 @@ destination empty, as import requires. Import restores domain data and the
 operator identities it references. Use the original owner email in setup to
 prepare fresh local configuration and sign-in. Start development to use the
 restored installation. For a rehearsal that keeps the original checkout
-intact, follow [the fresh-checkout procedure](docs/adapted-installation-recovery.md#rehearse-recovery-in-a-fresh-checkout).
+intact, follow [the fresh-checkout procedure](docs/backup-and-restore.md#rehearse-recovery-in-a-fresh-checkout).
 
 Other supported operations are `rer verify`, `rer deploy` and `rer describe`.
 

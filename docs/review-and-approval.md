@@ -20,6 +20,8 @@ Every agreement needs commercial approval from the owner or an approver. Each br
 
 An approval counts only for the version and context it was given on: the version's files and text, the value, the counterparty and the findings that need a decision. A new version or a changed value withdraws earlier approvals, visibly, and the agreement goes back to review. A finding that a rule is met changes nothing an approval rests on.
 
+An owner can set named commercial approval stages under **Library → Conditional approval rules**. Save the draft, preview the conditions and publish it. Each request captures the current publication when it is created. Try a newly created request when testing a rule change.
+
 ## Approval reminders
 
 Once you email an approval link to an approver, Locket reminds them by email: by default after 1 business day, then every business day, at the time of day the request was sent. Business days are Monday to Friday in the approver's US time zone, skipping US federal holidays. After 3 business days the approval escalates once to the approver's delegate, or to the escalation contact, or to the owner. The owner sets the intervals and the escalation contact under Activity; each approver sets their own time zone and delegate there. Locket checks every hour.

@@ -1,34 +1,42 @@
-Locket keeps every record and every file's exact bytes in your own installation. There are two ways to take a copy.
+Choose the export that matches what you need to recover or share.
 
-## Export the archive from the app
+| Output | Use it for |
+| --- | --- |
+| **Agreements → Saved repository views → Export view CSV** | A spreadsheet of the selected columns and matching agreements the signed-in person can access. The CSV carries displayed field values. |
+| **Agreements → Bulk repository actions** | A reviewed round trip for updates to existing agreements, with Locket's row identities and revisions. [Bulk API](https://github.com/just-every/run-locket/blob/main/API.md#reviewed-bulk-repository-operations) |
+| **Activity → Export complete archive (JSON with files)** | The owner's inspection export, with Locket records and original file bytes. The API path is `/api/locket/export`. |
+| `rer export --output exports/installation.rer` | The archive consumed by `rer import`. It carries the custom field definitions and values, saved views, published approval policy and request snapshots, agreement records and files, and the retained operator identities those records refer to. |
 
-As the owner, open **Activity** and choose **Export complete archive (JSON with files)**. You get one JSON file holding every record and every file, each with its SHA-256 digest, so you can check later that nothing changed. Keep it somewhere safe; it contains restricted agreements too.
+Keep the `.rer` archive and its receipt, the exact source revision including your edition edits, and a private record of the setup answers and provider configuration. Source edits such as `src/branding.json` and private settings such as `.dev.vars` travel separately from the archive. The archive preserves the owner and operator IDs used by policies and history. Live sessions and local developer credentials are excluded. Keep the archive in private storage with access restricted to the people authorized to restore it.
 
-## Back up the whole installation
+## Rehearse recovery in a fresh checkout
 
-`rer export` writes the whole installation, people and roles included, to one file you can restore:
+From the source installation, pause writes and stop the local application before exporting. Use a new output filename on each run.
 
 ```sh
 rer dev --stop
-rer export --output exports/installation.rer
+mkdir -p exports
+rer export --output exports/before-upgrade.rer --json > exports/before-upgrade.receipt.json
+git rev-parse HEAD
 ```
 
-Private settings (the `.dev.vars` file) stay out of the export. Keep your own copy of them.
+In a separate, empty checkout at the recorded revision, reapply any source changes that were outside Git and copy the archive into the checkout's gitignored `exports/` directory. Install dependencies first, then import **before** claiming an owner or starting `rer dev`. Use the original owner email and your branding answers when you run setup, and let setup select a free local port. Save the answers in a private mode-0600 file inside the destination checkout with a gitignored name such as `.env.setup-answers.json`.
 
-## Restore into an empty installation
-
-Restore only into a fresh, empty installation: a new clone of Locket that has not been used yet.
+When the source is still at the recorded revision, `git worktree add --detach ../locket-rehearsal HEAD` creates the fresh checkout. Run the restore commands below from that checkout.
 
 ```sh
-git clone https://github.com/just-every/run-locket.git locket-restored
-cd locket-restored
-rer import --input ../locket/exports/installation.rer --yes
-rer setup --owner-email you@example.com
+rer install
+rer import --input exports/before-upgrade.rer --yes
+rer setup --answers .env.setup-answers.json --non-interactive
 rer dev
 ```
 
-Use the same owner email as before. Earlier sign-ins do not carry over: everyone signs in again, and work continues where it stopped, including undoing a restored move-in batch nobody has used.
+Sign in with the destination's own session. Check the saved view and its CSV, open an original file, and confirm that the published rule still names the restored approver. For a same-revision rehearsal, compare the restored data before creating test records. You can stop the app and export under a new filename for a second receipt. Archive metadata such as export time can differ. Compare the relevant records and original file digests.
 
-## Start again
+## Upgrade the restored copy first
 
-`rer reset --yes` removes the local installation's data. It lists exactly what it removes before you confirm; export first if you may want any of it back.
+Bring the candidate upstream revision into a branch that contains your adaptation. Check the diff under `migrations/core/` from the recorded revision to the candidate. Preserve the history and bytes of previously applied migrations. Reconcile any source-level branding or wording changes and review new setup inputs and release notes. In the rehearsal checkout, stop the app and switch to that branch with its restored data still present. Run `rer install` with the candidate's pinned dependencies and start it with `rer dev`, which applies pending local migrations. If the candidate calls for new setup answers, rerun setup with the original owner and saved local origin. Repeat the application checks. For a published approval policy, check a request created before publication as well as a new request that should match the rule.
+
+A direct import into a newer revision can be refused when an intervening migration backfilled data or the migration ledger differs. Restore at the recorded source revision and then run the forward upgrade against that restored installation. If the upgrade fails verification, keep the source backup and rehearse recovery again in an empty checkout of the recorded revision. Treat the pre-upgrade archive and source as the recovery pair. Reverting Git cannot reverse an applied database migration.
+
+For owner-account updates and hosted archive limits, see [Operations](https://github.com/just-every/run-locket/blob/main/OPERATIONS.md#preview-and-apply-an-owner-account-update).

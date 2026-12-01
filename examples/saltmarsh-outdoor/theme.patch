@@ -1,0 +1,14 @@
+diff --git a/public/rer-theme.css b/public/rer-theme.css
+--- a/public/rer-theme.css
++++ b/public/rer-theme.css
+@@ -19,7 +19,7 @@
+   --rer-border: #8B8F98;
+-  --rer-focus: #8E0F34;
+-  --rer-link: #8E0F34;
+-  --rer-accent: #111111;
++  --rer-focus: #24564B;
++  --rer-link: #24564B;
++  --rer-accent: #24564B;
+   --rer-accent-text: #FFFFFF;
+   --rer-radius: 14px;
+   --rer-logo: url('/brand/mark.svg');

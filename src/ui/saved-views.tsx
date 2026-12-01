@@ -123,7 +123,7 @@ export function SavedViews({ state, locket, query, onActive }: { state: LocketSt
         <fieldset disabled={disabled} style={{ border: 0, padding: 0, minWidth: 0 }}>
           <div style={grid}>
             <Field label="View name"><input value={name} onChange={event => setName(event.target.value)} maxLength={160} /></Field>
-            <Field label="View query" hint="Search standard metadata and all accessible version text."><input type="search" value={definition.query} onChange={event => setDefinition({ ...definition, query: event.target.value })} /></Field>
+            <Field label="View query" hint="Search metadata, visible custom field values and accessible version text."><input type="search" value={definition.query} onChange={event => setDefinition({ ...definition, query: event.target.value })} /></Field>
           </div>
           <FilterEditor definition={definition} onChange={setDefinition} repositoryFields={repositoryFields} state={state} />
           <div style={grid}>

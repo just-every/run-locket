@@ -50,7 +50,7 @@ policy. Sessions, development credentials, private settings, bookkeeping and
 transient runtime state are excluded. Import validates and restores atomically
 into an empty destination. Run setup after import with the original owner
 email to prepare that copy's local configuration and sign-in. Confirmed reset
-preserves export archives. See [Back up and upgrade an adapted Locket installation](docs/adapted-installation-recovery.md)
+preserves export archives. See [Back up and upgrade an adapted Locket installation](docs/backup-and-restore.md)
 for the export formats, what to retain separately, and the recovery rehearsal.
 
 Preserve ambiguous state and applied migration history. Never place a remote

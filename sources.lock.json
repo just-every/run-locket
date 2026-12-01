@@ -128,7 +128,7 @@
       "executable": false
     },
     "AGENTS.md": {
-      "sha256": "6484c3e830da335c6532af78e642cacd27149fa0771cce19c5cb9371419d18b8",
+      "sha256": "d6066979e13f247ea00fc33ad997ba083093317bdaa5afa1fa2fca2bea3cefc2",
       "executable": false
     },
     "API.md": {
@@ -168,7 +168,7 @@
       "executable": false
     },
     "docs/backup-and-restore.md": {
-      "sha256": "079b4cec3ab88597a487773a7f626aa5d4c2b8171b98c902f234e04a824de2da",
+      "sha256": "001ca478d70705f5089bc0246fe65013d8b4bfe6d38b3e31b84ea00fb62806e5",
       "executable": false
     },
     "docs/base-refresh.md": {
@@ -177,6 +177,10 @@
     },
     "docs/CLAIMS.md": {
       "sha256": "cc3d06ecb83f294f48d221344ca4c91a0a7819e384b11918e866ba3158cd72c5",
+      "executable": false
+    },
+    "docs/field-and-approval-configuration.md": {
+      "sha256": "5d5a5122ef5dca5b34320a2cdcea843d5d80fb19d535fa0b8f175e714f77fd29",
       "executable": false
     },
     "docs/getting-started.md": {
@@ -196,7 +200,7 @@
       "executable": false
     },
     "docs/review-and-approval.md": {
-      "sha256": "dc03378a85f7b17edc0c5a26860f536fd0429a4e454f6bd5098c023c7cc8cbe9",
+      "sha256": "31253b4785e0259ef0754d04164a2b95afd8c23832424841488ef460458b269f",
       "executable": false
     },
     "docs/run-it-locally.md": {
@@ -217,6 +221,22 @@
     },
     "edition.json": {
       "sha256": "4bfddec9e8f52cb1d0a9a1aed600622a13d86b297c8ee82160a717136efb2d54",
+      "executable": false
+    },
+    "examples/saltmarsh-outdoor/branding.json": {
+      "sha256": "8c6ae555c060dcc30301cc4926401fd0c28f25818ca10c5def26863abc1a84cd",
+      "executable": false
+    },
+    "examples/saltmarsh-outdoor/README.md": {
+      "sha256": "e17a4a6ee7ad7031d88bbbc98299a0be1d7b8f6d4eac82f7d3e84b09b79f6acb",
+      "executable": false
+    },
+    "examples/saltmarsh-outdoor/settings.json": {
+      "sha256": "316223ce2c94710b13a93ed2e98668296d96bad7cc3c98efe5b435e8d080b71e",
+      "executable": false
+    },
+    "examples/saltmarsh-outdoor/theme.patch": {
+      "sha256": "5c35a27853e809f030ead2873913c64ecf7db6faf9b5a56d43c4f0d705c65e1d",
       "executable": false
     },
     "HOMEPAGE-VARIANTS.md": {
@@ -628,7 +648,7 @@
       "executable": false
     },
     "OPERATIONS.md": {
-      "sha256": "a42d270be6935a0de8c04e453b9724ef59d0458b0ddad4278444487a57919756",
+      "sha256": "9b512d9f3cd07ac1118943f5df8c311a0e564c769b40895b790c643322c0318e",
       "executable": false
     },
     "package.json": {
@@ -740,7 +760,7 @@
       "executable": false
     },
     "README.md": {
-      "sha256": "59eab7ffdbb80fc0aec85e43fb45bc42544840dea6b306f33d19cbcdb0bf7679",
+      "sha256": "10d5f20691514b2ad55f7e526e752c32348ae0eaa6a5af87c327c4b46c05aedb",
       "executable": false
     },
     "release-history/0.1.0.json": {
@@ -772,7 +792,7 @@
       "executable": false
     },
     "RUN-LOCALLY.md": {
-      "sha256": "ddfdf5abea284660c34056dc910a836702d37969f3b2fb841726980f0ab400f4",
+      "sha256": "44c9596addd1dfc519c2a6756a599fdf002b22480b5b3a948d946349f90abebb",
       "executable": false
     },
     "scripts/build-deployment-spec.mjs": {
@@ -5268,7 +5288,7 @@
       "executable": false
     },
     "src/ui/approval-rules.tsx": {
-      "sha256": "13ca352a2e196db7888ff77b3da37d28ae47390e664fa0a06f24209856833bc4",
+      "sha256": "f9e238504b996f3387987bd8f1857782907fa3f56f323d7d40afea1a433b50f3",
       "executable": false
     },
     "src/ui/audit.tsx": {
@@ -5528,7 +5548,7 @@
       "executable": false
     },
     "src/ui/saved-views.tsx": {
-      "sha256": "6b2e8383575e644e9d27c6acdd7efb3c1c41767736914d95964f56eb733c879b",
+      "sha256": "1d331c6d82d1f9cd6129f81dc1c91d5ee522243179669af6167f65210490133e",
       "executable": false
     },
     "src/ui/search-passages.tsx": {
@@ -6332,7 +6352,7 @@
       "executable": false
     },
     "tests/portable.mjs": {
-      "sha256": "bc93e06e37099ef98c0064d52c086e1e0d054656a87554c66b7ab42244413504",
+      "sha256": "da3c85342f9255c24467b73cfb6450c5e0ce7927cae6e73ae5a6dd858ac0f367",
       "executable": false
     },
     "tests/runtime.mjs": {
