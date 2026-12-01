@@ -9,9 +9,10 @@ import { notificationWrites } from './notifications'
 // proposes drives a deadline until a person confirms it against the signed text.
 // Preparing or approving a notice is never evidence that it was sent.
 import { may, requireRole } from './access'
-import { fileInput, readArtifactBytes, storeArtifact } from './artifacts'
+import { fileInput, PDF, readArtifactBytes, storeArtifact } from './artifacts'
 import { quotedPage, readablePages } from './execution-comparison'
 import type { Ctx, Handler } from './commands'
+import { renewalSuggestions } from './renewal-suggestions'
 import { frozenLetter } from './notice-letters'
 import { initialTracking } from './notice-tracking'
 import { day, deadline as zoned, termLabel, termValue as termText } from './display'
@@ -93,12 +94,41 @@ function requireEffective(a: AgreementRow) {
   if (!['executed', 'imported'].includes(a.status)) fail('NOT_EXECUTED', `${a.reference} is ${a.status.replace(/_/g, ' ')}; terms come from the executed agreement.`, 409)
 }
 
+type SuggestionSource = { signedArtifactId: string; sourceSha256: string; executionId: string | null; imported: number }
+
+async function suggestionSource(c: Ctx, a: AgreementRow): Promise<SuggestionSource | null> {
+  const source = await c.db.prepare(`
+    SELECT f.id AS signedArtifactId, f.sha256 AS sourceSha256, e.id AS executionId, e.imported
+    FROM lk_executions e JOIN lk_artifacts f ON f.id=e.signed_artifact_id AND f.agreement_id=e.agreement_id
+    LEFT JOIN lk_packages p ON p.id=e.package_id
+    WHERE e.agreement_id=? AND f.media_type=? AND
+      ((e.imported=0 AND e.status IN ('reconciled','accepted') AND p.version_id=?)
+        OR (e.imported=1 AND f.version_id=?))
+    UNION ALL
+    SELECT f.id, f.sha256, NULL, f.imported FROM lk_artifacts f
+    WHERE f.agreement_id=? AND f.version_id=? AND f.media_type=? AND f.role='original' AND f.imported=1
+      AND json_extract(f.provenance,'$.signedStatus')='stated signed by importer'
+    LIMIT 2`).bind(a.id, PDF, a.current_version_id, a.current_version_id, a.id, a.current_version_id, PDF).all<SuggestionSource>()
+  return source.results.length === 1 ? source.results[0] : null
+}
+
+const suggestionSourceCheck = (a: AgreementRow, source: SuggestionSource) =>
+  sql('EXISTS(SELECT 1 FROM lk_artifacts WHERE agreement_id=? AND id=? AND sha256=?)', a.id, source.signedArtifactId, source.sourceSha256)
+
 /** Builds a term proposal (used directly and by approved agent proposals). */
-export async function termProposal(c: Ctx, a: AgreementRow, p: Record<string, unknown>, proposalId: string | null) {
+export async function termProposal(c: Ctx, a: AgreementRow, p: Record<string, unknown>, proposalId: string | null, signed?: SuggestionSource & { pages: string[] }) {
   requireEffective(a)
   const key = oneOf(p, 'key', termKeys)
   const id = crypto.randomUUID()
-  return { id, key, write: sql('INSERT INTO lk_terms VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)', id, a.id, key, termValue(key, p), json(await citation(c, a, p.citation)), 'proposed', c.actor.id, proposalId, null, null, null, optionalText(p, 'reason', 1000), c.now) }
+  let evidence
+  if (signed) {
+    const cite = object(p.citation, 'citation')
+    const quote = text(cite, 'quote', 4000), page = integer(cite, 'page', 1, 5000)
+    const { pages, ...source } = signed
+    if (quotedPage(pages, quote, page) === null) fail('CITATION', 'The quoted words are not on the signed PDF page.')
+    evidence = { ...source, source: 'signed-pdf-text', method: 'renewal-suggestion', versionId: a.current_version_id, quote, page }
+  } else evidence = await citation(c, a, p.citation)
+  return { id, key, write: sql('INSERT INTO lk_terms VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)', id, a.id, key, termValue(key, p), json(evidence), 'proposed', c.actor.id, proposalId, null, null, null, optionalText(p, 'reason', 1000), c.now) }
 }
 
 const proposeTerm: Handler = async (c, p) => {
@@ -106,6 +136,31 @@ const proposeTerm: Handler = async (c, p) => {
   const a = await visibleAgreement(c, p.agreementId)
   const t = await termProposal(c, a, p, null)
   return { allowed: may.review, result: { id: t.id }, writes: [t.write, bump(c, a)], checks: agreementGuards(c, a), audit: [{ action: 'term.propose', agreementId: a.id, summary: `Proposed ${(termLabel[t.key] ?? t.key.replaceAll('_',' ')).toLowerCase()}` }] }
+}
+
+const suggestRenewalTerms: Handler = async (c, p) => {
+  requireRole(c.actor, may.review, 'suggest renewal terms')
+  const a = await visibleAgreement(c, p.agreementId)
+  requireEffective(a)
+  const checks = agreementGuards(c, a, p)
+  const outcome = { allowed: may.review, checks, writes: [] as Sql[], audit: [] }
+  const source = await suggestionSource(c, a)
+  if (!source) return { ...outcome, result: { status: 'no_signed_pdf', count: 0 } }
+  checks.push(suggestionSourceCheck(a, source))
+  const pages = await readablePages(await readArtifactBytes(c.db, source.signedArtifactId))
+  if (!pages) return { ...outcome, result: { status: 'unreadable', count: 0 } }
+  const existing = (await c.db.prepare('SELECT key, value, status FROM lk_terms WHERE agreement_id=?')
+    .bind(a.id).all<{ key: string; value: string; status: string }>()).results
+  const candidates = renewalSuggestions(pages).filter(term => !existing.some(row => row.key === term.key &&
+    (['proposed', 'confirmed'].includes(row.status) || row.status === 'rejected' && row.value === term.value)))
+  if (!candidates.length) return { ...outcome, result: { status: 'no_new_terms', count: 0 } }
+  const terms = await Promise.all(candidates.map(term => termProposal(c, a, { ...term }, null, { ...source, pages })))
+  return {
+    ...outcome,
+    result: { status: 'proposed', count: terms.length },
+    writes: [...terms.map(t => t.write), bump(c, a)],
+    audit: [{ action: 'term.suggest-renewal', agreementId: a.id, summary: `Proposed ${terms.length} renewal terms from the signed PDF.` }],
+  }
 }
 
 /** Renewal row from confirmed terms; re-deciding is required when the dates move. */
@@ -130,7 +185,17 @@ export async function confirmTermsWrites(c: Ctx, a: AgreementRow, terms: { id: s
   const confirmed = await confirmedTerms(c, a.id)
   const writes: Sql[] = [], checks: Sql[] = [], superseded: string[] = []
   for (const term of terms) {
-    if(term.citation){const cite=JSON.parse(term.citation);if(cite.source==='pdf-text-rendition')await citation(c,a,cite)}
+    if (term.citation) {
+      const cite = parse<any>(term.citation)
+      if (cite.source === 'pdf-text-rendition') await citation(c, a, cite)
+      if (cite.source === 'signed-pdf-text' && cite.method === 'renewal-suggestion') {
+        const source = await suggestionSource(c, a)
+        if (!source || cite.versionId !== a.current_version_id || cite.signedArtifactId !== source.signedArtifactId ||
+          cite.sourceSha256 !== source.sourceSha256 || cite.executionId !== source.executionId)
+          fail('STALE', 'The cited signed PDF changed. Review the current document before confirming.', 409)
+        checks.push(suggestionSourceCheck(a, source))
+      }
+    }
     if (term.key === 'value') writes.push(sql('UPDATE lk_agreements SET value_cents=? WHERE id=?', money({value:term.value},'value'), a.id), invalidateApprovals(c,a.id,'Confirmed contract value changed'))
     const previous = await c.db.prepare("SELECT id FROM lk_terms WHERE agreement_id=? AND key=? AND status='confirmed'").bind(a.id, term.key).first<{ id: string }>()
     confirmed.set(term.key, term.value)
@@ -330,6 +395,7 @@ const recordSent: Handler = async (c, p) => {
 
 export const obligationHandlers: Record<string, Handler> = {
   'term.propose': proposeTerm,
+  'term.suggest-renewal': suggestRenewalTerms,
   'term.decide': decideTerm,
   'obligation.add': addObligation,
   'obligation.update': updateObligation,
