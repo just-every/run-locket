@@ -116,7 +116,7 @@
       "executable": false
     },
     "ACCEPTANCE.md": {
-      "sha256": "eeb44ac64c602f6502b8ee786712e48078eccee05ab93ae72a6758b95dae6c73",
+      "sha256": "e8392068f6097bdf7e5e0910a163b0039dcf79ad5eac8715ec73ff7897de11e6",
       "executable": false
     },
     "agent-surface.json": {
@@ -132,7 +132,7 @@
       "executable": false
     },
     "API.md": {
-      "sha256": "fdcb9e1bfca6b9be52d6c99956e8fdfb7f96d82fea992f5c34d551fd20d4a3fe",
+      "sha256": "0daa8f97d2ac90e3ea5cc02999728d7a565566e512dc994419cc84db23f28525",
       "executable": false
     },
     "base-copies.json": {
@@ -144,7 +144,7 @@
       "executable": false
     },
     "CONTRACT.md": {
-      "sha256": "723d543e6ea0ba99d41e94543fd983f303ff66cd77a381ea02dabc826ef5d19f",
+      "sha256": "ab90ff9190a62c903d46392176eebed3450ae190b7cb4f87dd53b3cfe084e33b",
       "executable": false
     },
     "DEMO.md": {
@@ -1616,7 +1616,7 @@
       "executable": false
     },
     "src/agent-door/people-projection.ts": {
-      "sha256": "7d938cd1453b1ffe1baff9752c35a54c63a4d0cdec118fc2147c374e1bc9bc21",
+      "sha256": "1a9d805cf999ed45c6efa290f30ed41c93ba376c0e64cb9bd7d720290ad88fcb",
       "executable": false
     },
     "src/agent-door/people.ts": {
@@ -1628,7 +1628,7 @@
       "executable": false
     },
     "src/agent-door/records.ts": {
-      "sha256": "c3ffbd9423d42e34b977f8d138e4712fef67401dbb25559fd4e8991d6c96e3e2",
+      "sha256": "bea294feacd9225030e1ca3b395fbddee9fa78774961d4e0d1a9d62be33dac4b",
       "executable": false
     },
     "src/agent-door/resources.ts": {
@@ -1636,7 +1636,7 @@
       "executable": false
     },
     "src/agent-door/tools.ts": {
-      "sha256": "8ec0e1902f31c8d38162d5ef718a7d6f5f0b6ec4b954b8b798b83b32363db823",
+      "sha256": "794871248aa9b6ba4a99956b7345ec8a36c8f78d85b09466d39657c44ae4a797",
       "executable": false
     },
     "src/auth.server.ts": {
@@ -5712,7 +5712,7 @@
       "executable": false
     },
     "tests/api/agent-search.test.mjs": {
-      "sha256": "4dc5e8928367ed610dbfac4c60951ea182dd6f8d6b1d4b8d6eee59935cc6eb86",
+      "sha256": "63ce33e98fcf65982d737f58aab431b589ebd4b64fec0b55d6e4c4866ac599bb",
       "executable": false
     },
     "tests/api/agreement-summary-fixture.mjs": {

@@ -1,7 +1,7 @@
 import type { Bindings } from '../auth.server'
 import { state } from '../locket/views'
-import type { Actor } from '../locket/model'
-import { ToolRefusal, type ClassAndFacts } from '../modules/agent-door/index.ts'
+import { canonical, type Actor } from '../locket/model'
+import { ToolRefusal, type ClassAndFacts, type ToolContext } from '../modules/agent-door/index.ts'
 import { nativeCall } from './native'
 
 export const recordKinds = {
@@ -50,10 +50,19 @@ export function classification(value: unknown): ClassAndFacts[] {
 
 /** Count sensitive records once, even when several returned fields or repeated
  * identifiers in the same record match. Hidden native fields are never inputs. */
-export function peopleClassification(members: NativeRecord[]): ClassAndFacts[] {
-  const sensitive = new Set(members.filter(member => classification(member).some(item => item.class === 'sensitive')).map(member => member.id))
+export function recordListClassification(rows: NativeRecord[]): ClassAndFacts[] {
+  const sensitive = new Set(rows.filter(row => classification(row).some(item => item.class === 'sensitive')).map(row => row.id))
   return [{ class: 'standard', facts: { measure: 1 } }, ...(sensitive.size
     ? [{ class: 'sensitive' as const, facts: { measure: sensitive.size, kind: 'tax_identifier' } }] : [])]
+}
+
+/** A retained approval applies to the original disclosure kind and count. */
+export async function requireApprovedRecordList(ctx: ToolContext, tool: string, rows: NativeRecord[]) {
+  if (!ctx.approvers.length) return
+  const approval = await ctx.db.prepare(`SELECT saved FROM agent_door_approvals
+    WHERE json_extract(saved,'$.principal.operationId')=? AND json_extract(saved,'$.tool')=?`)
+    .bind(ctx.operationId, tool).first<{ saved: string }>()
+  if (!approval || canonical(JSON.parse(approval.saved).classes) !== canonical(recordListClassification(rows))) throw new ToolRefusal('resource_changed')
 }
 
 /** A reader grant exposes this agreement's currently visible native content,

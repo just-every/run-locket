@@ -5,13 +5,13 @@ import { installation } from './harness.mjs'
 import { fieldSpec, customKey } from './custom-metadata-fixture.mjs'
 import { file, pdf } from './files.mjs'
 import { accessToken, autonomousPolicy, policyEnvelope, seconds, signJws } from '../../src/modules/agent-door/conformance/crypto.mjs'
-import { ERROR, VERSION } from '../../src/modules/agent-door/conformance/protocol.mjs'
+import { APPROVAL, DECISION, ERROR, VERSION } from '../../src/modules/agent-door/conformance/protocol.mjs'
 
 const name = 'locket.repo.search_and_structured_filters'
 const clock = Date.parse('2026-10-17T12:00:00Z')
 const person = { sub: 'register-sponsor', email: 'register-sponsor@example.test' }
 
-async function businessInstallation(t) {
+async function businessInstallation(t, policyDocument = autonomousPolicy()) {
   const { privateKey, publicKey } = await webcrypto.subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, true, ['sign', 'verify'])
   const signer = { privateKey, kid: 'test', issuer: 'https://business.example.test', installationId: 'locket-test' }
   const keys = { [signer.kid]: await webcrypto.subtle.exportKey('jwk', publicKey) }
@@ -40,19 +40,29 @@ async function businessInstallation(t) {
 
   const context = { signer, origin: h.origin, business, now: clock, revision: 0, seq: 0, person, agentId: 'register-search', consent: randomUUID(),
     surface: { specialist: 'contract operations clerk', tools: [{ scope: 'locket:read' }] } }
-  const { policy } = await policyEnvelope(context, autonomousPolicy())
+  const { policy } = await policyEnvelope(context, policyDocument)
   assert.equal((await h.request('/api/rer/agent-policy', { method: 'POST', body: { policy } })).status, 200)
   const token = await accessToken(context)
-  const call = async args => {
+  const call = async (args, requestState) => {
     const response = await h.request('/mcp', {
       method: 'POST', headers: { Authorization: `Bearer ${token}`, Accept: 'application/json, text/event-stream',
         'MCP-Protocol-Version': VERSION, 'Mcp-Method': 'tools/call', 'Mcp-Name': name },
-      body: { jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name, arguments: args, _meta: { 'io.modelcontextprotocol/protocolVersion': VERSION } } },
+      body: { jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name, arguments: args, requestState, _meta: { 'io.modelcontextprotocol/protocolVersion': VERSION } } },
     })
     assert.equal(response.status, 200)
     return (await response.json()).result
   }
-  return { owner: h.owner, register, call }
+  const approve = async result => {
+    const path = '/agents/api/approvals/' + result._meta[APPROVAL].id
+    const response = await h.request(path, { as: cookie })
+    assert.equal(response.status, 200)
+    const { approval } = await response.json()
+    const decision = await h.request(path + '/approve', { as: cookie, method: 'POST',
+      body: { revision: approval.revision, summary_sha256: approval.summary_sha256 } })
+    assert.equal(decision.status, 200)
+    return (await decision.json()).approval
+  }
+  return { owner: h.owner, register, call, approve }
 }
 
 test('BASE-AGENT-002 authenticated MCP search shares Register filters, ordering and field access', async t => {
@@ -112,4 +122,40 @@ test('BASE-AGENT-002 authenticated MCP search shares Register filters, ordering 
   assert.equal(refused?.isError, true)
   assert.equal(refused._meta[ERROR].code, error.code)
   assert.equal(refused.structuredContent, undefined)
+
+  const hiddenSort = { sort: { field: custom, direction: 'asc' } }
+  const sorted = await register({ query: '', filters: [], ...hiddenSort, columns: ['title'] })
+  assert.equal(sorted.status, 403)
+  assert.equal((await call(hiddenSort))._meta[ERROR].code, (await sorted.json()).error.code)
+})
+
+test('structured MCP search counts each visible sensitive result and rechecks the approved count on retry', async t => {
+  const policy = autonomousPolicy()
+  policy.rules.push({ id: 'sensitive-search', class: 'sensitive', do: 'approval', approver: ['sponsor'], wait: 'PT1H' })
+  const { owner, call, approve } = await businessInstallation(t, policy)
+  const create = (title, restricted = false) => owner.command('request.create', {
+    title, type: 'supplier', party: { name: 'Fixture Supplier', kind: 'supplier' }, restricted,
+  })
+  const first = await create('Vendor documents 00-0000000 00-0000000')
+  await create('Vendor documents 00-0000001 Restricted', true)
+  const args = { query: 'Vendor documents', filters: [{ field: 'status', operator: 'eq', value: 'draft' }] }
+  const sensitive = answer => answer._meta[DECISION].classes.find(item => item.class === 'sensitive').facts
+  const pending = await call(args)
+  assert.equal(pending.resultType, 'input_required')
+  assert.equal(pending.structuredContent, undefined)
+  assert.deepEqual(sensitive(pending), { kind: 'tax_identifier', measure: 1 })
+  assert.equal((await approve(pending)).state, 'executed')
+  const approved = await call(args, pending.requestState)
+  assert.deepEqual(approved.structuredContent.records.map(row => row.id), [first.id])
+
+  const second = await create('Vendor documents 00-0000002')
+  const changed = await call(args, pending.requestState)
+  assert.equal(changed._meta[ERROR]?.code, 'resource_changed')
+  assert.equal(changed.structuredContent, undefined)
+  const fresh = await call(args)
+  assert.equal(fresh.resultType, 'input_required')
+  assert.deepEqual(sensitive(fresh), { kind: 'tax_identifier', measure: 2 })
+  assert.equal((await approve(fresh)).state, 'executed')
+  const retried = await call(args, fresh.requestState)
+  assert.deepEqual(retried.structuredContent.records.map(row => row.id), [first.id, second.id])
 })

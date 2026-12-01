@@ -7,7 +7,7 @@ import { may, requireRole, fullReaders, grantsFor, canSee } from '../locket/acce
 import { canonical } from '../locket/model'
 import { repositoryAgreementSearch } from '../locket/repository'
 import { agentActor, command, nativeCall } from './native'
-import { classification, disclosureClasses, nativeWitness, record } from './records'
+import { classification, disclosureClasses, nativeWitness, record, recordListClassification, requireApprovedRecordList } from './records'
 import { nativeActor } from './people'
 import { peopleProjection } from './people-projection'
 import catalogue from './catalogue.json'
@@ -61,15 +61,17 @@ export function tools(env: Bindings): ToolDefinition[] {
     return { records, snapshot: canonical({ person: actor.id, role: actor.role, records }) }
   }
   const searchSnapshots = new WeakMap<Record<string, unknown>, string>()
-  const search = defineTool({ ...metadata('locket.repo.search_and_structured_filters'),
+  const searchName = 'locket.repo.search_and_structured_filters'
+  const search = defineTool({ ...metadata(searchName),
     async classify(args, ctx) {
       const { records, snapshot } = await searchRecords(args, ctx)
       searchSnapshots.set(args, snapshot)
-      return classification(records)
+      return recordListClassification(records)
     },
     async run(args, ctx) {
       const { records, snapshot } = await searchRecords(args, ctx)
       if (snapshot !== searchSnapshots.get(args)) throw new ToolRefusal('resource_changed')
+      await requireApprovedRecordList(ctx, searchName, records)
       return { result: { records } }
     },
   })
