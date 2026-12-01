@@ -1,4 +1,5 @@
-import { pdfRenditions, usablePdfText } from './pdf-renditions'
+import { pdfReadingAt } from './pdf-ocr-reading'
+import { pdfRenditionGuard, pdfRenditions, usablePdfText } from './pdf-renditions'
 import { reconcileRenewalWrites } from './renewal-lifecycle'
 import { remediationCompletionCheck } from './remediation-records'
 import { requireFamilyClear } from './family-analysis-guard'
@@ -54,7 +55,7 @@ export async function citation(c: Ctx, a: AgreementRow, value: unknown) {
   const cite = object(value, 'citation')
   const quote = text(cite, 'quote', 4000)
   const page = cite.page === undefined || cite.page === null ? null : integer(cite, 'page', 1, 5000)
-  const nativeBinding=cite.source==='pdf-text-rendition'||['renditionId','artifactId','sourceSha256','versionDigest'].some(key=>cite[key]!==undefined)
+  const nativeBinding=cite.source==='pdf-text-rendition'||['renditionId','artifactId','sourceSha256','versionDigest','readingRevision'].some(key=>cite[key]!==undefined)
   const signed = await signedDocument(c, a)
   if(signed&&nativeBinding)fail('STALE','Signed execution evidence now takes precedence. Select a signed-document citation.',409)
   if (signed?.pages) {
@@ -71,13 +72,19 @@ export async function citation(c: Ctx, a: AgreementRow, value: unknown) {
       if(!usablePdfText(rendition))fail('CITATION','The PDF text rendition is unavailable. Review its processing status.',409)
       for(const [key,expected] of Object.entries({renditionId:rendition.id,artifactId:rendition.artifact_id,sourceSha256:rendition.source_sha256,versionDigest:rendition.version_digest,versionId:rendition.version_id}))
         if(cite[key]!==undefined&&cite[key]!==expected)fail('STALE','The cited PDF source changed. Reload and select its passage again.',409)
-      const found=rendition.pages.find(p=>p.status==='available'&&(page===null||p.page===page)&&p.text.includes(quote))
+      const readingRevision = cite.readingRevision === undefined
+       ? (nativeBinding ? 0 : rendition.revision)
+       : integer(cite, 'readingRevision', 0, rendition.revision)
+      const reading = readingRevision === rendition.revision ? rendition : pdfReadingAt(rendition, readingRevision)
+      const found=reading.pages.find(p=>p.status==='available'&&(page===null||p.page===page)&&p.text.includes(quote))
       if(!found)fail('CITATION','The quoted words are not on the cited readable PDF page.',400)
       const start=found.start+found.text.indexOf(quote),end=start+quote.length
       const anchors=found.anchors.filter(anchor=>anchor.start<end&&anchor.end>start)
       c.renditionChecks??=[]
-      c.renditionChecks.push(sql("EXISTS(SELECT 1 FROM lk_pdf_renditions r JOIN lk_artifacts f ON f.id=r.artifact_id JOIN lk_versions v ON v.id=r.version_id WHERE r.id=? AND r.revision=? AND r.status IN ('ready','partial') AND f.sha256=r.source_sha256 AND v.digest=r.version_digest)",rendition.id,rendition.revision))
-      return {source:'pdf-text-rendition',versionId:rendition.version_id,renditionId:rendition.id,artifactId:rendition.artifact_id,sourceSha256:rendition.source_sha256,versionDigest:rendition.version_digest,quote,page:found.page,start,end,anchors}
+      c.renditionChecks.push(pdfRenditionGuard(rendition))
+      return {source:'pdf-text-rendition',versionId:rendition.version_id,renditionId:rendition.id,
+       ...(reading.pages.some(p=>p.ocr)?{readingRevision}:{}),
+       artifactId:rendition.artifact_id,sourceSha256:rendition.source_sha256,versionDigest:rendition.version_digest,quote,page:found.page,start,end,anchors}
     }
   }
   const unread = signed ? { signedText: 'unreadable', executionId: signed.executionId } : {}

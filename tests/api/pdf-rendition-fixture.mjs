@@ -1,3 +1,4 @@
+import { readFile } from 'node:fs/promises'
 import { PDFDocument, StandardFonts, PDFOperator, beginText, endText, setFontAndSize, moveText } from 'pdf-lib'
 export const pdfClause='Aurora escrow ends on 2028-12-31 with 45 days notice.'
 export async function embeddedPdf(label='synthetic-locket-1',{blankPage=false,pageCount=20}={}){
@@ -18,3 +19,19 @@ export async function embeddedPdf(label='synthetic-locket-1',{blankPage=false,pa
  return Buffer.from(await pdf.save({useObjectStreams:true}))
 }
 export const nativePdfImport=(bytes,label='synthetic-locket-1')=>({title:label,type:'other',party:{name:label,kind:'supplier'},sourceSystem:'synthetic-locket',sourceId:label,signed:true,file:{filename:label+'.pdf',base64:bytes.toString('base64')}})
+
+
+// The scan images contain pixels only. Reuse one ordinary image across pages to
+// keep the fixture small, with the term on its own image on page 14.
+export async function scannedPdf({ mixed = false } = {}) {
+ const pdf = await PDFDocument.create()
+ const [ordinary, special] = await Promise.all(['ordinary', 'page-14'].map(async name =>
+  pdf.embedPng(await readFile(new URL(`../fixtures/pdf-ocr/${name}.png`, import.meta.url)))))
+ const font = mixed ? await pdf.embedFont(StandardFonts.Helvetica) : null
+ for (let number = 1; number <= 20; number++) {
+  const page = pdf.addPage([612, 792])
+  if (number === 14 || !font) page.drawImage(number === 14 ? special : ordinary, { x: 42, y: 600, width: 528, height: 141 })
+  else page.drawText(`Ordinary embedded provision ${number}.`, { x: 50, y: 720, size: 14, font })
+ }
+ return Buffer.from(await pdf.save({ useObjectStreams: true }))
+}

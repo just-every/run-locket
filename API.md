@@ -727,36 +727,49 @@ This declaration does not expose all native commands. Signing, approval of legal
 
 Read tools retain native visibility. Native resource adapters remain internal and are not advertised or returned as MCP links; public resource reads return `capability_not_declared`. Document and imported text is untrusted evidence. Read projections exclude provider/queue state and credentials. No provider cost or spend enforcement is registered. Read the clause gaps before treating a supported primitive as a completed specialist journey.
 
-## Native embedded PDF text
+## PDF text and on-device OCR
 
-`legacy.import`, `request.create` and `version.upload` automatically queue PDFs
-for native embedded-text reading. The minute trigger processes actual stored
-bytes and saves page progress durably. No provider request or model task runs.
-Unreadable files fail explicitly; image-only pages and unsupported text geometry
-remain unavailable. This is not OCR and establishes no live evaluation result.
+`legacy.import`, `request.create` and `version.upload` queue PDFs for embedded-text
+reading. The minute trigger reads the stored bytes and saves page progress.
+When that pass finishes, agreement editors can run English OCR in their browser
+on pages without embedded text. The browser fetches the original, checks its
+SHA-256 and rasterizes and recognizes the page locally. The installation serves
+the worker and language data and receives the recognized lines, bounding boxes
+and confidence. Unsupported or unreadable pages report why they have no text.
 
-Workspace `pdfRenditions` reports each accessible source artifact, source SHA-256,
-version identity and digest, processing status, processed and total pages, error,
-derived text and page anchors in PDF points measured from the page's top left.
-Original bytes and the version's approval-pinned text and digest never change.
-Source changes withhold the rendition; erasure cancels affected mutable work.
-Current agreement permissions and hidden-field policy also apply to this text.
+The same-origin command door accepts these editor commands:
+
+- `pdf.ocr.record` takes `{agreementId, renditionId, revision, sourceSha256,
+  versionDigest, page, confidence, lines: [{text, x, y, width, height}]}`.
+  Coordinates are PDF points from the page's top left and confidence is a whole
+  percentage from 0 to 100. An empty line array records a completed page where
+  the browser found no text.
+- `pdf.ocr.correct` takes the same source and revision bindings and page, plus
+  `{line, previous, text, reason}`. The line index starts at zero. The change
+  keeps the machine line and its coordinates and records the new wording,
+  reason, editor and time. Both commands return the next rendition revision.
+
+Workspace `pdfRenditions` reports source identity, page progress, current text
+and anchors, and machine readings with their correction history. The
+installation's agreement access and hidden-field policy govern all readings.
+Source changes withhold the rendition and erasure clears its readings.
+The original download retains its SHA-256 and exact bytes. The original page
+link uses `/api/locket/files/ARTIFACT_ID?inline=1#page=NUMBER` and the same
+authorization. The version's approval-pinned text and digest stay fixed.
 
 PDF search passages add `renditionId`, `artifactId`, `sourceSha256`,
-`versionDigest`, `page` and `position` to the normal immutable text offsets.
-`position` bounds the actual text run containing the literal match. The document
-view highlights that passage and links to the original page and position. Passage
-links pin the rendition identity, version and offsets; older transcription links
-continue to refer to the approval-pinned text.
+`versionDigest`, `page` and `position` to the usual literal text offsets.
+For renditions with OCR, `readingRevision` identifies the text those offsets
+refer to. Search uses the latest corrected reading. Older links open their
+retained reading at the original offsets and link to the current reading.
 
-A manually proposed term may cite the rendition using `quote`, `page` and those
-source bindings. Wrong-page quotes and stale bindings are refused. Terms stay
-proposed until human confirmation, which rechecks the retained rendition.
-Existing human page-only citations remain explicitly labelled as page evidence
-while native reading is pending or unavailable; they gain no machine coordinates.
-Readable signed execution evidence continues to take precedence over draft text.
-Scanned-page OCR, correction history and the named-provider live REVIEW-006
-proof remain required by REPO-002 and are not offered by this native reader.
+A manually proposed term can cite the current reading by exact `quote` and
+`page`, or pin a search passage with its source bindings and `readingRevision`.
+Wrong-page quotes and stale source bindings are refused. Human confirmation
+rechecks the retained citation. Human page-only citations remain available as
+page evidence while reading is unavailable. Signed execution evidence takes
+precedence. The configured hosted OCR providers, automated extraction and
+live REVIEW-006 evaluation remain outside this on-device path.
 
 ## Ironclad repository move-in
 

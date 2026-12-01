@@ -32,7 +32,7 @@ export function ModelSettings({ state, locket }: { state: LocketState; locket: L
   </section>
   <section className="lk-panel" aria-label="Live model evaluations"><h2>Live evaluations</h2><p>{s.provider} · {s.model || 'No model selected'}</p>
    {tasks.map(t => <p key={t.task}><strong>{t.task}</strong>: {t.status}{t.latest ? ` · ${t.latest.receipt}` : ' · No passing REVIEW-006 live record'}</p>)}
-   <p>OCR choice: {s.ocrProvider}. OCR remains unavailable until its chosen provider passes REVIEW-006.</p>
+   <p>OCR choice: {s.ocrProvider}. Hosted OCR requires a passing REVIEW-006 evaluation.</p>
   </section>
   <section className="lk-panel" aria-label="Monthly model usage"><h2>Monthly usage · {usage.month} UTC</h2>
    <p>Live estimated cost: <strong>{usd(usage.estimatedUsd)} USD</strong></p>

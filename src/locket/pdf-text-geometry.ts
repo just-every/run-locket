@@ -1,5 +1,6 @@
 import { getDocumentProxy, getResolvedPDFJS } from 'unpdf'
 import { fail } from './model'
+import { noEmbeddedPdfText } from './pdf-ocr-reading'
 
 type Matrix = number[]
 type Point = [number, number]
@@ -163,6 +164,6 @@ export async function pdfTextPage(page:PdfPage,number:number):Promise<PdfTextPag
   if(![x,y,width,height].every(Number.isFinite)||width<=0||height<=0)return {...result,text:'',anchors:[],status:'unavailable',reason:'This page has no reliable text coordinates.'}
   result.anchors.push({start,end:result.text.length,x,y,width,height})
  }
- if(!result.text.trim())return {...result,status:'unavailable',reason:'No embedded text is available. OCR is unavailable.'}
+ if(!result.text.trim())return {...result,status:'unavailable',reason:noEmbeddedPdfText}
  return {...result,end:result.text.length}
 }

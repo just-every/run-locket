@@ -15,6 +15,8 @@ import { Tooltip } from './tooltip'
 import { plural } from './format'
 import { findingTone, NoteCard, type Note } from './notes'
 import { cut, redline, type Paragraph, type Section } from './redline'
+import { pdfReadingAt } from '../locket/pdf-ocr-reading'
+import { originalPdfPage, PdfOcrPanel } from './pdf-ocr'
 
 const order: Record<string, number> = { open: 0, breach: 1, unsure: 2, accepted: 3, met: 4, internal: 5 }
 const color: Record<string, string> = { open: 'var(--lk-bad)', breach: 'var(--lk-bad)', unsure: 'var(--lk-warn)', accepted: 'var(--lk-decided)', met: 'var(--lk-good)', internal: 'var(--lk-internal)' }
@@ -40,8 +42,22 @@ export function notesFor(state: LocketState, a: Row, shown: Row, swapped: (start
   return notes
 }
 
-export function DocumentPage({ state, a, base, shown: sourceShown, passage, locket }: { state: LocketState; a: Row; base: Row | null; shown: Row; passage: { start: string; end: string; renditionId?:string }; locket: Locket }) {
-  const rendition=state.pdfRenditions.find(r=>r.version_id===sourceShown.id&&['ready','partial'].includes(r.status)&&(!passage.start||r.id===passage.renditionId))
+export function DocumentPage({ state, a, base, shown: sourceShown, passage, locket }: { state: LocketState; a: Row; base: Row | null; shown: Row; passage: { start: string; end: string; renditionId?:string; readingRevision?:string }; locket: Locket }) {
+  const latest = state.pdfRenditions.find(r => r.version_id === sourceShown.id && ['ready', 'partial'].includes(r.status))
+  const revision = passage.readingRevision && /^\d+$/.test(passage.readingRevision) ? Number(passage.readingRevision)
+    : passage.readingRevision ? -1 : 0
+  const pinned = !!passage.renditionId
+  const rendition = useMemo(() => {
+    if (!passage.start) return latest
+    if (!latest || latest.id !== passage.renditionId || revision < 0 || revision > latest.revision) return undefined
+    return revision === latest.revision ? latest : pdfReadingAt(latest, revision)
+  }, [latest, passage.start, passage.renditionId, revision])
+  const versionHref = `#agreement/${a.id}/versions/${sourceShown.number}`
+  const historical = latest && rendition && pinned && revision !== latest.revision && latest.pages.some(page => page.ocr)
+  const ocr = historical
+    ? <p className="lk-note">Earlier PDF reading. <a href={versionHref}>Open current reading</a></p>
+    : latest && (!passage.start || rendition) && <PdfOcrPanel key={latest.id} rendition={latest} state={state} locket={locket}
+      onCorrection={() => { if (pinned) window.location.hash = versionHref }} />
   const shown=useMemo(()=>rendition?{...sourceShown,text:rendition.text}:passage.renditionId?{...sourceShown,text:null}:sourceShown,[sourceShown,rendition,passage.renditionId])
   const marked = useRedline(rendition?null:base, shown)
   const start = /^\d+$/.test(passage.start) ? Number(passage.start) : -1
@@ -119,7 +135,7 @@ export function DocumentPage({ state, a, base, shown: sourceShown, passage, lock
     return () => { watch.disconnect(); window.removeEventListener('resize', place); page.removeEventListener('toggle', place, true) }
   }, [notes, opened, marked, wide])
 
-  if (!marked) return <div className="lk-paper lk-paper-empty"><p className="lk-empty">{passage.renditionId?'This PDF passage is unavailable because its source changed or processing is incomplete.':'This version has no readable text yet. Check PDF processing, or supply text or a DOCX to compare and cite passages.'}</p></div>
+  if (!marked) return <>{ocr}<div className="lk-paper lk-paper-empty"><p className="lk-empty">{passage.renditionId?'This PDF passage is unavailable because its source changed or processing is incomplete.':'This version has no readable text yet. Check PDF processing, or supply text or a DOCX to compare and cite passages.'}</p></div></>
   const folding = !!base && marked.changes > 0
   // Below 1100 px the sections before the open decision's, with nothing open in them, fold like unchanged ones.
   const openAt = wide ? -1 : marked.sections.findIndex(s => s.paragraphs.some(p => inPara(p).some(n => n.tone === 'open')))
@@ -178,8 +194,8 @@ export function DocumentPage({ state, a, base, shown: sourceShown, passage, lock
     return out
   }
   return (
-    <div className="lk-paper" ref={paper}>
-      {pdfPage&&pdfPosition&&<p className="lk-note" aria-label="PDF passage location">Page {pdfPage.page} · <a href={`/api/locket/files/${rendition!.artifact_id}#page=${pdfPage.page}&zoom=150,${pdfPosition.x},${pdfPosition.y}`} target="_blank" rel="noreferrer">Open original page {pdfPage.page}</a></p>}
+    <>{ocr}<div className="lk-paper" ref={paper}>
+      {pdfPage&&pdfPosition&&<p className="lk-note" aria-label="PDF passage location">Page {pdfPage.page} · <a href={`${originalPdfPage(rendition!.artifact_id, pdfPage.page)}&zoom=150,${pdfPosition.x},${pdfPosition.y}`} target="_blank" rel="noreferrer">Open original page {pdfPage.page}</a></p>}
       <svg className="lk-links" aria-hidden="true">
         <defs><marker id="lk-note-endpoint" viewBox="0 0 6 6" refX="3" refY="3" markerWidth="4" markerHeight="4"><circle cx="3" cy="3" r="2" fill="context-stroke" /></marker></defs>
         {links.map((l, i) => <path key={i} d={l.d} stroke={color[l.tone]} markerStart="url(#lk-note-endpoint)" markerEnd="url(#lk-note-endpoint)" />)}
@@ -198,6 +214,6 @@ export function DocumentPage({ state, a, base, shown: sourceShown, passage, lock
           </section>
         )
       })}
-    </div>
+    </div></>
   )
 }

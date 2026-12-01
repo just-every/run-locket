@@ -1,3 +1,4 @@
+import { pdfOcrCommands } from './pdf-renditions'
 import { questionHandlers, readRepositoryQuestion } from './repository-questions'
 import { playbookDraftingHandlers } from './playbook-drafting'
 import { followupHandlers } from './execution-followups'
@@ -99,6 +100,7 @@ import { reviewHandlers } from './review'
 import { compare, download, exportArchive, state } from './views'
 
 export const handlers: Record<string, Handler> = {
+  ...pdfOcrCommands,
   ...accountingDestinationHandlers,
   ...questionHandlers, ...playbookDraftingHandlers, ...modelHandlers, ...signatureHandlers(), ...redactedRenditionHandlers,
   ...chatHandlers, ...scopedTokenHandlers, ...workforceHandlers,
@@ -236,7 +238,7 @@ export async function locketResponse(request: Request, env: Bindings): Promise<R
       const archive = await exportArchive(env, actor)
       return new Response(JSON.stringify(archive), { headers: { ...headers, 'content-type': 'application/json', 'content-disposition': `attachment; filename="locket-archive-${archive.exportedAt.slice(0, 10)}.json"` } })
     }
-    if (request.method === 'GET' && path.startsWith('/files/')) return await download(env, actor, decodeURIComponent(path.slice('/files/'.length)))
+    if (request.method === 'GET' && path.startsWith('/files/')) return await download(env, actor, decodeURIComponent(path.slice('/files/'.length)), url.searchParams.get('inline') === '1')
     if (request.method === 'POST' && path === '/commands') {
       let body: unknown
       try {

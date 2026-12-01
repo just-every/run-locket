@@ -204,9 +204,9 @@ export function PdfTextStatus({state,shown,locket}:{state:LocketState;shown:Row;
  useEffect(()=>{if(!pending)return;const timer=window.setInterval(()=>void locket.refresh(),3000);return()=>window.clearInterval(timer)},[pending,locket.refresh])
  if(!r)return null
  return <section className="lk-panel" aria-label="PDF text processing" style={{fontSize:14}}>
- <p role="status">{r.status==='queued'?'PDF text queued for background processing.':r.status==='processing'?`Reading embedded PDF text: ${r.processed_pages} of ${r.total_pages??'unknown'} pages.`:r.status==='ready'?`Embedded PDF text ready: ${r.processed_pages} pages.`:r.status==='partial'?'Embedded PDF text processed; some pages are unavailable.':r.error??'PDF text is unavailable.'}</p>
+ <p role="status">{r.status==='queued'?'PDF text queued for background processing.':r.status==='processing'?`Reading embedded PDF text: ${r.processed_pages} of ${r.total_pages??'unknown'} pages.`:r.pages.some(p=>p.ocr)?'On-device OCR readings saved.':r.status==='ready'?`Embedded PDF text ready: ${r.processed_pages} pages.`:r.status==='partial'?'Embedded PDF text processed; some pages are unavailable.':r.error??'PDF text is unavailable.'}</p>
  {r.total_pages!==null&&<progress aria-label="PDF pages processed" max={r.total_pages} value={r.processed_pages}/>}
  {r.pages.filter(p=>p.status==='unavailable').map(p=><p key={p.page}>Page {p.page}: {p.reason}</p>)}
- {['ready','partial'].includes(r.status)&&<p>Derived from the original PDF. Approval text and original bytes are unchanged. OCR is unavailable.</p>}
+ {['ready','partial'].includes(r.status)&&<p>Derived from the original PDF. Approval text and original bytes are unchanged.</p>}
  </section>
 }

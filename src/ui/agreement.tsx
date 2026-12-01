@@ -36,7 +36,7 @@ const tabs = [
 ]
 const fileLabel: Record<string, string> = { redacted: 'Approved rendition', original: 'Original', rendition: 'Signing PDF', signed: 'Signed PDF', package: 'Signature-ready PDF', manifest: 'Routing manifest' }
 
-export function AgreementPage({ state, id, tab, shown: shownNumber, passage, locket }: { state: LocketState; id: string; tab: string; shown: string; passage: { start: string; end: string; renditionId?:string }; locket: Locket }) {
+export function AgreementPage({ state, id, tab, shown: shownNumber, passage, locket }: { state: LocketState; id: string; tab: string; shown: string; passage: { start: string; end: string; renditionId?:string; readingRevision?:string }; locket: Locket }) {
   const a = state.agreements.find(x => x.id === id)
   const versions = a ? versionsOf(state, a.id) : []
   const current = a ? currentVersion(state, a) : null
