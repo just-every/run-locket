@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
 import { readFile } from 'node:fs/promises'
 import test from 'node:test'
-import { file } from './files.mjs'
+import { docx, file, pdf } from './files.mjs'
 import { installation } from './harness.mjs'
 
 const filename = 'repository-report.csv'
@@ -119,4 +119,111 @@ test('SpotDraft rejects incompatible CSV headers and uses the chosen slash-date 
   const dry = await h.owner.command('import.preview', report(`\uFEFF${header}\r\n${dated}\r\n`))
   const batch = await findBatch(h.owner, dry.batchId)
   assert.deepEqual(JSON.parse(batch.preview).rows[0].terms, [{ key: 'end_date', value: '2027-05-04', column: 'Expiration Date' }])
+})
+
+test('SpotDraft confirms metadata on the imported record against the exact original', async t => {
+  const h = await installation()
+  t.after(() => h.close())
+  const viewer = await h.invite('other@example.test', 'viewer')
+  const original = pdf('Contract ends 13 March 2027. The contract value is EUR 48200.50.')
+  const dry = await dryRun(h.owner)
+  await apply(h.owner, await findBatch(h.owner, dry.batchId))
+  const state = await h.owner.state()
+  const agreement = state.agreements.find(a => a.title === 'Managed hosting, "EU Primary"')
+  const agreementId = agreement.id
+  const attach = { agreementId, version: agreement.version, file: file('hosting.pdf', original) }
+  await viewer.command('import.spotdraft.document', attach, { error: 'FORBIDDEN' })
+  await h.owner.command('import.spotdraft.document', { ...attach, file: file('invalid.pdf', Buffer.from('%PDF-invalid')) }, { error: 'FILE_TYPE' })
+  const attached = await h.owner.command('import.spotdraft.document', attach)
+  const download = await h.owner.request(`/api/locket/files/${attached.artifactId}`)
+  assert.equal(download.headers.get('x-locket-sha256'), attached.sha256)
+  assert.deepEqual(Buffer.from(await download.arrayBuffer()), original)
+  assert.equal((await viewer.request(`/api/locket/files/${attached.artifactId}`)).status, 404)
+  assert.equal((await h.owner.state()).agreements.find(a => a.id === agreementId).status, 'imported')
+  assert.equal((await h.owner.state()).executions.length, 0)
+  await h.owner.command('import.spotdraft.document', attach, { error: 'STATUS' })
+
+  const endDate = state.terms.find(t => t.agreement_id === agreementId && t.key === 'end_date')
+  const confirm = { agreementId, termId: endDate.id, decision: 'confirm' }
+  const quote = 'Contract ends 13 March 2027.'
+  await h.owner.command('term.decide', { ...confirm, citation: { quote: 'Wrong words', page: 1 } }, { error: 'CITATION' })
+  await h.owner.command('term.decide', { ...confirm, citation: { quote, page: 2 } }, { error: 'CITATION' })
+  await h.owner.command('term.decide', { ...confirm, citation: { quote } })
+  const value = state.terms.find(t => t.agreement_id === agreementId && t.key === 'import:value')
+  const confirmValue = { agreementId, termId: value.id, citation: { quote: 'The contract value is EUR 48200.50.' } }
+  await h.owner.command('import.value.confirm', confirmValue, { error: 'INVALID' })
+  await h.owner.command('import.value.confirm', { ...confirmValue, usdRate: '1.09' })
+  const confirmed = await h.owner.state()
+  const amount = confirmed.agreements.find(a => a.id === agreementId)
+  assert.deepEqual([amount.currency, amount.original_cents, amount.value_cents, amount.usd_rate], ['EUR', 4820050, 5253855, '1.09'])
+  const end = confirmed.terms.find(t => t.id === endDate.id)
+  assert.equal(end.status, 'confirmed')
+  assert.deepEqual(JSON.parse(end.citation), {
+    source: 'spotdraft-pdf-text', quote, page: 1, versionId: attached.versionId,
+    artifactId: attached.artifactId, sourceSha256: attached.sha256, importedSource: JSON.parse(endDate.citation),
+  })
+  const batch = await findBatch(h.owner, dry.batchId)
+  await h.owner.command('import.undo', { batchId: batch.id, version: batch.version, reason: 'Already used' }, { error: 'IMPORT_DEPENDENCY' })
+
+  const retail = state.agreements.find(a => a.title === 'Retail services — North East')
+  await h.owner.command('import.spotdraft.document', { ...attach, agreementId: retail.id }, { error: 'DUPLICATE_FILE' })
+  const retailOriginal = docx(['Retail services end on September 14, 2028.'])
+  await h.owner.command('import.spotdraft.document', { ...attach, agreementId: retail.id, file: file('retail.docx', retailOriginal) })
+  const retailEnd = state.terms.find(t => t.agreement_id === retail.id && t.key === 'end_date')
+  await h.owner.command('term.decide', { agreementId: retail.id, termId: retailEnd.id, decision: 'confirm', citation: { quote: 'end on September 14, 2028' } })
+})
+
+test('SpotDraft detects stale reviews before writing agreements and keeps cancelled originals', async t => {
+  const h = await installation()
+  t.after(() => h.close())
+  const dry = await dryRun(h.owner)
+  const alias = await h.owner.command('party.save', { name: 'Élan Infrastructure GmbH', kind: 'other' })
+  const batch = await findBatch(h.owner, dry.batchId)
+  await apply(h.owner, batch, { error: 'STALE' })
+  assert.equal((await h.owner.state()).agreements.length, 0)
+  await h.owner.command('import.undo', { batchId: batch.id, version: batch.version, reason: 'Counterparty changed' })
+  const archived = await (await h.owner.request('/api/locket/export')).json()
+  const original = archived.importJournal.find(job => job.batchId === batch.id).originals.find(item => item.kind === 'artifact')
+  assert.deepEqual(Buffer.from(original.original.base64, 'base64'), bytes)
+  const kept = await h.owner.command('party.save', { name: 'Élan Infrastructure Group', kind: 'other' })
+  await h.owner.command('party.merge', { keepId: kept.id, keepVersion: 1, duplicateId: alias.id, duplicateVersion: 1, reason: 'Same company' })
+  const refreshed = await dryRun(h.owner)
+  assert.equal(refreshed.counts.import, 12)
+  await apply(h.owner, await findBatch(h.owner, refreshed.batchId))
+  assert.equal((await h.owner.state()).agreements.find(a => a.title.startsWith('Managed hosting')).party_id, kept.id)
+})
+
+test('SpotDraft batches resume or cancel after partial apply without interleaving', async t => {
+  const h = await installation()
+  t.after(() => h.close())
+  const report = (start, count) => file(filename, Buffer.from([
+    'Contract Link,Contract Name,Counterparty Name,Effective Date,Expiration Date,Contract Value,Currency',
+    ...Array.from({ length: count }, (_, i) =>
+      `https://app.spotdraft.com/contracts/v2/${start + i},Agreement ${start + i},Example Company,2025-01-01,2027-12-31,100,USD`),
+  ].join('\n')))
+  const dry = await dryRun(h.owner, { manifest: report(800000, 100) })
+  const other = await dryRun(h.owner, { manifest: report(900000, 1) })
+  const first = await apply(h.owner, await findBatch(h.owner, dry.batchId))
+  assert.equal(first.status, 'applying')
+  assert.ok(first.job.checkpoint > 0)
+  await apply(h.owner, await findBatch(h.owner, other.batchId), { error: 'STALE' })
+  const concurrent = await dryRun(h.owner, { manifest: report(900000, 1) })
+  await apply(h.owner, await findBatch(h.owner, concurrent.batchId), { error: 'IMPORT_PROGRESS' })
+  let result
+  for (let attempt = 0; attempt < 20 && result?.status !== 'undone'; attempt++) {
+    const batch = await findBatch(h.owner, dry.batchId)
+    result = await h.owner.command('import.undo', { batchId: batch.id, version: batch.version, reason: 'Cancel before completing' })
+  }
+  assert.equal(result?.status, 'undone')
+  assert.equal((await h.owner.state()).agreements.length, 0)
+  const fresh = await dryRun(h.owner, { manifest: report(800000, 100) })
+  assert.equal(fresh.counts.import, 100)
+  result = await apply(h.owner, await findBatch(h.owner, fresh.batchId))
+  const checkpoint = result.job.checkpoint
+  for (let attempt = 0; attempt < 20 && result.status === 'applying'; attempt++) {
+    result = await apply(h.owner, await findBatch(h.owner, fresh.batchId))
+  }
+  assert.equal(result.status, 'applied')
+  assert.ok(result.job.checkpoint > checkpoint)
+  assert.equal((await h.owner.state()).agreements.length, 100)
 })

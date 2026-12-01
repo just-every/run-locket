@@ -821,7 +821,7 @@ For both, the dry run lists unmapped columns or fields, files without a record a
 
 *Acceptance:* a SpotDraft journey uses a fixture built from a SpotDraft report's documented columns (Contract Link, Your Signatory, Counterparty Signatory) and `key_pointers` and `download_link` JSON. It holds 30 contracts, imported first from the report alone (all 30 listed without files) and then with an API fake that supplies the files. A Juro journey runs a fixture of 30 contracts through a Juro API fake, and again as a folder of downloaded PDFs plus a table-view CSV, with one PDF that cannot be matched. In each, the dry run lists unmapped fields, files without records and records without files. After applying, signed files (with Juro's appended certificate) download with matching digests, each agreement is found by its source ID, and an unused batch undoes cleanly. An authorized real export and a live run against each vendor's API with a test workspace (Juro's API sandbox; a SpotDraft workspace's API credentials) are recorded before the clause is accepted.
 
-*Status:* missing. No SpotDraft or Juro kit exists.
+*Status:* partial. The SpotDraft one-time Repository CSV imports restricted metadata records, flags absent originals and preserves the exact report, including unmapped columns. The owner can attach the original PDF or DOCX to the imported record and use it to review proposed dates and amounts. Signatory text stays in the report history. Editable column mappings, native signatory mapping, XLSX, SpotDraft API, Juro and authorized real-export and live API evidence remain open.
 
 #### MOVE-005 — PandaDoc and Adobe Acrobat Sign archives.
 Completed PandaDoc documents and Adobe Acrobat Sign agreements, with their audit trails, import like `MOVE-001`: originals and certificates byte-for-byte, imported execution records and proposed terms. Each kit names its sources:
@@ -1222,8 +1222,8 @@ REPO-005 and INTAKE-002 updated 22 October 2026 with named public-door evidence 
 | Clauses | Done | Partial | Missing | Total |
 | --- | ---: | ---: | ---: | ---: |
 | Published | 19 | 0 | 0 | 19 |
-| Target and push further | 45 | 33 | 17 | 95 |
-| All | 64 | 33 | 17 | 114 |
+| Target and push further | 45 | 34 | 16 | 95 |
+| All | 64 | 34 | 16 | 114 |
 
 | Clause | Title | Kind | Status | Evidence | Gap |
 | --- | --- | --- | --- | --- | --- |
@@ -1315,7 +1315,7 @@ REPO-005 and INTAKE-002 updated 22 October 2026 with named public-door evidence 
 | `MOBILE-002` | iOS and Android apps | target | missing |  | No native apps exist |
 | `MOVE-002` | Ironclad move-in | target | missing | `tests/api/ironclad-move-in.test.mjs`; `tests/browser/ironclad-move-in.spec.ts` | Only the DocuSign kit exists |
 | `MOVE-003` | Icertis and Agiloft move-in | target | missing | `tests/api/enterprise-move-in.test.mjs`; `tests/browser/enterprise-move-in.spec.ts`; `tests/fixtures/enterprise-move-in/README.md` | No Icertis or Agiloft kit exists |
-| `MOVE-004` | SpotDraft and Juro move-in | target | missing |  | No SpotDraft or Juro kit exists |
+| `MOVE-004` | SpotDraft and Juro move-in | target | partial | `tests/api/spotdraft-move-in.test.mjs`; `tests/browser/spotdraft-move-in.spec.ts` | Editable column mappings, native signatory mapping, XLSX, SpotDraft API, Juro and authorized real-export and live API evidence remain open |
 | `MOVE-005` | PandaDoc and Adobe Acrobat Sign archives | target | missing |  | Only the DocuSign kit exists |
 | `MOVE-006` | Ironclad workflows in progress at cutover | target | missing |  | No Ironclad workflow import exists |
 | `MOVE-007` | Ironclad Clickwrap acceptance history | target | missing |  | No clickwrap import exists |

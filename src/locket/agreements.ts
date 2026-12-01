@@ -56,7 +56,7 @@ async function partyFor(c: Ctx, p: Record<string, unknown>): Promise<{ id: strin
 }
 
 /** US-001: a value in USD, or in another currency with the USD-per-unit rate a person records (never fetched). */
-function amount(c: Ctx, p: Record<string, unknown>, prior?: AgreementRow) {
+export function amount(c: Ctx, p: Record<string, unknown>, prior?: AgreementRow) {
   const given = p.currency === undefined || p.currency === null || p.currency === '' ? prior?.currency ?? 'USD' : text(p, 'currency', 3).toUpperCase()
   if (!/^[A-Z]{3}$/.test(given)) fail('INVALID', 'Currency is a three-letter ISO code such as USD or GBP.', 400, { field: 'currency' })
   const cents = money(p, 'value')

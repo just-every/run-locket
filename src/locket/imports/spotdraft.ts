@@ -11,14 +11,14 @@ import type { AgreementValue } from './adapter'
 import { importContext } from './commands'
 import { parseCsv } from './csv'
 import { readKitInput, type KitInput } from './docusign'
+import { SPOTDRAFT } from './spotdraft-document'
 
-export const SPOTDRAFT = 'spotdraft-report'
 const sourceKind = 'agreement'
 const mappingVersion = SPOTDRAFT + '/1'
 const columns = {
   link: ['Contract Link'],
-  title: ['Contract Name', 'Contract Title'],
-  party: ['Counterparty Name', 'Counterparty'],
+  title: ['Contract Name', 'Contract Title', 'Title'],
+  party: ['Counterparty Name', 'Counterparty', 'Counterparties'],
   type: ['Contract Type'],
   status: ['Contract Status', 'Status'],
   yourSignatory: ['Your Signatory'],
@@ -86,18 +86,21 @@ function contractAmount(rawAmount: string, rawCurrency: string) {
   return { value, currency }
 }
 
-type Party = { id: string; name: string; version: number }
+type Party = { id: string; name: string; version: number; merged_into: string | null }
 
 export function spotDraftReviewChecks(review: {
   entityId: string | null
   entityVersion: number | null
   parties: Party[]
+  newParties?: { id: string; name: string }[]
   identities: string[]
 }, jobId?: string): Sql[] {
   return [
     review.entityId ? sql('(SELECT version FROM lk_entities WHERE id=?)=?', review.entityId, review.entityVersion) : sql('NOT EXISTS(SELECT 1 FROM lk_entities)'),
     sql(`NOT EXISTS(SELECT 1 FROM json_each(?) expected LEFT JOIN lk_parties p ON p.id=json_extract(expected.value,'$.id')
-      WHERE p.version IS NOT json_extract(expected.value,'$.version') OR p.merged_into IS NOT NULL)`, json(review.parties)),
+      WHERE p.version IS NOT json_extract(expected.value,'$.version') OR p.merged_into IS NOT json_extract(expected.value,'$.merged_into'))`, json(review.parties)),
+    sql(`NOT EXISTS(SELECT 1 FROM json_each(?) expected JOIN lk_parties p ON lower(p.name)=lower(json_extract(expected.value,'$.name'))
+      WHERE p.id IS NOT json_extract(expected.value,'$.id') OR p.version<>1 OR p.merged_into IS NOT NULL)`, json(review.newParties ?? [])),
     sql('NOT EXISTS(SELECT 1 FROM ik_sources s JOIN json_each(?) ids ON ids.value=s.identity WHERE s.job_id IS NOT ?)', json(review.identities), jobId ?? null),
   ]
 }
@@ -133,14 +136,15 @@ export const previewSpotDraft: Handler = async (c, p) => {
   const held = await c.db.prepare('SELECT identity FROM ik_sources WHERE identity IN (SELECT value FROM json_each(?))')
     .bind(json(linkIdentities)).all<{ identity: string }>()
   const seen = new Set(held.results.map(row => row.identity))
-  const existingParties = (await c.db.prepare('SELECT id,name,version FROM lk_parties WHERE merged_into IS NULL').all<Party>()).results
+  const existingParties = (await c.db.prepare('SELECT id,name,version,merged_into FROM lk_parties').all<Party>()).results
+  const partiesById = new Map(existingParties.map(party => [party.id, party]))
   const partiesByName = new Map<string, Party | null>()
   for (const party of existingParties) {
     const key = party.name.normalize('NFC').toLowerCase()
     partiesByName.set(key, partiesByName.has(key) ? null : party)
   }
   const reused = new Map<string, Party>()
-  const newParties = new Map<string, string>()
+  const newParties = new Map<string, { id: string; name: string }>()
   const planned = new Map<string, TargetEffect[]>()
   const identities: string[] = []
   const reviewed = rows.map((row, i): SpotDraftRow => {
@@ -158,8 +162,19 @@ export const previewSpotDraft: Handler = async (c, p) => {
     if (!title || title.length > 200) notes.push('Contract Name must contain 1 to 200 characters.')
     if (!counterparty || counterparty.length > 200) notes.push('Counterparty Name must contain 1 to 200 characters.')
     const partyKey = counterparty.normalize('NFC').toLowerCase()
-    const existing = partiesByName.get(partyKey)
+    let existing = partiesByName.get(partyKey)
     if (existing === null) notes.push('Multiple Locket counterparties share this name. Resolve the duplicate before importing.')
+    const chain: Party[] = []
+    while (existing) {
+      chain.push(existing)
+      if (!existing.merged_into) break
+      const next = partiesById.get(existing.merged_into)
+      if (!next || chain.includes(next)) {
+        notes.push('This counterparty has an unresolved merge. Correct it in Locket before importing.')
+        break
+      }
+      existing = next
+    }
     for (const [key, field] of [['effective_date', 'start'], ['end_date', 'end']] as const) {
       const raw = cell(row, field)
       if (!raw) continue
@@ -182,11 +197,11 @@ export const previewSpotDraft: Handler = async (c, p) => {
     identities.push(identity)
     const id = crypto.randomUUID(), versionId = crypto.randomUUID()
     const effects: TargetEffect[] = []
-    let partyId = existing?.id ?? newParties.get(partyKey)
-    if (existing) reused.set(existing.id, existing)
+    let partyId = existing?.id ?? newParties.get(partyKey)?.id
+    for (const party of chain) reused.set(party.id, party)
     if (!partyId) {
       partyId = crypto.randomUUID()
-      newParties.set(partyKey, partyId)
+      newParties.set(partyKey, { id: partyId, name: counterparty })
       effects.push({ targetKind: 'party', targetId: partyId, value: { id: partyId, name: counterparty, kind: 'other', tax_id: null, tax_id_kind: null, email: null, created_by: c.actor.id, created_at: c.now, version: 1 } })
     }
     const provenance = { kit: SPOTDRAFT, sourceId, row: base.row, manifest: input.manifest.filename, sha256: input.manifest.sha256 }
@@ -212,7 +227,7 @@ export const previewSpotDraft: Handler = async (c, p) => {
     })),
     diagnostics: [],
   }
-  const review = { entityId: entity?.id ?? null, entityVersion: entity?.version ?? null, parties: [...reused.values()], identities }
+  const review = { entityId: entity?.id ?? null, entityVersion: entity?.version ?? null, parties: [...reused.values()], newParties: [...newParties.values()], identities }
   const checks = spotDraftReviewChecks(review)
   const planContext = importContext(c, batchId, SPOTDRAFT, checks)
   const plan = await planD1Import(source, { version: mappingVersion, map: record => {

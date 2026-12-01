@@ -1,6 +1,6 @@
 // Move-in commands: preview (dry run, nothing native written), apply through
 // the import-kit journal, and undo while nothing has used the imported records.
-import { readD1ImportOriginals, applyD1ImportBatches, canonicalJson, createD1ImportJob, planD1Import, sha256 as kitSha256, undoD1Import, type D1ImportContext, type SourceBundle, type TargetEffect } from '../../modules/import-kit/src/d1/index'
+import { readD1ImportOriginals, applyD1ImportBatches, canonicalJson, createD1ImportJob, planD1Import, rollbackD1Import, sha256 as kitSha256, undoD1Import, type D1ImportContext, type SourceBundle, type TargetEffect } from '../../modules/import-kit/src/d1/index'
 import { authority, may, requireRole } from '../access'
 import { refuseErasedAddress } from '../erasure-addresses'
 import { encodeBase64, PDF } from '../artifacts'
@@ -14,7 +14,8 @@ import { previewEnterprise, confirmImportValue, remapEnterprise } from './enterp
 import { enterpriseKits } from './enterprise-source'
 import { IRONCLAD, IRONCLAD_MAPPING, readIroncladInput, mappingCatalogue } from './ironclad'
 import { planIronclad } from './ironclad-plan'
-import { previewSpotDraft, SPOTDRAFT, spotDraftReviewChecks } from './spotdraft'
+import { previewSpotDraft, spotDraftReviewChecks } from './spotdraft'
+import { attachSpotDraftDocument, SPOTDRAFT } from './spotdraft-document'
 import type { Sql } from '../model'
 import { fullFieldsCheck } from '../repository-access'
 
@@ -202,11 +203,20 @@ const applyImport: Handler = async (c, p) => {
   const batch = await batchOf(c, p)
   if (batch.status !== 'previewed') fail('STATUS', `This batch is already ${batch.status}.`, 409)
   if (p.fingerprint !== batch.fingerprint) fail('FINGERPRINT', 'Apply exactly the dry run you reviewed (its fingerprint did not match).', 409)
+  const reviewed = parse<any>(batch.preview)
   const checks = reviewedChecks(batch)
   for(const check of checks)if(!await c.db.prepare(`SELECT 1 WHERE ${check.sql}`).bind(...check.params).first())fail('STALE',batch.kit===SPOTDRAFT?'The contracting entity, counterparty or imported contract links changed. Run a new dry run before applying.':'Our entity or custom field definitions changed since this dry run. Review a new dry run before applying.',409)
+  if (batch.kit === SPOTDRAFT) {
+    if (reviewed.undoing) fail('STATUS', 'Finish cancelling this reviewed import.', 409)
+    const noOtherImport = sql(`NOT EXISTS(SELECT 1 FROM lk_import_batches b JOIN ik_jobs j ON j.id=b.job_id
+      WHERE b.kit=? AND b.id<>? AND b.status='previewed' AND j.state IN ('applying','completed','rolling_back'))`, SPOTDRAFT, batch.id)
+    if (!(await c.db.prepare(`SELECT 1 WHERE ${noOtherImport.sql}`).bind(...noOtherImport.params).first())) {
+      fail('IMPORT_PROGRESS', 'Finish or cancel the other SpotDraft import before applying this one.', 409)
+    }
+    checks.push(noOtherImport)
+  }
   const originals=await readD1ImportOriginals(batch.job_id,importContext(c,batch.id,batch.kit,checks))
   c.erasureChecks=[...await refuseErasedAddress(c,'import.apply',{originals}),sql('EXISTS(SELECT 1 FROM lk_import_batches WHERE id=? AND version=? AND status=?)',batch.id,batch.version,'previewed')]
-  const reviewed = parse<any>(batch.preview)
   if (enterpriseKits.includes(batch.kit)) {
     if (reviewed.unmapped.length) fail('IMPORT_MAPPING','Map or explicitly skip every unmapped field in a new dry run before applying.',409)
     const guards = reviewed.guards as {sql:string;params:unknown[]}[]
@@ -270,16 +280,19 @@ async function dependents(c: Ctx, batchId: string) {
 const undoImport: Handler = async (c, p) => {
   requireRole(c.actor, may.imports, 'undo a move-in')
   const batch = await batchOf(c, p)
-  if (batch.status !== 'applied') fail('STATUS', `Only an applied batch can be undone; this one is ${batch.status}.`, 409)
+  const cancel = batch.kit === SPOTDRAFT && batch.status === 'previewed'
+  if (!cancel && batch.status !== 'applied') fail('STATUS', `Only an applied batch can be undone; this one is ${batch.status}.`, 409)
   const reason = text(p, 'reason', 1000)
   const used = await dependents(c, batch.id)
   if (used.length) fail('IMPORT_DEPENDENCY', `Imported agreements are in use and keep their history: ${used.map(u => `${u.reference} (${u.reasons.join(', ')})`).join('; ')}. Undo is refused; correct those records instead.`, 409, { used })
-  c.erasureChecks=[sql('EXISTS(SELECT 1 FROM lk_import_batches WHERE id=? AND version=? AND status=?)',batch.id,batch.version,'applied')]
-  const job = await undoD1Import(batch.job_id, importContext(c, batch.id, batch.kit))
+  const current = sql('EXISTS(SELECT 1 FROM lk_import_batches WHERE id=? AND version=? AND status=?)', batch.id, batch.version, batch.status)
+  c.erasureChecks = [current]
+  const context = importContext(c, batch.id, batch.kit)
+  const job = await (cancel ? rollbackD1Import : undoD1Import)(batch.job_id, context)
   if(job.state!=='undone'&&batch.kit===KIT)fail('IMPORT_INCOMPLETE','Undo stopped before finishing; run it again to resume from the journal.',409)
-  if (job.state !== 'undone') return {
+  if (job.state !== (cancel ? 'rolled_back' : 'undone')) return {
     allowed:may.imports,result:{batchId:batch.id,status:'undoing',version:batch.version+1},
-    checks:[sql("EXISTS(SELECT 1 FROM lk_import_batches WHERE id=? AND status='applied' AND version=?)",batch.id,batch.version)],
+    checks:[current],
     writes:[sql('UPDATE lk_import_batches SET preview=?,version=version+1 WHERE id=?',json({...parse<any>(batch.preview),undoing:true}),batch.id)],
     audit:[{action:'import.progress',summary:`${batch.source_label}: undo is in progress; continue to resume the retained journal.`}],
   }
@@ -287,8 +300,8 @@ const undoImport: Handler = async (c, p) => {
     allowed: may.imports,
     result: { batchId: batch.id, status: 'undone' },
     writes: [sql("UPDATE lk_import_batches SET status='undone', undone_by=?, undone_at=?, undo_reason=?, version=version+1 WHERE id=?", c.actor.id, c.now, reason, batch.id)],
-    checks: [sql("EXISTS(SELECT 1 FROM lk_import_batches WHERE id=? AND status='applied' AND version=?)", batch.id,batch.version)],
-    audit: [{ action: 'import.undo', summary: `Undid ${batch.source_label}: ${reason}` }],
+    checks: [current],
+    audit: [{ action: 'import.undo', summary: `${cancel ? 'Cancelled' : 'Undid'} ${batch.source_label}: ${reason}` }],
   }
 }
 
@@ -297,6 +310,7 @@ export const importHandlers: Record<string, Handler> = {
   'import.preview': previewImport,
   'import.apply': applyImport,
   'import.undo': undoImport,
+  'import.spotdraft.document': attachSpotDraftDocument,
   'import.remap': remapEnterprise,
   'import.value.confirm': confirmImportValue,
 }
