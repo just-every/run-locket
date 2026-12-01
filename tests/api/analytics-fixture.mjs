@@ -3,6 +3,10 @@ export const minute = 60_000
 export const base = Date.parse('2026-10-22T12:00:00Z')
 export const find = async (client, id) =>
   client.readFixtureAgreement ? client.readFixtureAgreement(id) : (await client.state()).agreements.find(a => a.id === id)
+export const fixtureAgreementClient = (h, client = h.owner) => ({
+  ...client,
+  readFixtureAgreement: id => h.db.prepare('SELECT version, current_version_id FROM lk_agreements WHERE id=?').bind(id).first(),
+})
 export async function request(client, title, extra = {}) {
   return client.command('request.create', { title, type: 'nda', party: { name: 'Northwind Health', kind: 'customer' }, file: file('nda.pdf', pdf(`Mutual confidentiality agreement. ${title}`)), text: `Mutual confidentiality agreement. ${title}`, ...extra })
 }
@@ -34,10 +38,7 @@ export async function timedRequests(h, count = 20, { late = 0 } = {}) {
   // Every transition still goes through the public command door. Fixture
   // setup only needs the current revision and due date, so it can avoid
   // loading the growing workspace before every transition.
-  const client = {
-    ...h.owner,
-    readFixtureAgreement: id => h.db.prepare('SELECT version, current_version_id FROM lk_agreements WHERE id=?').bind(id).first(),
-  }
+  const client = fixtureAgreementClient(h)
   const deadline = h.db.prepare('SELECT due_at FROM lk_request_work WHERE agreement_id=?')
   const ids = [], signatureDurations = []
   let lastFinish = 0

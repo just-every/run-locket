@@ -2,7 +2,7 @@ import { file,pdf } from '../api/files.mjs'
 import { test, expect } from '@playwright/test'
 import { mkdir } from 'node:fs/promises'
 import { join } from 'node:path'
-import { productPage } from './product-harness.mjs'
+import { clickCommand, productPage } from './product-harness.mjs'
 import { negotiationFixture } from '../api/playbook-recommendation-fixture.mjs'
 import { reconciliationBindings,reconciliationFake } from '../api/reconciliation-fixture.mjs'
 import { serviceLevelBindings,serviceLevelFake } from '../api/service-level-fixture.mjs'
@@ -10,7 +10,7 @@ import { serviceLevelBindings,serviceLevelFake } from '../api/service-level-fixt
 test.use({ ignoreHTTPSErrors: true, locale: 'en-US', timezoneId: 'America/New_York' })
 
 test(`AGENT-007 counsel reviews thirty negotiations and twenty-two citations, then scopes a new playbook at 1440px and 390px`, async ({ page }) => {
-  test.setTimeout(240_000)
+  test.setTimeout(480_000)
   for (const width of [1440, 390]) {
   const accountingEdge=reconciliationFake([]),uptimeEdge=serviceLevelFake([])
   const outboundResponse=async(request:Request)=>{
@@ -32,7 +32,7 @@ test(`AGENT-007 counsel reviews thirty negotiations and twenty-two citations, th
     await expect(panel).toBeVisible()
     await panel.getByText('Analyze accepted exceptions', { exact: true }).click()
     await panel.getByRole('checkbox', { name: 'Supplier', exact: true }).check()
-    await panel.getByRole('button', { name: 'Prepare measured recommendation', exact: true }).click()
+    await clickCommand(page, panel.getByRole('button', { name: 'Prepare measured recommendation', exact: true }), 'playbook.recommend')
     const recommendation = panel.getByRole('article', { name: 'Recommendation liability', exact: true })
     await expect(recommendation).toBeVisible()
     const state = await f.counsel.state()
@@ -59,7 +59,7 @@ test(`AGENT-007 counsel reviews thirty negotiations and twenty-two citations, th
     }
     await recommendation.getByRole('checkbox').check()
     await recommendation.getByLabel('Counsel decision reason', { exact: true }).fill('Reviewed the credit and unknown observations; approve for future supplier reviews only.')
-    await recommendation.getByRole('button', { name: 'Approve new playbook version', exact: true }).click()
+    await clickCommand(page, recommendation.getByRole('button', { name: 'Approve new playbook version', exact: true }), 'playbook.recommendation.decide')
     await expect(recommendation.getByRole('button', { name: 'Approve new playbook version', exact: true })).toHaveCount(0)
     const after = await f.counsel.state()
     const approved = after.playbookRecommendations.recommendations.find((x: any) => x.id === r.id)

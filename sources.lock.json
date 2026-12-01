@@ -5900,7 +5900,7 @@
       "executable": false
     },
     "tests/api/analytics-fixture.mjs": {
-      "sha256": "a235e9c53a14157b2ce60aa56e3b8a61d0a1d655d54afebadf336299612215ac",
+      "sha256": "22a3b220e6962bc0350845a7b121e6e3b89e08b3a07e729cf9728091c5a56e50",
       "executable": false
     },
     "tests/api/analytics.test.mjs": {
@@ -6112,7 +6112,7 @@
       "executable": false
     },
     "tests/api/playbook-recommendation-fixture.mjs": {
-      "sha256": "d3fc35124c6898f72b94f61d3b1f74baff0df9a08e1f3765d639444b79f99a44",
+      "sha256": "7b05c0caceb1e1bd6b5a9fbbbffb43aa052db5701ef8e391e6d9426b1dda0dad",
       "executable": false
     },
     "tests/api/portfolio-fixture.mjs": {
@@ -6440,7 +6440,7 @@
       "executable": false
     },
     "tests/browser/playbook-recommendations.spec.ts": {
-      "sha256": "ac85f481d81894bb8295af8956ca39240aa065cf440efed6bb0c90f966c0c918",
+      "sha256": "d13e0599b061851207829c80d3fd77c2494722423303e85ed39956cbd2020160",
       "executable": false
     },
     "tests/browser/playwright.config.ts": {

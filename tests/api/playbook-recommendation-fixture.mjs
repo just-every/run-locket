@@ -3,7 +3,7 @@ import { file, pdf } from './files.mjs'
 import { PDFDocument, StandardFonts } from 'pdf-lib'
 import { serviceReportFile } from './service-performance-fixture.mjs'
 import { serviceLevelBindings, serviceLevelPolicy } from './service-level-fixture.mjs'
-import { dispatch, finish, find, stage } from './analytics-fixture.mjs'
+import { dispatch, finish, find, fixtureAgreementClient, stage } from './analytics-fixture.mjs'
 export const fallback = 'Liability is capped at the fees paid in the prior 24 months.'
 export const preferred = 'Liability is capped at the fees paid in the prior 12 months.'
 export const recommendationScope = { agreementTypes: ['supplier'], entityIds: [] }
@@ -22,7 +22,9 @@ export async function attachNegotiationRequirements(client,id) {
 }
 
 export async function negotiationFixture(h, { count = 30, nativeCredit = false, prohibited = [] } = {}) {
+  const owner = fixtureAgreementClient(h)
   const counsel = await h.invite('synthetic-locket-counsel@example.test', 'counsel')
+  const counselVersions = fixtureAgreementClient(h, counsel)
   const source = await counsel.command('playbook.draft', { rules: [{ key: 'liability', title: 'Limitation of liability', preferred, alternatives: [], prohibited, authority: 'counsel' }] })
   await counsel.command('playbook.activate', { id: source.id })
   const base = Date.parse('2026-10-23T12:00:00Z'), rows = []
@@ -30,23 +32,23 @@ export async function negotiationFixture(h, { count = 30, nativeCredit = false, 
     const at = base + i * 120 * minute
     await h.setTime(at)
     const contents = `synthetic-locket-${i + 1}\n${nativeCredit && i === 0 ? priceQuote + '\n' + slaQuote + '\n' + performanceQuote + '\n' : ''}${fallback}`
-    const created = await h.owner.command('request.create', { title: `synthetic-locket-${i + 1}`, type: 'supplier', party: { name: `synthetic-locket-party-${i + 1}`, kind: 'supplier' }, file: file(`synthetic-locket-${i + 1}.pdf`, nativeCredit && i === 0 ? await readableCohortPdf(contents) : pdf(contents)), text: contents, restricted: i === 0 })
-    await attachNegotiationRequirements(h.owner,created.id)
-    await h.setTime(at + 10 * minute); await stage(h.owner, created.id, 'negotiation')
+    const created = await owner.command('request.create', { title: `synthetic-locket-${i + 1}`, type: 'supplier', party: { name: `synthetic-locket-party-${i + 1}`, kind: 'supplier' }, file: file(`synthetic-locket-${i + 1}.pdf`, nativeCredit && i === 0 ? await readableCohortPdf(contents) : pdf(contents)), text: contents, restricted: i === 0 })
+    await attachNegotiationRequirements(owner,created.id)
+    await h.setTime(at + 10 * minute); await stage(owner, created.id, 'negotiation')
     const finding = await counsel.command('deviation.add', { agreementId: created.id, versionId: created.versionId, clauseKey: 'liability', result: 'breached', start: contents.indexOf(fallback), end: contents.indexOf(fallback) + fallback.length, quote: fallback, proposedWording: preferred, explanation: 'Counterparty requests the 24-month cap.', questions: [] })
     await h.setTime(at + 20 * minute)
-    await h.owner.command('agreement.submit', { agreementId: created.id, version: (await find(h.owner, created.id)).version })
+    await owner.command('agreement.submit', { agreementId: created.id, version: (await find(owner, created.id)).version })
     await h.setTime(at + 30 * minute)
-    await h.owner.command('approval.decide', { agreementId: created.id, version: (await find(h.owner, created.id)).version, versionId: created.versionId, kind: 'commercial', decision: 'approved' })
+    await owner.command('approval.decide', { agreementId: created.id, version: (await find(owner, created.id)).version, versionId: created.versionId, kind: 'commercial', decision: 'approved' })
     await h.setTime(at + 50 * minute)
-    const approval = await counsel.command('approval.decide', { agreementId: created.id, version: (await find(counsel, created.id)).version, versionId: created.versionId, kind: 'exception', deviationId: finding.id, decision: 'approved', reason: 'Authorized this exact offered wording for the recorded negotiation.' })
+    const approval = await counsel.command('approval.decide', { agreementId: created.id, version: (await find(counselVersions, created.id)).version, versionId: created.versionId, kind: 'exception', deviationId: finding.id, decision: 'approved', reason: 'Authorized this exact offered wording for the recorded negotiation.' })
     await h.setTime(at + 51 * minute)
-    const payload = { agreementId: created.id, version: (await find(counsel, created.id)).version, versionId: created.versionId, deviationId: finding.id, approvalId: approval.id, outcome: i < 22 ? 'accepted' : 'rejected', evidence: `synthetic-locket-counterparty-reply-${i + 1}: explicitly ${i < 22 ? 'accepted' : 'rejected'} the quoted 24-month cap.` }
+    const payload = { agreementId: created.id, version: (await find(counselVersions, created.id)).version, versionId: created.versionId, deviationId: finding.id, approvalId: approval.id, outcome: i < 22 ? 'accepted' : 'rejected', evidence: `synthetic-locket-counterparty-reply-${i + 1}: explicitly ${i < 22 ? 'accepted' : 'rejected'} the quoted 24-month cap.` }
     const outcome = await counsel.command('negotiation.outcome.record', payload)
     rows.push({ ...created, findingId: finding.id, approvalId: approval.id, outcomeId: outcome.id, payload })
     if (i === 0) {
-      const pkg = await dispatch(h.owner, created.id)
-      await finish(h.owner, created.id, pkg)
+      const pkg = await dispatch(owner, created.id)
+      await finish(owner, created.id, pkg)
       rows[0].packageId = pkg.packageId
       rows[0].signedArtifactId = (await h.owner.state()).executions.find(e => e.agreement_id === created.id).signed_artifact_id
     }
@@ -54,7 +56,7 @@ export async function negotiationFixture(h, { count = 30, nativeCredit = false, 
   await h.setTime(base + count * 120 * minute)
   let credit
   if (nativeCredit) credit = await nativeCreditFinding(h,counsel,rows[0])
-  const observation = nativeCredit ? null : await counsel.command('playbook.issue.record', { agreementId: rows[0].id, version: (await find(counsel, rows[0].id)).version, outcomeId: rows[0].outcomeId, kind: 'credit', description: 'A later service credit was agreed for this agreement.', evidence: 'synthetic-locket-credit-1: recorded credit after the negotiated cap was accepted.' })
+  const observation = nativeCredit ? null : await counsel.command('playbook.issue.record', { agreementId: rows[0].id, version: (await find(counselVersions, rows[0].id)).version, outcomeId: rows[0].outcomeId, kind: 'credit', description: 'A later service credit was agreed for this agreement.', evidence: 'synthetic-locket-credit-1: recorded credit after the negotiated cap was accepted.' })
   return { counsel, source, rows, observation, credit, scope: recommendationScope }
 }
 
@@ -67,7 +69,7 @@ export async function recommendFixture(f) {
 async function nativeCreditFinding(h,counsel,agreement) {
  const finance=await h.invite('synthetic-locket-credit-finance@example.test','approver')
  await h.owner.command('access.set',{agreementId:agreement.id,operatorId:finance.id,grant:'grant'})
- const current=()=>find(h.owner,agreement.id),ownerId=(await h.owner.state()).actor.id
+  const owner=fixtureAgreementClient(h), current=()=>find(owner,agreement.id),ownerId=(await h.owner.state()).actor.id
  await h.owner.command('service-level.link',{agreementId:agreement.id,version:(await current()).version,origin:serviceLevelBindings.UPTIME_ORIGIN,monitorId:'synthetic-locket-cohort-monitor',consent:true})
  await h.owner.command('accounting.link',{agreementId:agreement.id,version:(await current()).version,vendorId:'42',consent:true})
  await h.owner.command('reconciliation.configure',{agreementId:agreement.id,version:(await current()).version,counselId:counsel.id,financeId:finance.id,ownerId,consent:true})
