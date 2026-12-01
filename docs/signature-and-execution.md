@@ -9,6 +9,8 @@ On the **Signature** tab of an approved agreement, choose the **Signing service*
 
 Send it through your signing service yourself, then record the **Envelope ID** and choose **Mark sent**.
 
+For an Inkwell connection with machine sending and retrieval, an owner can choose **Send approved packet** on a single-document package and authorize the operation. Then choose **Authorize retrieval** on **Execution** to poll the recorded envelope. The screen shows the next check if a download fails. After reconciliation, **Execution evidence** links to the original signed PDF and certificate. See the machine API requirements in [API.md](../API.md#automatic-retrieval-and-proposal-handoffs).
+
 ## Record the signed agreement
 
 When the envelope is complete, open **Execution** and fill in **Record the signed agreement**: the **Signed PDF**, the **Certificate of completion (as issued by the provider)**, the **Executed on** date and the signers. Confirm the document is the one you sent, then **Record execution**.

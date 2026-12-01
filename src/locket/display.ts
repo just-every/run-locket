@@ -49,7 +49,7 @@ export const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n ==
 
 export const roleLabel: Record<string, string> = { owner: 'Owner', counsel: 'Counsel', approver: 'Approver', requester: 'Requester', viewer: 'Viewer', agent: 'Agent', scheduler: 'Scheduler' }
 
-export const providers: [string, string][] = [['docusign', 'DocuSign'], ['adobe-acrobat-sign', 'Adobe Acrobat Sign'], ['dropbox-sign', 'Dropbox Sign'], ['pandadoc', 'PandaDoc'], ['documenso', 'Documenso'], ['docuseal', 'DocuSeal'], ['paper', 'Paper (wet ink)'], ['other', 'Other']]
+export const providers: [string, string][] = [['docusign', 'DocuSign'], ['adobe-acrobat-sign', 'Adobe Acrobat Sign'], ['dropbox-sign', 'Dropbox Sign'], ['inkwell', 'Inkwell'], ['pandadoc', 'PandaDoc'], ['documenso', 'Documenso'], ['docuseal', 'DocuSeal'], ['paper', 'Paper (wet ink)'], ['other', 'Other']]
 export const providerName = (id: string) => providers.find(p => p[0] === id)?.[1] ?? id
 
 export const termLabel: Record<string, string> = {

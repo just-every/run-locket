@@ -1,12 +1,37 @@
 import type { SignatureConnection } from './signature-provider'
 import { executionArchive } from './execution-archive'
+import { isPdf } from './artifacts'
+import { inkwellEnvelopes } from './signature-inkwell'
 
-export const retrievalProviders = ['docusign', 'adobe-acrobat-sign', 'dropbox-sign'] as const
+export const retrievalProviders = ['docusign', 'adobe-acrobat-sign', 'dropbox-sign', 'inkwell'] as const
 type Read = (path: string, binary?: boolean) => Promise<any>
 
 /** Read provider evidence only. No callback or inferred signer creates evidence. */
 export async function completedPackage(connection: SignatureConnection, envelopeId: string, read: Read, files?: {signedName:string;certificateName:string}) {
   const id = encodeURIComponent(envelopeId)
+  if (connection.provider === 'inkwell') {
+    const path = `${inkwellEnvelopes}/${id}`
+    const envelope = (await read(path))?.result
+    if (envelope?.id !== envelopeId) throw Error('provider_envelope_mismatch')
+    if (typeof envelope.status !== 'string' || !envelope.status) throw Error('provider_completion_incomplete')
+    if (envelope.status !== 'completed') return null
+    const completed = new Date(typeof envelope.completedAt === 'string' ? envelope.completedAt : NaN)
+    if (!Number.isFinite(completed.getTime()) || !Array.isArray(envelope.signers) || !envelope.signers.length || envelope.signers.length > 20) {
+      throw Error('provider_completion_incomplete')
+    }
+    const signers = envelope.signers.map((signer: any) => {
+      const signedAt = typeof signer?.signedAt === 'string' ? Date.parse(signer.signedAt) : NaN
+      if (signer?.status !== 'signed' || typeof signer.name !== 'string' || !signer.name.trim() ||
+          typeof signer.email !== 'string' || !signer.email.trim() || !Number.isFinite(signedAt) || signedAt > completed.getTime()) {
+        throw Error('provider_completion_incomplete')
+      }
+      return { name: signer.name, email: signer.email, signedAt: new Date(signedAt).toISOString() }
+    })
+    const signed = await read(path + '/signed-pdf', true)
+    const certificate = await read(path + '/certificate', true)
+    if (!isPdf({ bytes: signed }) || !isPdf({ bytes: certificate })) throw Error('provider_file_invalid')
+    return { completed, signers, signed, certificate }
+  }
   if (connection.provider === 'docusign') {
     const path = `/accounts/${encodeURIComponent(connection.account_id!)}/envelopes/${id}`
     const envelope = await read(path)

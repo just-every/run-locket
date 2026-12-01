@@ -15,6 +15,10 @@ import { fullFieldsCheck, requireFullFields } from './repository-access'
 
 /** Retain the exact decision inputs, rather than following a mutable package ID. */
 async function packageBinding(c: Ctx, pkg: any, connection: SignatureConnection, providerFiles?: {signedName:string;certificateName:string}) {
+  if (pkg.provider === 'inkwell' && !await c.db.prepare(`SELECT 1 FROM lk_signature_dispatches
+    WHERE package_id=? AND envelope_id=? AND connection_version=? AND status='sent'`).bind(pkg.id, pkg.envelope_id, connection.version).first()) {
+    fail('INKWELL_RETRIEVAL', 'Automatic retrieval requires an Inkwell send receipt for this package on the current connection.', 409)
+  }
   const artifacts = (await c.db.prepare("SELECT id,sha256 FROM lk_artifacts WHERE id IN (?,?) ORDER BY id").bind(pkg.pdf_artifact_id, pkg.manifest_artifact_id).all<{id:string;sha256:string}>()).results
   if (artifacts.length !== 2) fail('STALE', 'The sent package evidence is incomplete.', 409)
   return json({ packageId: pkg.id, agreementId: pkg.agreement_id, versionId: pkg.version_id,
@@ -29,7 +33,9 @@ function bindingCheck(binding: string, manifest: string) {
   return sql(`EXISTS(SELECT 1 FROM lk_packages p JOIN lk_signature_connections c ON c.provider=p.provider
     WHERE p.id=? AND p.agreement_id=? AND p.version_id=? AND p.version_digest=? AND p.provider=? AND p.envelope_id=?
     AND p.pdf_artifact_id=? AND p.manifest_artifact_id=? AND p.manifest=? AND p.status='sent'
-    AND c.base_url=? AND c.account_id=? AND c.version=?
+    AND c.base_url=? AND c.account_id IS ? AND c.version=?
+    AND (p.provider<>'inkwell' OR EXISTS(SELECT 1 FROM lk_signature_dispatches d
+      WHERE d.package_id=p.id AND d.envelope_id=p.envelope_id AND d.connection_version=c.version AND d.status='sent'))
     AND NOT EXISTS(SELECT 1 FROM json_each(?) expected LEFT JOIN lk_artifacts a ON a.id=json_extract(expected.value,'$.id')
       WHERE a.id IS NULL OR a.sha256<>json_extract(expected.value,'$.sha256')))`,
     b.packageId, b.agreementId, b.versionId, b.versionDigest, b.provider, b.envelopeId,
@@ -42,7 +48,7 @@ const enable: Handler = async (c, p) => {
   const a = await visibleAgreement(c, p.agreementId)
   const pkg = await c.db.prepare("SELECT * FROM lk_packages WHERE id=? AND agreement_id=? AND status='sent'").bind(text(p, 'packageId', 100), a.id).first<any>()
   if (!pkg || a.status !== 'out_for_signature') fail('STATUS', 'Choose a current sent package.', 409)
-  if (!retrievalProviders.includes(pkg.provider)) fail('RETRIEVAL_UNSUPPORTED', 'Automatic retrieval is supported for Docusign, Acrobat Sign and Dropbox Sign only. Record other provider evidence manually.', 409)
+  if (!retrievalProviders.includes(pkg.provider)) fail('RETRIEVAL_UNSUPPORTED', 'Automatic retrieval is supported for Docusign, Acrobat Sign, Dropbox Sign and Inkwell. Record other provider evidence manually.', 409)
   const providerFiles=pkg.provider==='dropbox-sign'?{signedName:text(p,'signedName',200),certificateName:text(p,'certificateName',200)}:undefined
   if (providerFiles && (providerFiles.signedName===providerFiles.certificateName || Object.values(providerFiles).some(name=>!name.toLowerCase().endsWith('.pdf') || name.startsWith('/') || name.includes('\\') || name.split('/').includes('..')))) fail('RETRIEVAL_FILES','Name the distinct signed PDF and provider audit-trail PDF in the ZIP. Never assign one file to both roles.',409)
   const connection = await c.db.prepare("SELECT * FROM lk_signature_connections WHERE provider=?").bind(pkg.provider).first<SignatureConnection>()

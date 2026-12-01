@@ -1,5 +1,5 @@
 import { ExecutionFollowups } from './execution-followups'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { fileToPayload, type LocketState, type Row } from './api'
 import type { Locket } from './app'
 import { Badge, Empty, EnvelopeId, Field, Form, Icon, value } from './controls'
@@ -16,10 +16,11 @@ export function Signature({ state, a, locket }: { state: LocketState; a: Row; lo
   return <div className="lk-tab-page">
     <SignatureSettings key={a.id} state={state} a={a} locket={locket} />
     <SignaturePacketEditor key={a.id+'packet'} state={state} a={a} locket={locket} />
-    <section className="lk-panel"><h2>Prepare approved packet</h2>{a.status==='approved'&&allowed?<Form busy={locket.busy} submit="Prepare signature package" onSubmit={()=>void locket.run('package.prepare',{agreementId:a.id,version:a.version,provider,recipients:[]})}><Field label="Signing service"><select value={provider} onChange={e=>setProvider(e.target.value)}>{[...providers,...(providers.some(([id])=>id==='inkwell')?[]:[['inkwell','Inkwell']])].map(([id,label])=><option key={id} value={id}>{label}</option>)}</select></Field><p className="lk-muted">The exact approved main PDF and packet attachments travel together. Manual handoff remains available.</p></Form>:<p className="lk-muted">{a.status==='approved'?'Your role or coordinator group cannot prepare this packet.':'Approve the current packet before preparing it for signature.'}</p>}</section>
+    <section className="lk-panel"><h2>Prepare approved packet</h2>{a.status==='approved'&&allowed?<Form busy={locket.busy} submit="Prepare signature package" onSubmit={()=>void locket.run('package.prepare',{agreementId:a.id,version:a.version,provider,recipients:[]})}><Field label="Signing service"><select value={provider} onChange={e=>setProvider(e.target.value)}>{providers.map(([id,label])=><option key={id} value={id}>{label}</option>)}</select></Field><p className="lk-muted">The exact approved main PDF and packet attachments travel together. Manual handoff remains available.</p></Form>:<p className="lk-muted">{a.status==='approved'?'Your role or coordinator group cannot prepare this packet.':'Approve the current packet before preparing it for signature.'}</p>}</section>
     <section className="lk-panel"><h2>Signature packages</h2>{packages.length===0?<Empty>No package prepared yet.</Empty>:packages.map(p=>{
       const manifest=parse(p.manifest),dispatch=workspace?.dispatches.find(d=>d.package_id===p.id),connection=workspace?.connections.find(c=>c.provider===p.provider)
-      return <article className="lk-card" key={p.id}><div className="lk-finding-head"><strong>v{manifest.version.number} via {p.provider==='inkwell'?'Inkwell':providerName(p.provider)}</strong><Badge value={p.status} /></div>
+      const inkwell=p.provider==='inkwell', canSendInkwell=inkwell&&manifest.documents?.length===1
+      return <article className="lk-card" key={p.id}><div className="lk-finding-head"><strong>v{manifest.version.number} via {providerName(p.provider)}</strong><Badge value={p.status} /></div>
         <p className="lk-file-links"><a href={`/api/locket/files/${p.pdf_artifact_id}`} download>Signature-ready PDF</a><a href={`/api/locket/files/${p.manifest_artifact_id}`} download>Routing manifest</a></p>
         {(manifest.documents??[]).map((d:any)=><p key={d.id} style={{overflowWrap:'anywhere'}}><a href={`/api/locket/files/${d.artifactId}`} download>{d.filename}</a> · {d.purpose==='reference'?'reference':'signable'}<br/><small>SHA-256 {d.sha256}</small></p>)}
         <ol>{manifest.recipients.map((r:any)=><li key={r.order}>{r.name} &lt;{r.email}&gt; · {r.action==='copy'?'CC':'signer'}{r.signingFor?` for ${r.signingFor}`:''}</li>)}</ol>
@@ -30,7 +31,14 @@ export function Signature({ state, a, locket }: { state: LocketState; a: Row; lo
         {dispatch&&<p role="status">Provider operation: {dispatch.status}{dispatch.envelope_id?` · ${dispatch.envelope_id}`:''}{dispatch.outcome_code?` · ${dispatch.outcome_code}`:''}{['sending','uncertain'].includes(dispatch.status)?' · Inspect the provider account; this operation will not be resent automatically.':''}{dispatch.status==='sent'?' · Provider accepted; signing, recipient delivery and reading remain unconfirmed.':''}{dispatch.status==='provider_prepared'?' · Draft only. Review and send it in Inkwell, then record the handoff here.':''}</p>}
         {p.void_reason&&<p>{p.void_reason}</p>}
         {allowed&&p.status==='prepared'&&a.status==='approved'&&<>
-          {state.actor.role==='owner'&&connection&&!dispatch&&<Form busy={locket.busy} submit={p.provider==='inkwell'?'Prepare Inkwell draft':'Send approved packet'} onSubmit={async data=>{const bytes=new TextEncoder().encode(p.manifest),digest=await crypto.subtle.digest('SHA-256',bytes);await locket.run('package.send',{agreementId:a.id,version:a.version,packageId:p.id,connectionVersion:connection.version,manifestDigest:[...new Uint8Array(digest)].map(b=>b.toString(16).padStart(2,'0')).join(''),consent:data.get('consent')==='on',mode:p.provider==='inkwell'?'prepare':'send'})}}><label className="lk-check"><input type="checkbox" name="consent" required /> I authorize this exact packet, recipients, fields and connection for this provider operation.</label></Form>}
+          {state.actor.role==='owner'&&connection&&!dispatch&&<Form busy={locket.busy} submit={canSendInkwell?'Authorize Inkwell operation':inkwell?'Prepare Inkwell draft':'Send approved packet'} onSubmit={async data=>{
+            const bytes=new TextEncoder().encode(p.manifest),digest=await crypto.subtle.digest('SHA-256',bytes)
+            const mode=canSendInkwell?value(data,'mode'):inkwell?'prepare':'send'
+            await locket.run('package.send',{agreementId:a.id,version:a.version,packageId:p.id,connectionVersion:connection.version,manifestDigest:[...new Uint8Array(digest)].map(b=>b.toString(16).padStart(2,'0')).join(''),consent:data.get('consent')==='on',mode})
+          }}>
+            {canSendInkwell&&<Field label="Inkwell operation"><select name="mode"><option value="send">Send approved packet</option><option value="prepare">Prepare Inkwell draft</option></select></Field>}
+            <label className="lk-check"><input type="checkbox" name="consent" required /> I authorize this exact packet, recipients, fields and connection for this provider operation.</label>
+          </Form>}
           {!dispatch||!['queued','sending','uncertain'].includes(dispatch.status)?<Form busy={locket.busy} submit="Mark sent" className="lk-inline" onSubmit={data=>void locket.run('package.sent',{agreementId:a.id,version:a.version,packageId:p.id,envelopeId:value(data,'envelopeId')})}><input aria-label="Envelope ID" name="envelopeId" placeholder="Envelope ID from signing service" required /></Form>:null}
         </>}
         {allowed&&['prepared','sent'].includes(p.status)&&<button disabled={locket.busy} onClick={()=>{const reason=window.prompt('Why void this package?');if(reason)void locket.run('package.void',{agreementId:a.id,version:a.version,packageId:p.id,reason})}}>Void package</button>}
@@ -40,10 +48,22 @@ export function Signature({ state, a, locket }: { state: LocketState; a: Row; lo
 }
 
 export function Execution({ state, a, locket }: { state: LocketState; a: Row; locket: Locket }) {
-  const { run, busy } = locket
+  const { run, busy, refresh } = locket
   const sent = state.packages.find(p => p.agreement_id === a.id && p.status === 'sent')
+  const workspace = signatureWorkspace(state)
+  const inkwellConnection = workspace?.connections.find(c => c.provider === 'inkwell')
+  const inkwellReceipt = sent?.provider === 'inkwell' && inkwellConnection && workspace?.dispatches.some(d =>
+    d.package_id === sent.id && d.status === 'sent' && d.envelope_id === sent.envelope_id && d.connection_version === inkwellConnection.version)
+  const canRetrieve = sent && (['docusign','adobe-acrobat-sign','dropbox-sign'].includes(sent.provider) || inkwellReceipt)
   const signers = sent ? parse(sent.manifest).recipients.filter((r: any) => r.action === 'sign') : []
   const retrievals = (state.executionRetrievals ?? []).filter(r => r.agreement_id === a.id)
+  const inkwellRetrievalActive = sent?.provider === 'inkwell' && retrievals.some(r =>
+    r.package_id === sent.id && ['waiting','retrying','retrieving'].includes(r.status))
+  useEffect(() => {
+    if (!inkwellRetrievalActive) return
+    const timer = window.setInterval(() => void refresh(), 10_000)
+    return () => window.clearInterval(timer)
+  }, [inkwellRetrievalActive, refresh])
   const executions = state.executions.filter(e => e.agreement_id === a.id)
   const file = (id: string | null) => state.artifacts.find(f => f.id === id)
   return (
@@ -68,13 +88,14 @@ export function Execution({ state, a, locket }: { state: LocketState; a: Row; lo
       </section>
       <section className="lk-panel">
         <div className="lk-panel-head"><h2>Automatic retrieval</h2></div>
-        <p className="lk-muted">Docusign, Acrobat Sign and Dropbox Sign returns are checked against the sent package. Changed documents stay unsigned for review. Retrieval stops when the authorizing owner session or provider connection changes.</p>
+        <p className="lk-muted">Docusign, Acrobat Sign, Dropbox Sign and Inkwell returns are checked against the sent package. Changed documents stay unsigned for review. Retrieval stops when the authorizing owner session or provider connection changes.</p>
         {retrievals.map(r => <article className="lk-card" key={r.id}>
-          <Badge value={r.status} /><p>{r.attempts} retrieval attempts{r.last_error ? ` · ${r.last_error.startsWith('provider_http_') ? 'Provider returned HTTP '+r.last_error.slice(14) : 'Retrieval could not finish. Review the connection and retry schedule.'}` : ''}</p>
+          <Badge value={r.status} /><p role="status">{r.attempts} retrieval attempts{r.last_error ? ` · ${r.last_error.startsWith('provider_http_') ? 'Provider returned HTTP '+r.last_error.slice(14) : 'Retrieval could not finish. Review the connection and retry schedule.'}` : ''}</p>
           {['waiting','retrying','retrieving'].includes(r.status) && <p>Next check {when(r.next_attempt_at)}. Signed evidence appears below after reconciliation.</p>}
           {can(state,'owner') && ['waiting','retrying','retrieving'].includes(r.status) && <button type="button" disabled={busy} onClick={() => void run('execution.retrieval.cancel',{agreementId:a.id,version:a.version})}>Cancel retrieval</button>}
         </article>)}
-        {can(state,'owner') && sent && ['docusign','adobe-acrobat-sign','dropbox-sign'].includes(sent.provider) && !retrievals.some(r=>r.package_id===sent.id && ['waiting','retrying','retrieving','reconciled','needs_review'].includes(r.status)) && <Form busy={busy} submit="Authorize retrieval" onSubmit={async data => { await run('execution.retrieval.authorize',{agreementId:a.id,version:a.version,packageId:sent.id,consent:data.get('consent')==='on',...(sent.provider==='dropbox-sign'?{signedName:value(data,'signedName'),certificateName:value(data,'certificateName')}:{})}) }}>
+        {can(state,'owner') && sent?.provider==='inkwell' && !inkwellReceipt && <p className="lk-muted">Automatic retrieval requires a send receipt from the current Inkwell connection.</p>}
+        {can(state,'owner') && canRetrieve && !retrievals.some(r=>r.package_id===sent.id && ['waiting','retrying','retrieving','reconciled','needs_review'].includes(r.status)) && <Form busy={busy} submit="Authorize retrieval" onSubmit={async data => { await run('execution.retrieval.authorize',{agreementId:a.id,version:a.version,packageId:sent.id,consent:data.get('consent')==='on',...(sent.provider==='dropbox-sign'?{signedName:value(data,'signedName'),certificateName:value(data,'certificateName')}:{})}) }}>
           {sent.provider==='dropbox-sign'&&<><p>Name the main signed PDF and separate audit trail in the provider ZIP. Locket retains the complete original ZIP; additional documents need review. No merged PDF is split and no audit trail is created.</p><Field label="Signed PDF name in ZIP"><input name="signedName" required/></Field><Field label="Provider audit trail name in ZIP"><input name="certificateName" required/></Field></>}
           <label className="lk-check"><input type="checkbox" name="consent" required /> Retrieve and reconcile this exact sent package from the connected {providerName(sent.provider)} account.</label>
         </Form>}

@@ -250,10 +250,10 @@ export async function prepareAcrobatFixture(h,edge,{provider='adobe-acrobat-sign
  return {tm,id,pkg,base:{agreementId:id,version:a.version,packageId:pkg.packageId,consent:true}}
 }
 export async function acrobatRetrievalJourney(t,scenarios) {
- for(const scenario of scenarios??['complete','recipient-group','reference-packet','signable-packet','wrong-envelope','wrong-signers','incomplete-signers','ambiguous-signers','bad-date','revoked-between-reads','unsupported-inkwell']){
+ for(const scenario of scenarios??['complete','recipient-group','reference-packet','signable-packet','wrong-envelope','wrong-signers','incomplete-signers','ambiguous-signers','bad-date','revoked-between-reads','unsupported-paper']){
   const edge=acrobatProvider(),h=await installation(edge)
   try{
-  const f=await prepareAcrobatFixture(h,edge,{provider:scenario==='unsupported-inkwell'?'inkwell':'adobe-acrobat-sign',packetPurpose:scenario==='reference-packet'?'reference':scenario==='signable-packet'?'sign':undefined})
+  const f=await prepareAcrobatFixture(h,edge,{provider:scenario==='unsupported-paper'?'paper':'adobe-acrobat-sign',packetPurpose:scenario==='reference-packet'?'reference':scenario==='signable-packet'?'sign':undefined})
   if(scenario.startsWith('unsupported-')){await f.tm.owner.command('execution.retrieval.authorize',f.base,{error:'RETRIEVAL_UNSUPPORTED'});assert.equal(edge.reads.length,0);assert.equal((await f.tm.owner.state()).executionRetrievals.length,0);continue}
   await f.tm.requester.command('execution.retrieval.authorize',f.base,{error:'FORBIDDEN'})
   await f.tm.owner.command('execution.retrieval.authorize',{...f.base,consent:false},{error:'CONSENT'})

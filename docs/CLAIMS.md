@@ -5,8 +5,8 @@ Generated from CONTRACT.md. These source claims retain every named gap and requi
 | Clauses | Done | Partial | Missing | Total |
 | --- | ---: | ---: | ---: | ---: |
 | Published | 19 | 0 | 0 | 19 |
-| Target and push further | 45 | 33 | 17 | 95 |
-| All | 64 | 33 | 17 | 114 |
+| Target and push further | 45 | 34 | 16 | 95 |
+| All | 64 | 34 | 16 | 114 |
 
 | Clause | Title | Kind | Status | Evidence | Gap |
 | --- | --- | --- | --- | --- | --- |
@@ -66,7 +66,7 @@ Generated from CONTRACT.md. These source claims retain every named gap and requi
 | `APPROVE-003` | Approve where people work | target | done | [Source evidence](CONTRACT.md#status) | None |
 | `APPROVE-004` | Approval reminders and escalation | target | done | [Source evidence](CONTRACT.md#status) |  |
 | `SIGN-002` | Live Docusign, Adobe Acrobat Sign and Dropbox Sign | target | partial | [Source evidence](CONTRACT.md#status) | OAuth, developer-account live sandbox receipts, verified callbacks, correction, provider reminders and provider voiding remain unproved; SIGN-005 packet transports alone do not complete this clause |
-| `SIGN-003` | Inkwell signing | target | missing | [Source evidence](CONTRACT.md#status) | BLOCKED: Inkwell public machine-send&#47;manage and signed outgoing completion events are absent at 6c4638762028477f6ddba6b6bd8fc18ad2fcbb04; requires the Inkwell seed before automatic signed PDF&#47;certificate retrieval can complete |
+| `SIGN-003` | Inkwell signing | target | partial | [Source evidence](CONTRACT.md#status) | Installed machine API compatibility and signed outgoing events remain unverified. Multi-document packets use draft preparation. |
 | `EXEC-002` | Automatic retrieval and filing of executed agreements | target | done | [Source evidence](CONTRACT.md#status) | Computed typography and hosted-shell acceptance are carved out by CT; neither is claimed. |
 | `SIGN-004` | Clickwrap acceptance of published terms | target | done | [Source evidence](CONTRACT.md#status) |  |
 | `SIGN-005` | Signer rules, signature fields and multi-document packets | target | done | [Source evidence](CONTRACT.md#status) | None for the network-edge packet acceptance. Live provider sending&#47;callbacks and sandbox receipts remain SIGN-002&#47;SIGN-003. |

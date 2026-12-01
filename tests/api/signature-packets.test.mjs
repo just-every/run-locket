@@ -2,6 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
 import { installation } from './harness.mjs'
+import { pdf } from './files.mjs'
 import { agreement,assertTemplatePlacements,approvePacket,configureConnection,configurePacket,digest,manualPacket,preparePacket,recipient,sendPacket,signatureEdge,signerRules,signingTemplate,templatePacket } from './signature-packet-fixture.mjs'
 
 test('Signer rules preview and freeze type, exact USD bounds, entity, department and unavailable fallback before packet approval',async t=>{
@@ -83,14 +84,18 @@ test('Counterparty PDF page seven signature and date plus CC travel through ever
  }
 })
 
-test('SIGN-003 sends an approved single-document Inkwell package once',async t=>{
- const edge=signatureEdge(),h=await installation(edge);t.after(()=>h.close())
+test('SIGN-003 sends once, retries a failed Inkwell download and files the original signed PDF and certificate',async t=>{
+ const inkwell={completed:false,failCertificate:false,wrongEnvelope:false,signed:pdf('Synthetic counterparty  paper',7),certificate:pdf('Inkwell completion certificate')}
+ const edge=signatureEdge({inkwell}),h=await installation(edge);t.after(()=>h.close())
  await configureConnection(h.owner,'inkwell')
- const {id,bytes}=await manualPacket(h.owner),prepared=await preparePacket(h.owner,id,'inkwell')
+ const requester=await h.invite('inkwell-requester@example.test','requester')
+ const {id,bytes}=await manualPacket(h.owner,{creator:requester}),prepared=await preparePacket(h.owner,id,'inkwell')
  const commandId=randomUUID(),payload={
   agreementId:id,version:(await agreement(h.owner,id)).version,packageId:prepared.packageId,
   connectionVersion:1,manifestDigest:digest(prepared.pkg.manifest),consent:true,
  }
+ await requester.command('package.send',payload,{error:'FORBIDDEN'})
+ await h.owner.command('package.send',{...payload,consent:false},{error:'SEND_CONSENT'})
  const first=await h.owner.command('package.send',payload,{commandId})
  assert.deepEqual(await h.owner.command('package.send',payload,{commandId}),first)
  await h.owner.command('package.send',{...payload,version:(await agreement(h.owner,id)).version},{error:'STATUS'})
@@ -104,6 +109,65 @@ test('SIGN-003 sends an approved single-document Inkwell package once',async t=>
  assert.deepEqual(edge.requests[0].documents.map(d=>d.bytes),[bytes])
  assert.equal(edge.requests[0].body.commandId,commandId)
  assert.equal(edge.requests[0].body.signers[0].email,recipient.email)
+
+ const authorization={agreementId:id,version:state.agreements.find(a=>a.id===id).version,packageId:sent.id,consent:true}
+ await requester.command('execution.retrieval.authorize',authorization,{error:'FORBIDDEN'})
+ await h.owner.command('execution.retrieval.authorize',{...authorization,consent:false},{error:'CONSENT'})
+ const decision=await h.owner.command('execution.retrieval.authorize',authorization)
+ const retrieval=async()=>(await h.owner.state()).executionRetrievals.find(r=>r.id===decision.id)
+ const envelopePath=`/api/v1/envelopes/${sent.envelope_id}`
+ const reads=()=>edge.attempts.filter(r=>r.method==='GET').map(r=>r.path)
+ let row=await retrieval()
+ assert.equal(row.status,'waiting')
+ assert.deepEqual(reads(),[envelopePath])
+
+ inkwell.completed=true
+ inkwell.wrongEnvelope=true
+ await h.scheduled(row.next_attempt_at)
+ row=await retrieval()
+ assert.equal(row.last_error,'provider_envelope_mismatch')
+ assert.deepEqual(reads(),[envelopePath,envelopePath])
+
+ inkwell.wrongEnvelope=false
+ inkwell.failCertificate=true
+ await h.scheduled(row.next_attempt_at)
+ row=await retrieval()
+ assert.equal(row.status,'retrying')
+ assert.equal(row.last_error,'provider_http_503')
+ assert.equal(row.next_attempt_at-row.updated_at,120_000)
+ const failed=await h.owner.state()
+ assert.equal(failed.agreements.find(a=>a.id===id).status,'out_for_signature')
+ assert.ok(!failed.executions.some(e=>e.agreement_id===id))
+ assert.ok(!failed.artifacts.some(f=>f.agreement_id===id&&['signed','certificate'].includes(f.role)))
+ const downloadPaths=[envelopePath,envelopePath+'/signed-pdf',envelopePath+'/certificate']
+ assert.deepEqual(reads(),[envelopePath,envelopePath,...downloadPaths])
+ await h.scheduled(row.next_attempt_at-1)
+ assert.deepEqual(reads(),[envelopePath,envelopePath,...downloadPaths])
+
+ inkwell.failCertificate=false
+ await h.scheduled(row.next_attempt_at)
+ row=await retrieval()
+ const completed=await h.owner.state()
+ const execution=completed.executions.find(e=>e.id===row.execution_id)
+ assert.equal(row.status,'reconciled')
+ assert.equal(row.last_error,null)
+ assert.deepEqual(JSON.parse(row.outcomes).map(o=>o.status),['waiting','retrying','retrying','reconciled'])
+ assert.equal(completed.agreements.find(a=>a.id===id).status,'executed')
+ assert.equal(execution.provider,'inkwell')
+ assert.equal(execution.envelope_id,sent.envelope_id)
+ assert.equal(execution.executed_on,'2026-10-26')
+ assert.ok(JSON.parse(execution.checks).every(c=>c.ok))
+ assert.deepEqual(JSON.parse(execution.signers),[{name:recipient.name,email:recipient.email,signedAt:'2026-10-26T15:00:00.000Z'}])
+ assert.notDeepEqual(inkwell.signed,bytes)
+ for(const [artifactId,original] of [[execution.signed_artifact_id,inkwell.signed],[execution.certificate_artifact_id,inkwell.certificate]]){
+  const response=await h.owner.request(`/api/locket/files/${artifactId}`)
+  assert.equal(response.status,200)
+  assert.equal(response.headers.get('x-locket-sha256'),digest(original))
+  assert.deepEqual(Buffer.from(await response.arrayBuffer()),original)
+ }
+ await h.scheduled(row.next_attempt_at+3600_000)
+ assert.deepEqual(reads(),[envelopePath,envelopePath,...downloadPaths,...downloadPaths])
+ assert.equal(edge.attempts.filter(r=>r.path==='/api/v1/envelopes/send').length,1)
 })
 
 test('Current coordinator group and requester relationship guard signer edits; edits withdraw exact packet approval and archives retain evidence',async t=>{

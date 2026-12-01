@@ -35,7 +35,7 @@ export async function assertTemplatePlacements(documents,fields){
   }}finally{await pdf.loadingTask.destroy()}
  }
 }
-export function signatureEdge({failSend=false}={}) {
+export function signatureEdge({failSend=false,inkwell}={}) {
  const requests=[],attempts=[],uploads=new Map();let sequence=0
  const bindings={MAIL_API_KEY:'synthetic-locket-1',SIGNATURE_DOCUSIGN_TOKEN:'synthetic-locket-2',SIGNATURE_ACROBAT_TOKEN:'synthetic-locket-3',SIGNATURE_DROPBOX_KEY:'synthetic-locket-4',SIGNATURE_INKWELL_TOKEN:'synthetic-locket-5',SIGNATURE_INKWELL_ORIGIN:'https://inkwell.example.test'}
  const outboundResponse=async request=>{
@@ -49,9 +49,25 @@ export function signatureEdge({failSend=false}={}) {
    const form=await request.formData(),documents=[];for(let i=0;form.has(`files[${i}]`);i++){const f=form.get(`files[${i}]`),bytes=Buffer.from(await f.arrayBuffer());documents.push({filename:f.name,bytes,sha256:digest(bytes)})}requests.push({provider:'dropbox-sign',documents,fields:await detectedTags(documents,'dropbox-sign'),values:Object.fromEntries([...form].filter(([,v])=>typeof v==='string'))});return Response.json({signature_request:{signature_request_id:`synthetic-locket-envelope-${++sequence}`}})
   }
   if(url.hostname==='inkwell.example.test'){
+   assert.equal(request.headers.get('authorization'),`Bearer ${bindings.SIGNATURE_INKWELL_TOKEN}`)
+   if(request.method==='GET'){
+    const sent=requests.find(r=>r.provider==='inkwell'&&r.body.status===undefined)
+    assert.ok(inkwell&&sent)
+    const envelopePath=`/api/v1/envelopes/${sent.id}`
+    if(path===envelopePath)return Response.json({result:{
+     id:inkwell.wrongEnvelope?'different-envelope':sent.id,
+     status:inkwell.completed?'completed':'sent',
+     ...(inkwell.completed?{completedAt:'2026-10-26T16:00:00Z',signers:[{
+      name:recipient.name,email:recipient.email,status:'signed',signedAt:'2026-10-26T15:00:00Z',
+     }]}:{}),
+    }})
+    assert.equal(inkwell.completed,true)
+    if(path===envelopePath+'/signed-pdf')return new Response(inkwell.signed)
+    assert.equal(path,envelopePath+'/certificate')
+    return inkwell.failCertificate?new Response(null,{status:503}):new Response(inkwell.certificate)
+   }
    const send=path==='/api/v1/envelopes/send'
    assert.equal(request.method,'POST')
-   assert.equal(request.headers.get('authorization'),`Bearer ${bindings.SIGNATURE_INKWELL_TOKEN}`)
    assert.ok(send||path==='/api/v1/envelopes')
    const body=await request.json()
    assert.equal(body.status,send?undefined:'draft')

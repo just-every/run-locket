@@ -375,7 +375,7 @@ Owner commands `approval.channel.configure {version,automatic}` and `approval.ch
 
 Before using Acrobat or Dropbox, call `package.tags.prepare {agreementId,version,provider}` and review/download the separate native-tag PDFs. Originals remain unchanged. These exact source/derived digests and placements join the approval context; changing the source, packet or selected signer requires fresh preparation and renewed approval. Docusign uses the approved original with anchor tabs; Acrobat uses its native text tags with point dimensions; Dropbox uses its native text tags. Provider field detection/rendering is distinct from the retained native-tag request, and live sandbox obligations remain SIGN-002.
 
-`signature.connection.configure {provider,version,baseUrl,accountId?}` is owner-only. Private bindings: SIGNATURE_DOCUSIGN_TOKEN, SIGNATURE_ACROBAT_TOKEN, SIGNATURE_DROPBOX_KEY, SIGNATURE_INKWELL_TOKEN and SIGNATURE_INKWELL_ORIGIN. OAuth acquisition/callback/correction/completion remain SIGN-002/SIGN-003. `package.send {agreementId,version,packageId,connectionVersion,manifestDigest,consent:true,mode?}` is explicit owner authorization for one pinned packet; current access, coordinator, signers, exact approval/context, connection revision and stored bytes are checked again at the atomic send claim. A transport interruption remains uncertain and cannot be resent or silently marked sent. Inkwell permits only `mode:'prepare'` against its published draft API, reports `provider_prepared`, and requires a human to send in Inkwell. No synthetic execution evidence is generated.
+`signature.connection.configure {provider,version,baseUrl,accountId?}` is owner-only. Private bindings include `SIGNATURE_DOCUSIGN_TOKEN`, `SIGNATURE_ACROBAT_TOKEN`, `SIGNATURE_DROPBOX_KEY`, `SIGNATURE_INKWELL_TOKEN` and `SIGNATURE_INKWELL_ORIGIN`. `package.send {agreementId,version,packageId,connectionVersion,manifestDigest,consent:true,mode?}` is explicit owner authorization for one pinned packet. Current access, coordinator, signers, exact approval/context, connection revision and stored bytes are checked again at the atomic send claim. A transport interruption remains uncertain and cannot be resent or silently marked sent. Inkwell `mode:'send'` accepts a single approved document. `mode:'prepare'` continues to use its published draft API and reports `provider_prepared`.
 
 
 ### Scoped privacy authority and historical recovery
@@ -482,7 +482,7 @@ Owner-only `accounting.link {agreementId, version, provider, vendorId, consent:t
 
 ### Automatic retrieval and proposal handoffs
 
-The owner can authorize an exact sent Docusign, Acrobat Sign or Dropbox Sign package with
+The owner can authorize an exact sent Docusign, Acrobat Sign, Dropbox Sign or Inkwell package with
 `execution.retrieval.authorize` (`agreementId`, current `version`, `packageId`,
 `consent: true`) or stop it with `execution.retrieval.cancel`. Configure
 `SIGNATURE_DOCUSIGN_TOKEN` and `SIGNATURE_DOCUSIGN_CONNECT_SECRET` as private
@@ -507,8 +507,17 @@ PDF is split and no other returned document is silently treated as reconciled. P
 preparation failures retry with visible backoff. See the provider's
 [separate audit trail guidance](https://help.dropbox.com/account-settings/dropbox-sign-separate-audit-trail)
 and [download endpoint](https://developers.hellosign.com/api/signature-request/files).
-Inkwell automatic retrieval remains unsupported pending its completion and
-original-evidence API; the original obligation stays open.
+Inkwell automatic retrieval requires a send receipt for the exact package on
+the current connection revision. The Locket adapter's machine API contract,
+exercised against a local fake, sends with `POST /api/v1/envelopes/send` and
+expects `{result:{id,status:"sent"}}`. It polls
+`GET /api/v1/envelopes/{id}` for `{result:{id,status,completedAt,signers}}`.
+A completed envelope includes an ISO completion time and signers with names,
+emails, status `signed` and ISO signing times. The signed PDF and certificate
+are separate raw PDF responses at `/signed-pdf` and `/certificate` under that
+envelope path. Artifact failures retry on the same envelope. Compatibility
+with an installed Inkwell machine API and signed outgoing callbacks remains
+unverified.
 The Connect callback is `POST /api/locket/events/docusign`; it checks the
 Docusign HMAC header against the exact request bytes. The configured account
 is read again for authoritative completion, recipients, signed PDF and
