@@ -24,7 +24,7 @@ import { agreementGuards, bump, invalidateApprovals, requireStatus, statusAfterC
 
 export const agreementTypes = ['customer', 'supplier', 'nda', 'amendment', 'order_form', 'other'] as const
 import { relations } from './family-relations'
-import { livePartyId, partyInsert, visibleParty } from './counterparties'
+import { livePartyId, partyInsert, unconfirmedEmailPartyId, visibleParty } from './counterparties'
 import { entityById, entityForNewAgreement, entityValues, requireEntityScope, type EntityRow } from './entities'
 
 import { installationSettings } from './installation'
@@ -163,10 +163,16 @@ async function templateVersion(c: Ctx, agreementId: string, number: number, p: R
   }
 }
 
-const createRequest: Handler = async (c, p) => {
+export const createRequest: Handler = async (c, p) => {
   requireRole(c.actor, may.intake, 'create requests')
   const title = text(p, 'title', 200), type = oneOf(p, 'type', agreementTypes)
-  const party = await partyFor(c, p)
+  const party = c.actor.emailIntake ? {
+    id: unconfirmedEmailPartyId,
+    name: 'Counterparty to confirm',
+    checks: [],
+    writes: [sql(`INSERT INTO lk_parties(id,name,kind,created_by,created_at) VALUES(?,?,'other',?,?) ON CONFLICT(id) DO NOTHING`,
+      unconfirmedEmailPartyId, `[Unconfirmed email counterparty ${c.commandId}]`, c.actor.id, c.now)],
+  } : await partyFor(c, p)
   const value = amount(c, p)
   const form = await launchForm(c, p, type, value.valueCents)
   const ownerId = form?.route.ownerId ?? (typeof p.ownerId === 'string' && p.ownerId ? p.ownerId : c.actor.id)
@@ -218,6 +224,25 @@ const createRequest: Handler = async (c, p) => {
     writes,
     checks: entity ? [...checks, sql('EXISTS(SELECT 1 FROM lk_entities WHERE id=?)', entity.id)] : [...checks, sql('NOT EXISTS(SELECT 1 FROM lk_entities)')],
     audit: [...(p.chatLaunch?[{action:'request.chat',agreementId:id,summary:'Created through a signed Slack launch as the current mapped Locket person; native form and route checks applied.'}]:[]),{ action: 'request.create', agreementId: id, summary: `Requested ${title} with ${party.name}${entity ? ` for ${entity.legal_name}` : ''}; ${amountWords(value)}; ${zone}` }],
+  }
+}
+
+const confirmEmailDetails: Handler = async (c, p) => {
+  requireRole(c.actor, may.intake, 'confirm email request details')
+  const a = await visibleAgreement(c, p.agreementId)
+  requireStatus(a, ['draft'], 'have its email details confirmed')
+  const allowed = a.requester_id === c.actor.id ? may.intake : may.grantAccess
+  requireRole(c.actor, allowed, 'confirm these email request details')
+  const pending = sql('EXISTS(SELECT 1 FROM lk_email_intake_messages WHERE agreement_id=? AND needs_details=1)', a.id)
+  if (!await c.db.prepare(`SELECT 1 WHERE ${pending.sql}`).bind(...pending.params).first()) fail('NOT_FOUND', 'No email details need confirmation for this request.', 404)
+  const title = text(p, 'title', 200), party = await partyFor(c, p)
+  return {
+    allowed,
+    result: { id: a.id },
+    checks: [...agreementGuards(c, a, p), ...party.checks, pending],
+    writes: [...party.writes, bump(c, a, 'title=?, party_id=?', title, party.id),
+      sql('UPDATE lk_email_intake_messages SET needs_details=0 WHERE agreement_id=? AND needs_details=1', a.id)],
+    audit: [{ action: 'request.email.confirm', agreementId: a.id, summary: 'Confirmed the title and counterparty for an email request.' }],
   }
 }
 
@@ -276,6 +301,7 @@ const submit: Handler = async (c, p) => {
   requireRole(c.actor, may.intake, 'submit requests for review')
   const a = await visibleAgreement(c, p.agreementId)
   requireStatus(a, ['draft'], 'be submitted')
+  if (a.party_id === unconfirmedEmailPartyId) fail('EMAIL_DETAILS', 'Confirm the email request details before submitting for review.', 409)
   if (!a.current_version_id) fail('NO_VERSION', 'Add a document version before submitting for review.', 409)
   const open = (await c.db.prepare('SELECT label FROM lk_requirements WHERE agreement_id=? AND artifact_id IS NULL AND waived_reason IS NULL').bind(a.id).all<{ label: string }>()).results
   const customChecks = await requiredCustomFields(c, a.id, a.type, 'in_review')
@@ -436,6 +462,7 @@ const importLegacy: Handler = async (c, p) => {
 
 export const agreementHandlers: Record<string, Handler> = {
   'request.create': createRequest,
+  'request.email.confirm': confirmEmailDetails,
   'request.update': updateRequest,
   'requirement.add': addRequirement,
   'requirement.attach': attachRequirement,

@@ -67,6 +67,46 @@ Invite people and agents with Base's `POST /auth/invite` `{email, displayName, r
 
 An approved template version is the library version; each insertion pins that immutable version identity. Clause variant identities may be `preferred`, `fallback1`, `fallback2`, and `walk-away`. `ruleKey` defaults to the clause key. Template authoring supports `Notes:`, `Rule:`, and `Notes[variantId]:` lines. Recorded template-selection and negotiation-insertion provenance survives later uploaded/generated versions only while their text retains the exact inserted wording; it participates in the version digest. Acceptance requires a reconciled/accepted execution whose document check passed and whose package pins the current version and digest. Counts respect agreement visibility.
 
+## Start requests by email (INTAKE-003)
+
+Configure a mailbox on your self-hosted mail relay and set
+`LOCKET_EMAIL_INTAKE_ADDRESS` to that address. Set
+`LOCKET_EMAIL_INTAKE_SECRET` to a unique high-entropy value of at least 32
+characters on the Worker and relay. Use the private Worker bindings, or
+`.dev.vars` for a local installation. Once configured, **New request** shows
+the address. **Request queue → Held intake email** lets the owner review
+held mail, download its original attachments and dismiss it. To turn held
+mail into a request, use **New request** and the normal intake form.
+
+The relay sends HTTPS `POST /api/locket/email-intake/inbound` with
+`Authorization: Bearer <relay secret>` and `Content-Type: application/json`.
+Send the actual envelope recipient as `recipient`, the outer sender's single
+mailbox as `from`, and `senderVerified: true` only when the relay authenticated
+that specific mailbox, for example through authenticated submission with a
+sender bound to the relay account. A From header, text inside a forward, or
+domain verification alone does not establish the operator's identity. Use
+`false` when verification is unavailable.
+
+Send the outer RFC `messageId` in angle brackets and the immediate
+`inReplyTo` in the same format when present. Preserve those identities
+across deliveries. Include optional `subject` and plain `text` and up to
+10 `attachments` in message order. Each attachment is
+`{filename,base64}` and may contain up to 5 MiB. The JSON body is limited to
+9 MiB. The first PDF or DOCX becomes the original version. The installation
+keeps the other files and subsequent reply attachments as supporting files.
+Replies attach only when the verified original requester replies to a
+stored message on their open draft. The relay should deliver parent messages
+before replies.
+
+A successful delivery or exact retry returns `{ok:true}` for both attached
+and held mail. Retry transient failures with the same envelope. A 409
+`STALE` is transient, while a 409 `IDEMPOTENCY` means the same sender and
+message identity were reused with different content. The regular
+`request.email.confirm {agreementId,version,title,partyId? or party}` command
+records the confirmed title and counterparty. The owner may remove a held
+message and its bytes with `email-intake.dismiss {id}`. No automatic reply is
+sent.
+
 ## Published terms and clickwrap (`SIGN-004`)
 
 Owner/counsel use `clickwrap.publish` with `{name,kind:"tos"|"dpa"|"partner",siteOrigin,body}` for version 1, then `{termsId,version,body,requireReacceptance:true|false}`. `version` is the terms record's current revision from state. Publishing trims outer whitespace and appends immutable UTF-8 text and its SHA-256; it never rewrites an earlier version. A required version prompts every account again; an optional revision preserves acceptance of the most recent required version.

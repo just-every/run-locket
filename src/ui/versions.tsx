@@ -123,7 +123,7 @@ export function Attachments({ state, a, locket }: { state: LocketState; a: Row; 
   const requirements = state.requirements.filter(r => r.agreement_id === a.id)
   return (
     <section className="lk-panel lk-attachments">
-      <div className="lk-panel-head"><h2>Required attachments</h2>{a.status === 'draft' && editor && <button type="button" className="lk-primary" disabled={busy} onClick={() => void run('agreement.submit', { agreementId: a.id, version: a.version })}>Submit for review</button>}</div>
+      <div className="lk-panel-head"><h2>Required attachments</h2>{a.status === 'draft' && editor && !state.emailIntake?.messages.some(m => m.agreement_id === a.id && m.needs_details) && <button type="button" className="lk-primary" disabled={busy} onClick={() => void run('agreement.submit', { agreementId: a.id, version: a.version })}>Submit for review</button>}</div>
       {requirements.length === 0 ? <p className="lk-muted">None required for this request type.</p> : (
         <ul className="lk-checklist">
           {requirements.map(r => (

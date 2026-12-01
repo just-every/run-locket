@@ -22,7 +22,7 @@ export function money(cents: number | null | undefined): string {
 export const inCurrency = (cents: number, currency: string) => (cents / 100).toLocaleString('en-US', { style: 'currency', currency, currencyDisplay: 'narrowSymbol' }) + ' ' + currency
 
 export const personName = (state: LocketState, id: string | null | undefined) => (id ? state.operators.find(o => o.id === id)?.name ?? 'Former member' : '—')
-export const partyName = (state: LocketState, id: string) => state.parties.find(p => p.id === id)?.name ?? '—'
+export const partyName = (state: LocketState, id: string) => state.parties.find(p => p.id === id)?.name ?? (id === 'email-intake-unconfirmed' ? 'To confirm' : '—')
 export const versionsOf = (state: LocketState, agreementId: string) => state.versions.filter(v => v.agreement_id === agreementId).sort((a, b) => a.number - b.number)
 export const currentVersion = (state: LocketState, a: Row) => state.versions.find(v => v.id === a.current_version_id) ?? null
 export const renewalOf = (state: LocketState, agreementId: string) => state.renewals.find(r => r.agreement_id === agreementId) ?? null

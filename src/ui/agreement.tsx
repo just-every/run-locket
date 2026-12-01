@@ -1,3 +1,4 @@
+import { AgreementIntakeMail } from './email-intake'
 import { AgreementSummaries } from './agreement-summaries'
 import { RedactedRenditions } from './versions'
 import { ExchangePanel } from './exchange'
@@ -55,6 +56,7 @@ export function AgreementPage({ state, id, tab, shown: shownNumber, passage, loc
   const live = liveApprovals(state, a)
   const decided = route.filter(step => live.some(x => x.kind === step.kind && (x.deviation_id ?? null) === (step.deviationId ?? null))).length
   const comments = shown ? state.comments.filter(c => c.version_id === shown.id).length : 0
+  const hasParty = state.parties.some(p => p.id === a.party_id)
   const docx = original?.filename?.toLowerCase().endsWith('.docx')
   return (
     <div className="lk-agreement">{state.fieldAccess.documentsWithheld&&<p className="lk-note">Unredacted documents and some fields are withheld from your role.</p>}
@@ -71,7 +73,7 @@ export function AgreementPage({ state, id, tab, shown: shownNumber, passage, loc
         </div>
         <dl className="lk-doc-meta">
           <div><dt>Needed by</dt><dd>{day(a.needed_by)}</dd></div>
-          <div><dt>Counterparty</dt><dd><a href={`#counterparty/${a.party_id}`}>{partyName(state, a.party_id)}</a></dd></div>
+          <div><dt>Counterparty</dt><dd>{hasParty ? <a href={`#counterparty/${a.party_id}`}>{partyName(state, a.party_id)}</a> : partyName(state, a.party_id)}</dd></div>
           {!state.fieldAccess.hidden.includes('value')&&<div><dt>Value</dt><dd><AgreementValue state={state} a={a} /></dd></div>}
           {state.entities.length > 0 && <div><dt>Our entity</dt><dd>{entityName(state, a.entity_id)}<AssignEntity state={state} a={a} locket={locket} /></dd></div>}
           <div><dt>Owner</dt><dd><Person name={personName(state, a.owner_id)} /></dd></div>
@@ -88,6 +90,7 @@ export function AgreementPage({ state, id, tab, shown: shownNumber, passage, loc
       {selected === 'versions' && (
         <>
           {(adding || versions.length === 0) && <AddVersion state={state} a={a} locket={locket} onDone={() => setAdding(false)} />}
+          <AgreementIntakeMail state={state} agreement={a} locket={locket} />
           {(a.status === 'draft' || state.requirements.some(r => r.agreement_id === a.id && !r.artifact_id && !r.waived_reason)) && <Attachments state={state} a={a} locket={locket} />}
           {shown && <ExchangePanel state={state} a={a} locket={locket}/>}
           {shown && <RedactedRenditions state={state} a={a} shown={shown} locket={locket}/>}

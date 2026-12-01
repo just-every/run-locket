@@ -1,3 +1,4 @@
+import { HeldIntakeMail } from './email-intake'
 import { useState } from 'react'
 import type { LocketState, Row } from './api'
 import type { Locket } from './app'
@@ -26,7 +27,7 @@ export function RequestQueue({state,locket}:{state:LocketState;locket:Locket}){
  <QueueActions state={state} a={a} locket={locket}/>
  </article>})}
  </section>
- {state.actor.role==='owner'&&<><QueueRules state={state} locket={locket}/><IntakeAudiences state={state} locket={locket}/></>}
+ {state.actor.role==='owner'&&<><HeldIntakeMail state={state} locket={locket}/><QueueRules state={state} locket={locket}/><IntakeAudiences state={state} locket={locket}/></>}
  </div>
 }
 function QueueActions({state,a,locket}:{state:LocketState;a:Row;locket:Locket}){

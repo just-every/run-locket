@@ -80,6 +80,8 @@ export interface Bindings {
  MAIL_FROM?: string
  POSTMARK_REPLY_DOMAIN?: string
  POSTMARK_INBOUND_SECRET?: string
+ LOCKET_EMAIL_INTAKE_ADDRESS?: string
+ LOCKET_EMAIL_INTAKE_SECRET?: string
  POSTMARK_SERVER_TOKEN?: string
  MAIL_API_KEY?: string
  MAIL_ACCOUNT_ID?: string
