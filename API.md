@@ -762,10 +762,11 @@ proof remain required by REPO-002 and are not offered by this native reader.
 
 Owner-only commands use the existing `/api/locket/commands` door:
 
-- `import.inspect`: `{label, manifest?: {filename,base64}, archive?: {filename,base64}, files?: [{path,base64}]}`. Returns editable type/property mappings, initially unmapped properties, record/file counts and parent relations. No agreements are written.
+- `import.inspect`: `{label, manifest?: {filename,base64}, archive?: {filename,base64}, files?: [{path,base64}], metadataOnly?: boolean}`. Returns editable type/property mappings, initially unmapped properties, record/file counts and parent relations. No agreements are written. With `metadataOnly:true`, supply only a Dashboard CSV as the manifest. The result also lists `journalOnlyColumns`.
 - `import.preview`: add `kit:"ironclad-records"`, `mapping:{types,properties}`, optional `relations:{recordId:relation}` and `entityId` once our entities exist. Native property destinations include title, counterparty, effective/end dates, renewal type/months/limit, notice days, governing law, payment terms and proposed USD `value`; use `custom:FIELD_ID` or `skip` for other properties. Every unmapped property must be decided.
 - `import.apply`: `{batchId,version,fingerprint}`. The exact reviewed plan returns `status:"applying"` with the next batch version and durable journal progress until `status:"applied"`. Resume with the same fingerprint and the current version. Existing DocuSign incomplete/resume responses are unchanged.
 - `import.undo`: `{batchId,version,reason}`. An unused Ironclad batch returns `status:"undoing"` and its next version until complete. The journal and exact source originals remain.
+- `import.attachOriginal` takes `{agreementId,version,file:{filename,base64}}` after the metadata-only batch is applied. The original PDF or DOCX becomes version 1 of the same imported agreement. The command preserves exact bytes and records their SHA-256. Attached originals count as use for batch undo. Execution history stays empty.
 - `import.ironclad.start`: `{label,consent:true}`. Reads the configured repository and requests its attachment job; returns a session-bound read ID.
 - `import.ironclad.poll`: `{id,version}`. Returns visible pending/error information or a ready source `input` for the same inspection/preview path. A changed connection, ended session or expired read requires fresh authorization.
 

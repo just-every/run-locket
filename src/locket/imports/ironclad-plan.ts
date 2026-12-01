@@ -68,6 +68,9 @@ export async function planIronclad(c: Ctx, input: IroncladInput, p: Record<strin
     const row = { row: rows.length + 1, recordId: r.id, workflowId: r.workflowId, envelopeId: r.id, subject, status: r.status || 'record', type, counterparty, parentId: r.parentId, parentReference:'', relation, document: document ? { path: document.path, sha256: document.sha256, size: document.bytes.length } : null, schedules: supported.slice(1).map(f => ({ path: f.path, sha256: f.sha256, size: f.bytes.length })), certificate: null, completedOn: null, outcome, notes, proposedTerms:[] as {key:string;value:string}[] }
     rows.push(row)
     if (outcome !== 'import') continue
+    const nonUsd = input.metadataOnly && Object.entries(r.properties).some(([name, value]) =>
+      ['currency', 'contract currency', 'contract value currency'].includes(name.toLowerCase()) && value && !/^USD$/i.test(String(value)))
+    if (nonUsd && values.has('value')) fail('IRONCLAD_VALUE', `CSV data row ${row.row} (${r.id}) lists a currency other than USD. Map its amount to a text field or skip it.`)
     checks.push(sql("NOT EXISTS(SELECT 1 FROM lk_artifacts WHERE ((source_system='ironclad' AND source_id=?) OR (sha256 IN (SELECT value FROM json_each(?)) AND role IN ('original','signed','attachment'))) AND NOT (source_system IS 'ironclad' AND json_extract(provenance,'$.batch') IS ?))",r.id,json(supported.map(f=>f.sha256)),batchId))
     const agreementId = ids.get(r.id)!, versionId = document ? crypto.randomUUID() : null, effects: TargetEffect[] = []
     let partyId = parties.get(counterparty.toLowerCase())
@@ -89,6 +92,7 @@ export async function planIronclad(c: Ctx, input: IroncladInput, p: Record<strin
     for (const [key, raw] of values) if (key.startsWith('custom:')) {
       const field = fields.find(f => f.id === key.slice(7) && fieldApplies(f, type))
       if (!field || !parse<string[]>(field.edit_roles).includes(c.actor.role)) fail('IRONCLAD_MAPPING', 'Map only custom fields available for this record type and your role.')
+      if (nonUsd && field.kind === 'money') fail('IRONCLAD_VALUE', `CSV data row ${row.row} (${r.id}) lists a currency other than USD. Map its amount to a text field or skip it.`)
       const typed = sourceValue(raw,field.kind)
       const converted = field.kind === 'number' ? (typeof typed === 'number' ? typed : typeof typed === 'string' && typed.trim() ? Number(typed) : NaN) : field.kind === 'yes_no' ? String(typed).toLowerCase() === 'true' ? true : String(typed).toLowerCase() === 'false' ? false : typed : typed
       const normalized=await normalizedValue(c, field, converted, checks)

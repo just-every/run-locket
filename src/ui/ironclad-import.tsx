@@ -48,6 +48,7 @@ export function IroncladImport({state,locket,onPreview}:{state:LocketState;locke
     </>}
     {catalogue&&mapping&&<section aria-label="Ironclad mapping" className="lk-import-mapping">
       <h3>Review the mapping</h3><p>{catalogue.records} records · {catalogue.files} supplied files. Every unmapped property needs a destination or an explicit skip.</p>
+      {catalogue.journalOnlyColumns?.length>0&&<p>Kept only in the original CSV: {catalogue.journalOnlyColumns.join(', ')}.</p>}
       {catalogue.unmapped.length>0&&<p className="lk-warning">Initially unmapped: {catalogue.unmapped.join(', ')}.</p>}
       <Form busy={locket.busy} submit="Review Ironclad dry run" onSubmit={async()=>{
         const result=await locket.run('import.preview',{...input,kit:'ironclad-records',mapping,relations})

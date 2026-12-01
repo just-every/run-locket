@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 import { installation } from './harness.mjs'
-import { file } from './files.mjs'
+import { docx, file } from './files.mjs'
 import { entity } from '../fixtures/ironclad/archive.mjs'
 
 const filename = 'dashboard-records.csv'
@@ -30,6 +30,7 @@ test('Ironclad Dashboard CSV imports reviewed metadata with repeatable, company-
   assert.equal(catalogue.records, 18)
   assert.equal(catalogue.mapping.properties['Counterparty Name'], 'counterparty')
   assert.deepEqual(catalogue.unmapped, ['Region'])
+  assert.deepEqual(catalogue.journalOnlyColumns, ['Ironclad Id', 'Record Type Id', 'Attachment Filenames', 'Stage Index', 'Stage', 'Assignee Emails'])
   const mapping = {
     types: { ...catalogue.mapping.types, 'Master Services Agreement': 'supplier', 'Supplier Agreement': 'supplier' },
     properties: { ...catalogue.mapping.properties, Region: 'skip' },
@@ -42,6 +43,8 @@ test('Ironclad Dashboard CSV imports reviewed metadata with repeatable, company-
   const preview = await a.owner.command('import.preview', input)
   assert.deepEqual(preview.counts, { rows: 18, import: 12, skip: 2, duplicate: 1, missing: 3, orphanFiles: 0, withoutCertificate: 0 })
   const review = JSON.parse((await batch(a.owner, preview.batchId)).preview)
+  assert.deepEqual(review.journalOnlyColumns, catalogue.journalOnlyColumns)
+  assert.equal(review.mapping.properties.Region, 'skip')
   assert.match(review.rows[5].notes.join(' '), /Counterparty is blank/)
   assert.match(review.rows[6].notes.join(' '), /Record Name is blank/)
   assert.match(review.rows[12].notes[0], /Identical Record Id/)
@@ -81,7 +84,10 @@ test('Ironclad Dashboard CSV imports reviewed metadata with repeatable, company-
   const childCsv = Buffer.from(`Record Id,Record Type,Record Name,Parent Id\nrec-020,Amendment,Cross-entity amendment,rec-001\n`)
   await a.owner.command('import.preview', { ...input, entityId: otherEntityId, manifest: file(filename, childCsv) }, { error: 'IRONCLAD_FAMILY' })
   assert.deepEqual(await search(viewer, 'rec-001'), [])
-  assert.deepEqual((await viewer.state()).imports, [])
+  const viewerState = await viewer.state()
+  assert.deepEqual(viewerState.imports, [])
+  assert.ok(!viewerState.audit.some(entry => entry.summary.includes(source.label)))
+  assert.ok(!viewerState.parties.some(party => party.name === 'Northwind, Inc.'))
   const sourceArtifact = state.artifacts.find(row => row.source_id === 'rec-001')
   assert.equal((await viewer.request(`/api/locket/files/${sourceArtifact.id}`)).status, 404)
   assert.deepEqual(await search(b.owner, 'rec-001'), [])
@@ -94,4 +100,40 @@ test('Ironclad Dashboard CSV imports reviewed metadata with repeatable, company-
   const original = archive.importJournal.find(journal => journal.batchId === preview.batchId).originals.find(item => item.name === filename)
   assert.deepEqual(Buffer.from(original.original.base64, 'base64'), csv)
   assert.equal((await a.owner.command('import.preview', input)).counts.import, 12)
+})
+
+test('Ironclad Dashboard review resolves ambiguous columns and confirms terms only after the original arrives', async t => {
+  const app = await installation()
+  t.after(() => app.close())
+  const { owner } = app
+  const manifest = Buffer.from('Record Id,Record Type,Record Name,Counterparty Name,Agreement Date,Effective Date,Contract Value,Currency\nrec-evidence,NDA,Source-backed NDA,Acme,2024-02-29,2024-03-01,500,EUR\n')
+  const source = { kit: 'ironclad-records', metadataOnly: true, label: 'Evidence', manifest: file(filename, manifest) }
+  const catalogue = await owner.command('import.inspect', source)
+  assert.deepEqual(catalogue.unmapped, ['Agreement Date', 'Currency', 'Effective Date'])
+  const mapping = { properties: { ...catalogue.mapping.properties, 'Agreement Date': 'effective_date', 'Effective Date': 'skip', Currency: 'skip' } }
+  await owner.command('import.preview', { ...source, mapping }, { error: 'IRONCLAD_VALUE' })
+  const preview = await owner.command('import.preview', { ...source, mapping: { properties: { ...mapping.properties, 'Contract Value': 'skip' } } })
+  assert.equal(await finish(owner, 'import.apply', preview.batchId), 'applied')
+  const { agreements: [agreement], terms: [term] } = await owner.state()
+  const original = docx(['This agreement is effective February 29, 2024.'])
+  const input = { agreementId: agreement.id, version: agreement.version, file: file('original.docx', original) }
+  const counsel = await app.invite('counsel@example.test', 'counsel')
+  await counsel.command('import.attachOriginal', input, { error: 'FORBIDDEN' })
+  const attached = await owner.command('import.attachOriginal', input)
+  const afterAttach = await owner.state()
+  assert.equal(afterAttach.agreements[0].status, 'imported')
+  assert.equal(afterAttach.agreements[0].current_version_id, attached.versionId)
+  assert.equal(afterAttach.executions.length, 0)
+  const download = await owner.request(`/api/locket/files/${attached.artifactId}`)
+  assert.equal(download.headers.get('x-locket-sha256'), attached.sha256)
+  assert.deepEqual(Buffer.from(await download.arrayBuffer()), original)
+  await owner.command('import.attachOriginal', input, { error: 'IMPORT_EVIDENCE' })
+  const decision = { agreementId: agreement.id, termId: term.id, decision: 'confirm' }
+  await owner.command('term.decide', { ...decision, citation: { quote: 'Words absent from the document', page: 1 } }, { error: 'CITATION' })
+  await owner.command('term.decide', { ...decision, citation: { quote: 'effective February 29, 2024', page: 1 } })
+  const confirmed = (await owner.state()).terms[0]
+  assert.equal(confirmed.status, 'confirmed')
+  assert.equal(JSON.parse(confirmed.citation).importedSource.recordId, 'rec-evidence')
+  const applied = await batch(owner, preview.batchId)
+  await owner.command('import.undo', { batchId: applied.id, version: applied.version, reason: 'Test' }, { error: 'IMPORT_DEPENDENCY' })
 })

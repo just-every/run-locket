@@ -3,8 +3,11 @@
 import { readD1ImportOriginals, applyD1ImportBatches, canonicalJson, createD1ImportJob, planD1Import, sha256 as kitSha256, undoD1Import, type D1ImportContext, type SourceBundle, type TargetEffect } from '../../modules/import-kit/src/d1/index'
 import { authority, may, requireRole } from '../access'
 import { refuseErasedAddress } from '../erasure-addresses'
-import { encodeBase64, PDF } from '../artifacts'
+import { DOCX, encodeBase64, fileInput, isDocx, isPdf, PDF, storeArtifact } from '../artifacts'
 import type { Ctx, Handler } from '../commands'
+import { docxText } from '../docx'
+import { queuePdfRendition } from '../pdf-renditions'
+import { agreementGuards, bump, versionDigest, visibleAgreement } from '../records'
 import { agreementReference, fail, integer, json, oneOf, parse, sql, text, type Actor } from '../model'
 import { plural } from '../display'
 import { locketTargets } from './adapter'
@@ -287,11 +290,50 @@ const undoImport: Handler = async (c, p) => {
   }
 }
 
+const attachIroncladOriginal: Handler = async (c, p) => {
+  requireRole(c.actor, may.imports, 'attach an original to an imported record')
+  const agreement = await visibleAgreement(c, p.agreementId)
+  const sourceQuery = `SELECT f.id, f.source_id FROM lk_artifacts f JOIN lk_import_batches b
+    ON b.id=json_extract(f.provenance,'$.batch')
+    WHERE f.agreement_id=? AND f.role='import_source' AND f.source_system='ironclad' AND b.status='applied'`
+  const source = await c.db.prepare(sourceQuery).bind(agreement.id).first<{ id: string; source_id: string }>()
+  if (!source || agreement.status !== 'imported' || agreement.current_version_id) {
+    fail('IMPORT_EVIDENCE', 'Choose an applied Ironclad Dashboard agreement that still needs its original.', 409)
+  }
+  const checks = agreementGuards(c, agreement, p)
+  const file = fileInput(p.file)
+  const pdf = isPdf(file)
+  if (!pdf && !isDocx(file)) fail('FILE_TYPE', 'Supply the original PDF or DOCX.', 415)
+  const body = pdf ? null : await docxText(file.bytes)
+  const versionId = crypto.randomUUID()
+  const artifact = await storeArtifact({ ...file, mediaType: pdf ? PDF : DOCX }, {
+    agreementId: agreement.id, versionId, role: 'original', sourceSystem: 'ironclad', sourceId: source.source_id,
+    provenance: { kit: IRONCLAD, recordId: source.source_id, metadataSourceArtifactId: source.id },
+    imported: true, actorId: c.actor.id, at: c.now,
+  })
+  const unique = sql("NOT EXISTS(SELECT 1 FROM lk_artifacts WHERE sha256=? AND role IN ('original','signed','attachment'))", artifact.sha256)
+  if (!await c.db.prepare(`SELECT 1 WHERE ${unique.sql}`).bind(...unique.params).first()) fail('DUPLICATE_FILE', 'These original bytes are already held in Locket.', 409)
+  const digest = await versionDigest({ agreementId: agreement.id, number: 1, files: [{ role: 'original', sha256: artifact.sha256 }], text: body, fields: null })
+  return {
+    allowed: may.imports,
+    result: { versionId, artifactId: artifact.id, sha256: artifact.sha256 },
+    writes: [
+      ...artifact.writes,
+      sql('INSERT INTO lk_versions VALUES(?,?,?,?,?,?,?,?,?,?,?,?)', versionId, agreement.id, 1, 'imported', 'Original from Ironclad', null, null, body, body ? 'docx' : 'none', digest, c.actor.id, c.now),
+      ...(pdf ? [queuePdfRendition(agreement.id, versionId, artifact.id, artifact.sha256, digest, c.now)] : []),
+      bump(c, agreement, 'current_version_id=?', versionId),
+    ],
+    checks: [...checks, unique, sql(`EXISTS(SELECT 1 FROM (${sourceQuery}) WHERE id=?)`, agreement.id, source.id)],
+    audit: [{ action: 'import.attachOriginal', agreementId: agreement.id, summary: `Attached original Ironclad record document ${file.filename}.` }],
+  }
+}
+
 export const importHandlers: Record<string, Handler> = {
   'import.inspect': inspectIronclad,
   'import.preview': previewImport,
   'import.apply': applyImport,
   'import.undo': undoImport,
+  'import.attachOriginal': attachIroncladOriginal,
   'import.remap': remapEnterprise,
   'import.value.confirm': confirmImportValue,
 }

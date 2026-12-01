@@ -18,6 +18,7 @@ export interface IroncladRecord {
 export interface IroncladInput {
   label: string; manifest: SourceFile; files: SourceFile[]; originals: SourceFile[]; records: IroncladRecord[]
   metadataOnly?: boolean
+  journalOnlyColumns?: string[]
 }
 export interface IroncladMapping { types: Record<string, string>; properties: Record<string, string> }
 const string = (v: unknown) => v === undefined || v === null ? '' : typeof v === 'object' ? json(v) : String(v)
@@ -27,6 +28,7 @@ const identity = (v: unknown) => v && typeof v === 'object' ? string((v as any).
 const split = (v: unknown) => Array.isArray(v) ? v.map(string) : string(v).split(/[;\n]/).map(s => s.trim()).filter(Boolean)
 const structural = ['record id', 'record name', 'record type', 'workflow id', 'status', 'attachments', 'parent record id', 'relation', 'parent id', 'attachment filenames', 'stage', 'stage index', 'ironclad id', 'record type id', 'related record ids', 'workflow link', 'repository link', 'source type']
 const workflowColumns = ['current turn party', 'time in current turn', 'number of turns', 'assignee ids', 'assignee emails', 'assignee names', 'last activity date', 'last activity action', 'workflow created date']
+const dashboardNativeColumns = ['record id', 'workflow id', 'record name', 'record type', 'parent id', 'parent record id', 'relation']
 const plainId = (id: string) => id.length > 0 && id.length <= 200 && !/[\/\\\x00-\x1f]/.test(id)
 
 export function normalizeRecords(raw: unknown, dashboardCsv = false): IroncladRecord[] {
@@ -41,7 +43,7 @@ export function normalizeRecords(raw: unknown, dashboardCsv = false): IroncladRe
     const row: IroncladRecord = {
       id: string(csv ? columns['record id'] : r.id), workflowId: string(csv ? columns['workflow id'] : (r.source as any)?.type === 'workflow' ? (r.source as any).workflowId : r.workflowId),
       name: string(csv ? columns['record name'] : r.name), type: named(csv ? columns['record type'] : r.recordType ?? r.type),
-      status: string(csv ? (dashboardCsv ? columns.stage : columns.status ?? columns.stage) : r.status), properties: Object.fromEntries(Object.entries(properties)),
+      status: string(csv ? (dashboardCsv ? columns.stage || columns.status : columns.status ?? columns.stage) : r.status), properties: Object.fromEntries(Object.entries(properties)),
       attachments: csv ? split(columns.attachments ?? columns['attachment filenames']) : Array.isArray(attachments) ? attachments.map(a => typeof a === 'string' ? a : string(a.path ?? a.filename ?? a.name)) : Object.values(attachments as object).map((a: any) => string(a.path ?? a.filename ?? a.name)),
       parentId: string(csv ? columns['parent record id'] ?? columns['parent id'] : r.parentId ?? identity(parents[0])),
       relation: string(csv ? columns.relation : r.relation ?? (r.parentLinkType === 'amendment' ? 'amends' : parents[0]?.relation)),
@@ -91,7 +93,7 @@ export async function readIroncladInput(p: Record<string, unknown>): Promise<Iro
     fail('IRONCLAD_RECORDS', 'Choose one Ironclad Dashboard CSV and leave the attachments empty for a metadata-only import.')
   }
   const originals: SourceFile[] = [], files: SourceFile[] = []
-  let manifest: SourceFile | undefined, raw: unknown = [], nestedRecords: IroncladRecord[] | undefined
+  let manifest: SourceFile | undefined, raw: unknown = [], nestedRecords: IroncladRecord[] | undefined, journalOnlyColumns: string[] | undefined
   if (p.manifest) {
     const m = object(p.manifest, 'manifest')
     manifest = await source(text(m, 'filename', 200), decodeBase64(text(m, 'base64', 12_000_000)))
@@ -106,6 +108,10 @@ export async function readIroncladInput(p: Record<string, unknown>): Promise<Iro
       if (columns.size !== header.length || columns.has('') || !columns.has('record id') || !columns.has('record type')) {
         fail('IRONCLAD_RECORDS', 'Export all original columns from the Ironclad Dashboard. Include Record Id and Record Type and use distinct column names.')
       }
+      journalOnlyColumns = header.filter(name => {
+        const key = name.toLowerCase()
+        return workflowColumns.includes(key) || (structural.includes(key) && !dashboardNativeColumns.includes(key))
+      })
       raw = rows
     } else if (/\.jsonl?$/i.test(manifest.path)) {
       try {
@@ -140,7 +146,7 @@ export async function readIroncladInput(p: Record<string, unknown>): Promise<Iro
   // Attachments alone still produce an honest orphan report; no record identity is invented.
   manifest ??= await source('records.json', new TextEncoder().encode('[]'))
   const records = nestedRecords ?? normalizeRecords(raw, metadataOnly)
-  return { label: text(p, 'label', 200), manifest, files, originals, records, metadataOnly }
+  return { label: text(p, 'label', 200), manifest, files, originals, records, metadataOnly, journalOnlyColumns }
 }
 
 const defaults: Record<string, string> = {
@@ -156,15 +162,18 @@ export function mappingCatalogue(input: IroncladInput, supplied?: unknown) {
   const types = [...new Set(eligible.map(r => r.type))].sort(), properties = [...new Set(eligible.flatMap(r => Object.keys(r.properties)))].sort()
   const raw = supplied === undefined ? { types: {}, properties: {} } : object(supplied, 'mapping')
   const typeMap = object(raw.types ?? {}), propertyMap = object(raw.properties ?? {})
+  const candidates = properties.map(key => input.metadataOnly && key.toLowerCase() === 'counterparty name'
+    ? 'counterparty' : Object.hasOwn(defaults, key) ? defaults[key] : Object.hasOwn(defaults, key.toLowerCase()) ? defaults[key.toLowerCase()] : 'unmapped')
   const mapping: IroncladMapping = {
     types: Object.fromEntries(types.map(t => [t, string(typeMap[t]) || (/amend/i.test(t) ? 'amendment' : /order/i.test(t) ? 'order_form' : /nda/i.test(t) ? 'nda' : 'other')])),
-    properties: Object.fromEntries(properties.map(k => [k, string(propertyMap[k]) || (input.metadataOnly && k.toLowerCase() === 'counterparty name' ? 'counterparty' : defaults[k] || defaults[k.toLowerCase()]) || 'unmapped'])),
+    properties: Object.fromEntries(properties.map((key, index) => [key, (Object.hasOwn(propertyMap, key) && string(propertyMap[key]))
+      || (input.metadataOnly && candidates.indexOf(candidates[index]) !== candidates.lastIndexOf(candidates[index]) ? 'unmapped' : candidates[index])])),
   }
   for (const t of Object.values(mapping.types)) if (!agreementTypes.includes(t as any)) fail('IRONCLAD_MAPPING', 'Choose a Locket agreement type for each source type.')
   for (const target of Object.values(mapping.properties)) if (!['unmapped', 'skip', ...propertyTargets].includes(target) && !target.startsWith('custom:')) fail('IRONCLAD_MAPPING', 'Choose a Locket field, a custom field or skip.')
   const chosen = Object.values(mapping.properties).filter(t => !['unmapped', 'skip'].includes(t))
   if (new Set(chosen).size !== chosen.length) fail('IRONCLAD_MAPPING', 'Map each destination field only once.')
-  return { mapping, types, properties, unmapped: properties.filter(k => mapping.properties[k] === 'unmapped') }
+  return { mapping, types, properties, unmapped: properties.filter(k => mapping.properties[k] === 'unmapped'), ...(input.journalOnlyColumns ? { journalOnlyColumns: input.journalOnlyColumns } : {}) }
 }
 
 export function mappedValue(key: string, raw: unknown): string {

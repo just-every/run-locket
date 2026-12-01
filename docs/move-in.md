@@ -41,8 +41,10 @@ source**. Review the field and type mappings, then run and apply the dry run.
 Use up to 250 data rows and 6 MB per batch. [Ironclad Dashboard export guide](https://support.ironcladapp.com/en-us/articles/18170908-export-workflows-records-from-your-dashboard)
 
 Agreements start restricted and retain their searchable source IDs. Dates and
-values come in as proposals. The CSV stays in the owner’s import journal. The
-dry run identifies repeats, conflicting IDs and workflows still in progress.
+values come in as proposals. The dry run lists repeats, conflicting IDs,
+workflows still in progress and columns kept only in the owner’s original CSV.
+The owner can attach the original PDF or DOCX from the agreement’s **Document**
+tab and then confirm proposed terms against it.
 For a move that includes the original documents and execution history, choose
 **Metadata export and attachments ZIP** before applying a CSV-only batch.
 
