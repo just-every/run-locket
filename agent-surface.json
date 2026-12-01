@@ -379,7 +379,17 @@
       "id": "search_sensitive",
       "tool": "locket.repo.search_and_structured_filters",
       "args": {
-        "query": "12-3456789"
+        "query": "12-3456789",
+        "filters": [
+          {
+            "field": "reference",
+            "operator": "eq",
+            "value": {
+              "$from": "read_sensitive",
+              "pointer": "/reference"
+            }
+          }
+        ]
       },
       "expect": [
         {
