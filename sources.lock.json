@@ -163,6 +163,10 @@
       "sha256": "4c8093964cdb16b5f0791ae3b2a7373ac769f0894781bc1e893165da4f059cf0",
       "executable": false
     },
+    "docs/adapted-installations.md": {
+      "sha256": "549d192211a016c366be27a11b6129da97e9799d654959b74f4807d2e7ac68ed",
+      "executable": false
+    },
     "docs/agents-and-the-api.md": {
       "sha256": "98dc380d07f79882d031dcca4463f2401f6b88afa30c07493ce7514386a0f3ee",
       "executable": false
@@ -217,6 +221,14 @@
     },
     "edition.json": {
       "sha256": "4bfddec9e8f52cb1d0a9a1aed600622a13d86b297c8ee82160a717136efb2d54",
+      "executable": false
+    },
+    "examples/brightpath-physio/brand.patch": {
+      "sha256": "1f5c89ba7e85da8d0c9397b68e47580fb872dd44c22fe928dbf0f1f3c0b7fe2a",
+      "executable": false
+    },
+    "examples/brightpath-physio/README.md": {
+      "sha256": "083fa36df47bc4471471a68b7a138f6c58507f0dfe95142659fb87ed796d58ba",
       "executable": false
     },
     "HOMEPAGE-VARIANTS.md": {
@@ -740,7 +752,7 @@
       "executable": false
     },
     "README.md": {
-      "sha256": "59eab7ffdbb80fc0aec85e43fb45bc42544840dea6b306f33d19cbcdb0bf7679",
+      "sha256": "37ec072c5fb1db274d2a83eeb018564028b01ba9f69abf57c30525cb72a9db6f",
       "executable": false
     },
     "release-history/0.1.0.json": {
@@ -5228,7 +5240,7 @@
       "executable": false
     },
     "src/ui/activity.tsx": {
-      "sha256": "f50d37bef14849116b77487db79290448e493968e6df6569705f546332044bb8",
+      "sha256": "edc99bad6e518445c71c2a5cf49f37c092af422a44a0e3e82e68c60567add06b",
       "executable": false
     },
     "src/ui/agreement-metadata.tsx": {
@@ -6332,7 +6344,7 @@
       "executable": false
     },
     "tests/portable.mjs": {
-      "sha256": "bc93e06e37099ef98c0064d52c086e1e0d054656a87554c66b7ab42244413504",
+      "sha256": "57a7e99947a4422c0f2ac320b4f8de03077229b67668539d2cc996660ef6d95f",
       "executable": false
     },
     "tests/runtime.mjs": {

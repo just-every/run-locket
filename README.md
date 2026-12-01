@@ -102,6 +102,13 @@ checkout's actual commands and flags. The maintained pins are Node 22.20.0 and
 pnpm 10.12.4. Read `RUN-LOCALLY.md` for data custody, deploy requirements and
 remote-transfer support.
 
+## Maintain a company copy
+
+Use the [adapted installation guide](docs/adapted-installations.md) to onboard a
+second person, check a fresh restore with the same roles and rehearse a seed
+release merge. The [Brightpath Physio example](examples/brightpath-physio/README.md)
+shows those steps for a four-clinic business.
+
 ## What Locket does
 
 Locket keeps a small business's commercial agreements: requests with their

@@ -8,6 +8,7 @@ import { resolve, join } from "node:path";
 import { tmpdir } from "node:os";
 import { createServer } from "node:net";
 import { randomUUID } from "node:crypto";
+import { readDevKey, signInAs } from "../src/modules/operator-auth/dev/sign-in-as.mjs";
 const workspace = resolve("."),
   parent = await mkdtemp(join(tmpdir(), "locket-portable-")),
   children = new Set();
@@ -121,19 +122,11 @@ async function start(root, p) {
       });
     // Outside a browser, this test presents its installation's private dev
     // key and enters as the owner, as RER_OPEN does; local mail is suppressed.
-    const key = (await readFile(join(root, '.rer/local/dev-key.env'), 'utf8'))
-      .match(/^RER_DEV_KEY=([A-Za-z0-9_-]+)/m)?.[1];
-    assert.ok(key, "Setup created this installation's private dev key");
-    const entered = await fetch(`${origin}/auth/dev/enter?as=owner`, {
-      redirect: "manual",
-      headers: { "x-rer-dev-key": key },
-    });
-    assert.equal(entered.status, 303, await entered.text());
-    cookie = entered.headers
-      .getSetCookie()
-      .map((x) => x.split(";")[0])
-      .join("; ");
+    const key = await readDevKey(root);
+    const enter = async as => (await signInAs({ origin, key, as })).header;
+    cookie = await enter('owner');
     return {
+      enter,
       request,
       sessionCookie: () => cookie,
       async cmd(type, payload) {
@@ -168,6 +161,21 @@ try {
   // NOTIFY-001: personal channels, read state and honest delivery outcomes travel in the whole installation archive.
   await running.cmd('notification.preferences', { inApp: true, email: true, digest: false, timezone: 'America/Chicago' })
   const state = async () => (await running.request('/api/locket/state')).json()
+  const requesterEmail = 'requester@example.test'
+  const invitation = await running.request('/auth/invite', 'POST', { email: requesterEmail, displayName: 'Portable requester', role: 'member' })
+  assert.equal(invitation.status, 202)
+  const requester = (await state()).operators.find(operator => operator.email === requesterEmail)
+  await running.cmd('role.set', { operatorId: requester.id, role: 'requester' })
+  const oldRequesterSession = await running.enter(requesterEmail)
+  async function checkRequester(session) {
+    const response = await running.request('/api/locket/state', 'GET', undefined, session)
+    assert.equal(response.status, 200)
+    const { actor } = await response.json()
+    assert.equal(actor.id, requester.id)
+    assert.equal(actor.role, 'requester')
+    assert.equal((await running.request('/api/locket/export', 'GET', undefined, session)).status, 403)
+  }
+  await checkRequester(oldRequesterSession)
   const tpl = await running.cmd('template.create', { name: 'NDA', type: 'nda', body: 'NDA with {{counterparty}}.\n[[clause:term]]', fields: [], clauses: [{ key: 'term', title: 'Term', variants: [{ id: 'two', label: '2 years', text: 'Obligations last 2 years.' }] }] })
   await running.cmd('template.decide', { versionId: tpl.versionId, decision: 'approve' })
   const created = await running.cmd('request.create', { title: 'Portable NDA', type: 'nda', party: { name: 'Portable Co', kind: 'partner' }, value: '1000', templateVersionId: tpl.versionId })
@@ -218,6 +226,8 @@ try {
   await command(destination, ['setup', '--owner-email', 'owner@example.test', '--port', String(p2), '--non-interactive', '--no-queue'])
   running = await start(destination, p2)
   assert.equal((await running.request('/api/locket/state', 'GET', undefined, oldSession)).status, 401, 'restored operator evidence does not restore the source session')
+  assert.equal((await running.request('/api/locket/state', 'GET', undefined, oldRequesterSession)).status, 401)
+  await checkRequester(await running.enter(requesterEmail))
   const after = await (await running.request('/api/locket/export')).json()
   const ids = rows => [...rows].sort((x, y) => String(x.id ?? x.operator_id ?? x.agreement_id).localeCompare(String(y.id ?? y.operator_id ?? y.agreement_id)))
   for (const table of Object.keys(before.records)) assert.deepEqual(ids(after.records[table]), ids(before.records[table]), `${table.startsWith('lk_notification') || table === 'lk_person_preferences' ? 'NOTIFY-001 ' : ''}${table} restored exactly`)

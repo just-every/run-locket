@@ -39,3 +39,36 @@ index 6bb5f30..e811a80 100644
        ) : rows.length === 0 ? <p className="lk-empty">No agreement you can access matches.</p> : (
          <div className="lk-board" style={{ '--lk-columns': shown.length } as React.CSSProperties}>
            {shown.map(c => {
+diff --git a/src/ui/shell.tsx b/src/ui/shell.tsx
+index 609100f..8167cbd 100644
+--- a/src/ui/shell.tsx
++++ b/src/ui/shell.tsx
+@@ -51,11 +51,11 @@ export function Shell({ active, board, crumb, state, query, onQuery, onSignOut,
+     <SlotContext.Provider value={{ tools, agent }}>
+       <div className="lk-app">
+         <header className="lk-top">
+-          <a className="lk-brand" href="#agreements"><img src="/brand/mark.svg" alt="" /><span data-rer-name>Locket</span></a>
++          <a className="lk-brand" href="#agreements"><img src="/brand/mark.svg" alt="" /><span data-rer-name>Brightpath Physio</span></a>
+           <div className="lk-crumb">{crumb}</div>
+           <div className="lk-top-tools" ref={setTools} />
+         </header>
+-        <nav className="lk-rail" aria-label="Locket">
++        <nav className="lk-rail" aria-label="Brightpath Physio">
+           {sections.map(s => (
+             <Tooltip key={s.id} label={'Open '+s.title}><a aria-label={s.title} href={`#${s.id}`} className={s.id === active ? 'lk-active' : undefined} aria-current={s.id === active ? 'page' : undefined}>
+               <Icon name={s.icon} /><span>{s.title}</span>
+diff --git a/src/ui/style/controls.css b/src/ui/style/controls.css
+index e48d5e9..51502ee 100644
+--- a/src/ui/style/controls.css
++++ b/src/ui/style/controls.css
+@@ -2,8 +2,8 @@
+ .lk-app button, .lk-app .lk-button { font: 600 14.5px/1 var(--lk-font); color: var(--lk-ink); background: var(--lk-surface); border: 1px solid #D3D5DB; border-radius: 12px; padding: 0 18px; min-height: 42px; cursor: pointer; text-decoration: none; display: inline-flex; align-items: center; justify-content: center; gap: 8px; white-space: nowrap; }
+ .lk-app button:hover, .lk-app .lk-button:hover { border-color: var(--lk-ink-2); }
+ .lk-app button:disabled { opacity: .55; cursor: progress; }
+-.lk-app .lk-primary { background: var(--lk-ink); border-color: var(--lk-ink); color: #fff; }
+-.lk-app .lk-primary:hover { background: #2A2B30; border-color: #2A2B30; }
++.lk-app .lk-primary { background: var(--rer-accent); border-color: var(--rer-accent); color: var(--rer-accent-text); }
++.lk-app .lk-primary:hover { background: #104A4D; border-color: #104A4D; }
+ .lk-app .lk-gradient { background: var(--lk-gradient); border: 0; color: #fff; padding: 0 22px; min-height: 42px; font-weight: 700; }
+ .lk-app .lk-gradient:hover { filter: brightness(1.06); }
+ .lk-app .lk-small { min-height: 34px; padding: 0 14px; font-size: 13.5px; border-radius: 10px; }

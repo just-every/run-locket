@@ -10,25 +10,28 @@ keep patient information out of the rehearsal.
 From a clean company checkout, run
 `git apply --check examples/brightpath-physio/brand.patch`, then
 `git apply examples/brightpath-physio/brand.patch` before first setup. The
-patch sets the setup name, the installed theme's teal accent and the empty
-Agreements page's wording. The wording is a local edit because the empty state
-has no copy setting. Review the three changed files and commit them on your
-own branch. In local dev, check the Lobby and the empty Agreements page before
-adding a record.
+patch sets the setup name, the Lobby and workspace's teal accent, the
+workspace header and the empty Agreements page's wording. The workspace
+header, button styling and empty-state wording are source edits in this
+example. Review and stage the source edits, then follow the
+[edition lock steps](../../docs/adapted-installations.md#merge-the-next-seed-release)
+before committing on your company branch.
 
-Use a fictional owner such as `operations@brightpath.example`. Finish setup,
-then invite Maya Shah (`maya@brightpath.example`) as **Requester** from
+Follow the [local install steps](../../README.md#run-it-locally) with a
+fictional owner such as `operations@brightpath.example`. Check the Lobby
+and the empty Agreements page, then invite Maya Shah
+(`maya@brightpath.example`) as **Requester** from
 **Activity → People and access**. In local dev, switch to Maya through the
 local sign-in page and accept the invitation. Return as the owner in a separate
 browser profile before making the settings below.
 
 ## Clinic metadata and purchasing
 
-1. In **Library → Custom agreement fields**, create **Clinic site** as a
+1. In **Library → Custom metadata fields**, create **Clinic site** as a
    pick list for **Supplier** agreements. Enter City Centre, Headingley,
    Horsforth and Roundhay, one per line. Allow Owner and Requester to edit,
    and require it at the Draft stage.
-2. In **Agreements → Request queue → Intake audiences**, create a group
+2. In **Agreements → Request queue → Intake groups and departments**, create a group
    called **Clinic purchasing** with the active owner and Maya. Under
    **Assignment and service levels**, choose Supplier, set Clinic purchasing
    as the team and the owner as lead, and set three business days. This gives
@@ -45,3 +48,22 @@ browser profile before making the settings below.
    complete JSON archive is unavailable. Requester is an operational role,
    with request and version writes, so use Viewer for staff who only need
    read access.
+
+## Rehearse the handover
+
+Use the [adapted installation guide](../../docs/adapted-installations.md) with
+the Brightpath settings above. Check that Maya can resume requesting supplier
+work after restore, that a restricted agreement is still absent for her, and
+that a new request gets the three-day service level. Keep a copy of the
+supplier draft and compare it with the restored download.
+
+The rehearsal restored a populated v0.1.4 copy and merged v0.1.5 with the
+Brightpath source changes intact. The tags have the same migrations. The
+metadata changes in the release and the regenerated source lock merged
+cleanly. In a separate Git rehearsal, setting a company version in
+`package.json` conflicted with both the release version and
+`sources.lock.json`. Taking the upstream version and regenerating the lock
+resolved both conflicts. After the upgrade, Maya opened the original PDF and
+created another Horsforth request under the same three-day rule. A separate
+test-only migration added a title index to the restored database. The migration
+ledger recorded it and the same role, workflow and document checks passed.
