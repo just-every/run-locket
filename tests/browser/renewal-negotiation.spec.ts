@@ -4,7 +4,7 @@ import { accountingBindings, accountingFake, renewalBriefFixture } from '../api/
 
 test.use({ ignoreHTTPSErrors:true, locale:'en-US', timezoneId:'America/New_York' })
 
-test('AGENT-004 records and reviews a counteroffer and opens the linked amendment on a phone',async({page})=>{
+test('AGENT-004 reviews the opening offer and counter, records manual sending and opens the amendment on a phone',async({page})=>{
  const product=await productPage(page,{width:390,bindings:{...accountingBindings,TEST_NOW:String(Date.parse('2026-10-17T14:00:00Z'))},outboundResponse:accountingFake([])})
  const {h,origin,command}=product
  const section=page.getByRole('region',{name:'Renewal negotiation',exact:true})
@@ -35,6 +35,16 @@ test('AGENT-004 records and reviews a counteroffer and opens the linked amendmen
   await section.getByRole('checkbox',{name:/Keep SLA/}).check()
   await submit('Save negotiation mandate')
 
+  await section.getByText('Prepare an opening offer',{exact:true}).click()
+  await expect(section.getByLabel('Opening term (months)')).toHaveValue('24')
+  await submit('Draft opening offer')
+  let round=section.getByRole('article',{name:'Negotiation round 1'})
+  await expect(round).toContainText('USD 95000.00 per year for 24 months')
+  await round.getByLabel('Response decision').selectOption('approve')
+  await submit('Record response decision')
+  await round.getByLabel('Sending excerpt or reference').fill('Sent the approved opening offer by email.')
+  await submit('Record manual sending')
+
   await section.getByText('Record a counteroffer',{exact:true}).click()
   await section.getByLabel('Counteroffer annual price (USD)').fill('97000')
   await section.getByLabel('Counteroffer term (months)').fill('24')
@@ -43,9 +53,12 @@ test('AGENT-004 records and reviews a counteroffer and opens the linked amendmen
   await submit('Assess counteroffer')
   await expect(section).toContainText('Response needs approval')
   await expect(section).toContainText('$96,000 USD per year for 24 months')
-  await section.getByLabel('Response decision').selectOption('approve')
+  round=section.getByRole('article',{name:'Negotiation round 2'})
+  await round.getByLabel('Response decision').selectOption('approve')
   await submit('Record response decision')
-  await section.getByLabel('Acceptance excerpt or reference').fill('Supplier confirms the approved response by email.')
+  await round.getByLabel('Sending excerpt or reference').fill('Sent the approved response by email.')
+  await submit('Record manual sending')
+  await round.getByLabel('Acceptance excerpt or reference').fill('Supplier confirms the approved response by email.')
   await submit('Record accepted offer and draft amendment')
   await expect(section).toContainText('Accepted approved response')
   expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1)).toBe(true)

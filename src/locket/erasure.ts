@@ -60,6 +60,8 @@ const erase:Handler=async(c,p)=>{
    sets.push("status='cancelled'","stop_kind='recipient_erased'")
    writes.push(sql("DELETE FROM lk_remediation_occurrences WHERE request_id=? AND status='pending'",patch.id))
   }
+  if(patch.table==='lk_renewal_rounds'&&('message_draft' in patch.after))
+   sets.push("status=CASE WHEN status IN ('pending','approved') THEN 'rejected' ELSE status END")
   if(patch.table==='lk_notice_plans')sets.push("status=CASE WHEN status='scheduled' THEN 'erased' ELSE status END")
   if(patch.table==='lk_notice_dispatches')sets.push("status=CASE WHEN status='pending' THEN 'cancelled' ELSE status END")
   writes.push(sql(`UPDATE ${patch.table} SET ${sets.join(',')} WHERE id=?`,...entries.map(([,v])=>v),patch.id));changedRecords++

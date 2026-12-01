@@ -70,17 +70,30 @@ export function canSee(actor: Actor, agreement: Visible, grants: Set<string>): b
 export function agreementAccessSql(id:string, alias='a'):Sql{
  // Bind actor and clock once so multi-source guarded commands stay within D1 parameter limits.
  const role=roleSql.replace('?', 'access_actor.operator_id')
- const predicate=`((${role}) IN ('owner','counsel') OR (
-   (${alias}.restricted=0 OR ${alias}.requester_id=access_actor.operator_id OR ${alias}.owner_id=access_actor.operator_id OR EXISTS(SELECT 1 FROM lk_access explicit WHERE explicit.agreement_id=${alias}.id AND explicit.operator_id=access_actor.operator_id))
-   AND (EXISTS(SELECT 1 FROM lk_access_exceptions exception WHERE exception.agreement_id=${alias}.id AND exception.operator_id=access_actor.operator_id AND exception.expires_at>access_actor.checked_at) OR ((NOT EXISTS(SELECT 1 FROM lk_agreement_groups ag WHERE ag.agreement_id=${alias}.id) OR EXISTS(SELECT 1 FROM lk_agreement_groups ag JOIN lk_intake_members gm ON gm.audience_id=ag.audience_id WHERE ag.agreement_id=${alias}.id AND gm.operator_id=access_actor.operator_id))
-   AND (NOT EXISTS(SELECT 1 FROM lk_repository_policy p WHERE p.id='installation' AND p.enabled=1)
-     OR EXISTS(SELECT 1 FROM lk_repository_policy p,json_each(p.grants) g
-       JOIN lk_intake_members member ON member.audience_id=json_extract(g.value,'$.audienceId')
-       WHERE p.id='installation' AND p.enabled=1 AND member.operator_id=access_actor.operator_id
-         AND EXISTS(SELECT 1 FROM json_each(json_extract(g.value,'$.types')) type WHERE type.value=${alias}.type)
-         AND (json_array_length(json_extract(g.value,'$.departmentIds'))=0 OR EXISTS(SELECT 1 FROM json_each(json_extract(g.value,'$.departmentIds')) department
-           WHERE department.value=COALESCE((SELECT d.department_id FROM lk_agreement_departments d WHERE d.agreement_id=${alias}.id),(SELECT json_extract(f.answers,'$.department') FROM lk_request_forms f WHERE f.agreement_id=${alias}.id))))))))))`
- return sql(`EXISTS(SELECT 1 FROM (SELECT ? AS operator_id, ? AS checked_at) access_actor WHERE ${predicate})`,id,Date.now())
+ const predicate=`CASE
+   WHEN (${role}) IN ('owner','counsel') THEN 1
+   WHEN source.restricted<>0 AND source.requester_id<>access_actor.operator_id AND source.owner_id<>access_actor.operator_id
+     AND NOT EXISTS(SELECT 1 FROM lk_access explicit WHERE explicit.agreement_id=source.id AND explicit.operator_id=access_actor.operator_id) THEN 0
+   WHEN EXISTS(SELECT 1 FROM lk_access_exceptions exception WHERE exception.agreement_id=source.id AND exception.operator_id=access_actor.operator_id AND exception.expires_at>access_actor.checked_at) THEN 1
+   WHEN EXISTS(SELECT 1 FROM lk_agreement_groups ag WHERE ag.agreement_id=source.id)
+     AND NOT EXISTS(SELECT 1 FROM lk_agreement_groups ag JOIN lk_intake_members gm ON gm.audience_id=ag.audience_id WHERE ag.agreement_id=source.id AND gm.operator_id=access_actor.operator_id) THEN 0
+   WHEN NOT EXISTS(SELECT 1 FROM lk_repository_policy p WHERE p.id='installation' AND p.enabled=1) THEN 1
+   ELSE EXISTS(SELECT 1 FROM lk_repository_policy p JOIN json_each(p.grants) g
+     JOIN lk_intake_members member ON member.audience_id=json_extract(g.value,'$.audienceId')
+     JOIN json_each(json_extract(g.value,'$.types')) type ON type.value=source.type
+     LEFT JOIN json_each(json_extract(g.value,'$.departmentIds')) department
+       ON department.value=COALESCE((SELECT d.department_id FROM lk_agreement_departments d WHERE d.agreement_id=source.id),
+         (SELECT json_extract(f.answers,'$.department') FROM lk_request_forms f WHERE f.agreement_id=source.id))
+     WHERE p.id='installation' AND p.enabled=1 AND member.operator_id=access_actor.operator_id
+       AND (json_array_length(json_extract(g.value,'$.departmentIds'))=0 OR department.value IS NOT NULL))
+   END`
+ // For a negotiated amendment, all reviewed sources remain part of its access boundary.
+ return sql(`EXISTS(SELECT 1 FROM (SELECT ? AS operator_id, ? AS checked_at) access_actor
+   WHERE NOT EXISTS(SELECT 1 FROM lk_agreements source
+     WHERE (source.id=${alias}.id OR source.id IN (SELECT source_id FROM lk_renewal_amendment_sources WHERE agreement_id=${alias}.id))
+       AND NOT ${predicate})
+   AND NOT EXISTS(SELECT 1 FROM lk_renewal_amendment_sources inherited
+     WHERE inherited.agreement_id=${alias}.id AND NOT EXISTS(SELECT 1 FROM lk_agreements source WHERE source.id=inherited.source_id)))`,id,Date.now())
 }
 /** Same configured policy for a new agreement before its insert exists. */
 export function newAgreementPolicySql(id:string,type:string,department:string):Sql{

@@ -4,7 +4,7 @@ import { file, pdf } from './files.mjs'
 import { installation } from './harness.mjs'
 import { accountingBindings, accountingFake, renewalBriefFixture } from './renewal-brief-fixture.mjs'
 
-test('AGENT-004 reviews in-range renewal counters, escalates outside the mandate and carries an accepted offer through manual execution', async t => {
+test('AGENT-004 approves and tracks sending for an opening offer and counter, escalates outside the mandate and carries an accepted offer through manual execution', async t => {
  const h=await installation({
   bindings:{...accountingBindings,TEST_NOW:String(Date.parse('2026-10-17T14:00:00Z'))},
   outboundResponse:accountingFake([]),
@@ -39,10 +39,33 @@ test('AGENT-004 reviews in-range renewal counters, escalates outside the mandate
  const mandate=await maker.command('renewal.mandate.set',limits)
  const scope={briefId:latest.id,mandateId:mandate.id}
  const counter={...scope,annualPrice:'97000',termMonths:24,clauseChoices:{sla:'protected'},counterReference:'Supplier email 1 offers $97,000 annually for 24 months with 99.9% availability.'}
- const pending=await maker.command('renewal.counter.record',counter)
+ const openingPayload={...scope,termMonths:24,clauseChoices:{sla:'protected'}}
+ await maker.command('renewal.offer.propose',{...openingPayload,termMonths:12},{error:'INVALID'})
+ await maker.command('renewal.offer.propose',{...openingPayload,clauseChoices:{sla:'reduced'}},{error:'INVALID'})
+ const opening=await maker.command('renewal.offer.propose',openingPayload)
+ const openingReview={...scope,roundId:opening.id,decision:'approve'}
+ const openingSent={...scope,roundId:opening.id,sentReference:'Supplier email thread, opening offer sent.'}
+ const openingRound=(await maker.state()).renewalRounds.find(r=>r.id===opening.id)
+ assert.equal(openingRound.kind,'opening')
+ assert.equal(openingRound.status,'pending')
+ assert.match(openingRound.message_draft,/USD 95000\.00 per year for 24 months/)
+ assert.ok(openingRound.message_draft.includes(wording))
+ assert.equal(openingRound.sent_at,null)
+ await maker.command('renewal.response.sent',openingSent,{error:'ROUND_STATUS'})
+ await maker.command('renewal.response.review',openingReview)
+ await maker.command('renewal.counter.record',{...counter,previousRoundId:opening.id},{error:'SENDING_REQUIRED'})
+ const mailCount=h.mails.length
+ const sentId=crypto.randomUUID()
+ const sent=await maker.command('renewal.response.sent',openingSent,{commandId:sentId})
+ assert.deepEqual(await maker.command('renewal.response.sent',openingSent,{commandId:sentId}),sent)
+ await maker.command('renewal.response.sent',openingSent,{error:'ALREADY_SENT'})
+ assert.equal(h.mails.length,mailCount)
+
+ const pending=await maker.command('renewal.counter.record',{...counter,previousRoundId:opening.id})
  assert.equal(pending.status,'pending')
  let state=await maker.state(),round=state.renewalRounds.find(r=>r.id===pending.id)
  assert.deepEqual(JSON.parse(round.response),{annualPriceCents:9600000,termMonths:24,clauseChoices:{sla:'protected'}})
+ assert.match(round.message_draft,/USD 96000\.00 per year for 24 months/)
  assert.equal(round.reviewed_by,null)
  assert.equal(state.agreements.filter(a=>a.parent_id===source.id&&a.status==='draft').length,0)
  assert.equal((await other.state()).renewalMandates.length,0)
@@ -59,6 +82,7 @@ test('AGENT-004 reviews in-range renewal counters, escalates outside the mandate
  assert.equal(escalated.status,'escalated')
  round=(await maker.state()).renewalRounds.find(r=>r.id===escalated.id)
  assert.equal(round.response,null)
+ assert.equal(round.message_draft,null)
  assert.deepEqual(JSON.parse(round.escalation),[
   'Annual price exceeds the walk-away limit.','Term length is outside the mandate.','Wording for Availability is outside the mandate.',
  ])
@@ -69,6 +93,8 @@ test('AGENT-004 reviews in-range renewal counters, escalates outside the mandate
  await maker.command('renewal.response.review',{...review,roundId:pending.id},{error:'STALE'})
  await maker.command('renewal.response.review',{...review,roundId:final.id})
  const accepted={...accept,roundId:final.id}
+ await maker.command('renewal.offer.accept',accepted,{error:'SENDING_REQUIRED'})
+ await maker.command('renewal.response.sent',{...scope,roundId:final.id,sentReference:'Supplier email thread, approved counter-response sent.'})
  const commandId=crypto.randomUUID()
  const opened=await maker.command('renewal.offer.accept',accepted,{commandId})
  assert.deepEqual(await maker.command('renewal.offer.accept',accepted,{commandId}),opened)
@@ -92,6 +118,10 @@ test('AGENT-004 reviews in-range renewal counters, escalates outside the mandate
  assert.equal((await current()).value_cents,baseline.value_cents)
  assert.ok(!(await other.state()).agreements.some(a=>a.id===draft.id))
 
+ await h.owner.command('access.set',{agreementId:familyAmendment.id,operatorId:other.id,grant:'revoke'})
+ await h.owner.command('access.set',{agreementId:draft.id,operatorId:other.id,grant:'grant'})
+ assert.ok(!(await other.state()).agreements.some(a=>a.id===draft.id))
+
  const agreementId=draft.id,signers=[{name:'Supplier signer',email:'synthetic-signer@example.test'}]
  const revision=async()=>(await h.owner.state()).agreements.find(a=>a.id===agreementId).version
  await h.owner.command('package.prepare',{agreementId,version:await revision(),provider:'paper',recipients:signers.map(s=>({...s,action:'sign'}))},{error:'STATUS'})
@@ -102,6 +132,7 @@ test('AGENT-004 reviews in-range renewal counters, escalates outside the mandate
  await h.owner.command('agreement.submit',{agreementId,version:await revision()})
  await h.owner.command('approval.decide',{agreementId,version:await revision(),versionId:version.id,kind:'commercial',decision:'approved'})
  const packet=await h.owner.command('package.prepare',{agreementId,version:await revision(),provider:'paper',recipients:signers.map(s=>({...s,action:'sign'}))})
+ assert.equal((await other.request('/api/locket/files/'+packet.pdfArtifactId)).status,404)
  const packagePdf=Buffer.from(await (await h.owner.request('/api/locket/files/'+packet.pdfArtifactId)).arrayBuffer())
  const envelopeId='manual-renewal-amendment'
  await h.owner.command('package.sent',{agreementId,version:await revision(),packageId:packet.packageId,envelopeId})
@@ -118,5 +149,7 @@ test('AGENT-004 reviews in-range renewal counters, escalates outside the mandate
  assert.ok(family.governing.some(p=>p.term.value==='96000.00'&&p.source.id===agreementId&&!p.stale))
  const archive=await (await h.owner.request('/api/locket/export')).json()
  assert.equal(archive.records.lk_renewal_mandates[0].id,mandate.id)
+ assert.equal(archive.records.lk_renewal_rounds.find(r=>r.id===opening.id).sent_reference,openingSent.sentReference)
+ assert.ok(archive.records.lk_renewal_amendment_sources.some(row=>row.agreement_id===draft.id&&row.source_id===familyAmendment.id))
  assert.equal(archive.records.lk_renewal_rounds.find(r=>r.id===final.id).amendment_id,agreementId)
 })

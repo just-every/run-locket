@@ -46,7 +46,9 @@ export function RenewalNegotiation({state,a,brief,locket,active}:Props) {
     <p>Annual target {money(mandate.target_cents)} USD · Walk-away {money(mandate.maximum_cents)} USD · Term {mandate.minimum_months}–{mandate.maximum_months} months</p>
     {template&&<MandatedClauses clauses={template.clauses} limits={parse(mandate.clause_limits)}/>}
     {editable&&template?.status!=='approved'&&<p>Choose a currently approved template in a revised mandate.</p>}
+    {editable&&template?.status==='approved'&&!rounds.length&&<OpeningOfferForm brief={brief} mandate={mandate} template={template} locket={locket}/>}
     {editable&&template?.status==='approved'&&rounds[0]?.status!=='pending'&&
+     !(rounds[0]?.kind==='opening'&&rounds[0].status==='approved'&&!rounds[0].sent_at)&&
      <CounterForm key={rounds[0]?.id??mandate.id} brief={brief} mandate={mandate} previous={rounds[0]} template={template} locket={locket}/>}
     {rounds.map((round,index)=><NegotiationRound key={round.id} {...{state,a,brief,locket,mandate,round,template}}
      reviewable={editable&&index===0} templateApproved={template?.status==='approved'}/>)}
@@ -83,12 +85,31 @@ function MandatedClauses({clauses,limits}:{clauses:RenewalClause[];limits:Record
  return clauses.length>0&&<ul aria-label="Mandated clause positions">{clauses.map(c=><li key={c.key}>{c.title} · {c.variants.filter(v=>limits[c.key]?.includes(v.id)).map(v=>v.label).join(', ')}</li>)}</ul>
 }
 
+function OpeningOfferForm({brief,mandate,template,locket}:{brief:Row;mandate:Row;template:Template;locket:Locket}) {
+ const limits=parse<Record<string,string[]>>(mandate.clause_limits)
+ return <details>
+  <summary>Prepare an opening offer</summary>
+  <Form busy={locket.busy} submit="Draft opening offer" onSubmit={data=>void locket.run('renewal.offer.propose',{
+   briefId:brief.id,mandateId:mandate.id,termMonths:Number(value(data,'term')),
+   clauseChoices:Object.fromEntries(template.clauses.map(clause=>[clause.key,value(data,'opening-'+clause.key)])),
+  })}>
+   <p>Opening annual price {money(mandate.target_cents)} USD.</p>
+   <Field label="Opening term (months)"><input name="term" type="number" min={mandate.minimum_months} max={mandate.maximum_months} step="1" defaultValue={mandate.minimum_months} required/></Field>
+   {template.clauses.map(clause=><Field key={clause.key} label={'Opening position for '+clause.title}>
+    <select name={'opening-'+clause.key} required>
+     {clause.variants.filter(variant=>limits[clause.key].includes(variant.id)).map(variant=><option key={variant.id} value={variant.id}>{variant.label}</option>)}
+    </select>
+   </Field>)}
+  </Form>
+ </details>
+}
+
 function CounterForm({brief,mandate,previous,template,locket}:{brief:Row;mandate:Row;previous:Row|undefined;template:Template;locket:Locket}) {
  return <details>
   <summary>Record a counteroffer</summary>
   <Form busy={locket.busy} submit="Assess counteroffer" onSubmit={data=>void locket.run('renewal.counter.record',{
    briefId:brief.id,mandateId:mandate.id,previousRoundId:previous?.id??null,annualPrice:value(data,'price'),
-   termMonths:Number(value(data,'term')),counterReference:value(data,'reference'),
+   termMonths:Number(value(data,'term')),counterReference:value(data,'reference'),additionalChanges:data.get('additionalChanges')==='on',
    clauseChoices:Object.fromEntries(template.clauses.map(c=>[c.key,c.variants[Number(value(data,'choice-'+c.key))]?.id??null])),
   })}>
    <Field label="Counteroffer annual price (USD)"><input name="price" type="number" min="0" step="0.01" required/></Field>
@@ -100,6 +121,7 @@ function CounterForm({brief,mandate,previous,template,locket}:{brief:Row;mandate
      <option value="-1">Other wording</option>
     </select>
    </Field>)}
+   <label><input type="checkbox" name="additionalChanges"/> The counteroffer includes additional changes outside the listed terms.</label>
    <Field label="Counteroffer excerpt or reference" hint="Include any wording that differs from the template."><textarea name="reference" required maxLength={4000}/></Field>
   </Form>
  </details>
@@ -118,15 +140,16 @@ function NegotiationRound({state,brief,locket,mandate,round,template,reviewable,
  mandate:Row;round:Row;template:Template|undefined;reviewable:boolean;templateApproved:boolean
 }) {
  const payload={briefId:brief.id,mandateId:mandate.id,roundId:round.id}
- const counter=parse<RenewalOffer>(round.counteroffer),response=parse<RenewalOffer|null>(round.response)
+ const counter=parse<RenewalOffer|null>(round.counteroffer),response=parse<RenewalOffer|null>(round.response)
  const clauses=template?.clauses??[]
  const amendment=state.agreements.find(draft=>draft.id===round.amendment_id)
  return <article className="lk-card" aria-label={`Negotiation round ${round.number}`}>
   <h5>Round {round.number} <Badge value={round.status} label={round.status==='pending'?'Response needs approval':round.status==='escalated'?'Escalated to decision-maker':undefined} tone={round.status==='escalated'?'warn':undefined}/></h5>
-  <p>Counteroffer recorded by {personName(state,round.recorded_by)} <When at={round.recorded_at}/></p>
-  <OfferTerms offer={counter} clauses={clauses}/><blockquote>{round.counter_reference}</blockquote>
+  <p>{round.kind==='opening'?'Opening offer prepared':'Counteroffer recorded'} by {personName(state,round.recorded_by)} <When at={round.recorded_at}/></p>
+  {counter&&<><OfferTerms offer={counter} clauses={clauses}/><blockquote>{round.counter_reference}</blockquote></>}
   {round.status==='escalated'&&<ul>{parse<string[]>(round.escalation).map((reason,i)=><li key={i}>{reason}</li>)}</ul>}
-  {response&&<><strong>Proposed response</strong><OfferTerms offer={response} clauses={clauses}/></>}
+  {response&&<><strong>{round.kind==='opening'?'Proposed opening offer':'Proposed response'}</strong><OfferTerms offer={response} clauses={clauses}/></>}
+  {round.message_draft&&<><p>Draft message</p><blockquote className="lk-document">{round.message_draft}</blockquote></>}
   {round.reviewed_at!==null&&<p>Reviewed by {personName(state,round.reviewed_by)} <When at={round.reviewed_at}/>{round.review_reason&&<> · {round.review_reason}</>}</p>}
   {reviewable&&round.status==='pending'&&<Form busy={locket.busy} submit="Record response decision" onSubmit={data=>void locket.run('renewal.response.review',{
    ...payload,decision:value(data,'decision'),reason:value(data,'reason'),
@@ -137,7 +160,14 @@ function NegotiationRound({state,brief,locket,mandate,round,template,reviewable,
    </select></Field>
    <Field label="Decision reason" hint="Required when rejecting the response."><textarea name="reason" maxLength={2000}/></Field>
   </Form>}
-  {reviewable&&templateApproved&&round.status==='approved'&&response&&<AcceptanceForm state={state} locket={locket} payload={payload} counter={counter} response={response}/>}
+  {round.sent_at&&<p>Manual sending recorded by {personName(state,round.sent_by)} <When at={round.sent_at}/> · {round.sent_reference}</p>}
+  {reviewable&&templateApproved&&round.status==='approved'&&!round.sent_at&&<Form busy={locket.busy} submit="Record manual sending" onSubmit={data=>void locket.run('renewal.response.sent',{
+   ...payload,sentReference:value(data,'sentReference'),
+  })}>
+   <Field label="Sending excerpt or reference" hint="Send the approved message outside Locket and record the sent item here."><textarea name="sentReference" required maxLength={4000}/></Field>
+  </Form>}
+  {reviewable&&templateApproved&&round.status==='approved'&&response&&(counter||round.sent_at)&&
+   <AcceptanceForm key={round.id+'-'+Boolean(round.sent_at)} state={state} locket={locket} payload={payload} counter={counter} response={response} responseSent={Boolean(round.sent_at)}/>}
   {round.status==='accepted'&&<>
    <strong>Accepted {round.accepted_offer==='response'?'approved response':'counteroffer'}</strong>
    <p>Recorded by {personName(state,round.accepted_by)} <When at={round.accepted_at}/> · {round.acceptance_reference}</p>
@@ -146,11 +176,11 @@ function NegotiationRound({state,brief,locket,mandate,round,template,reviewable,
  </article>
 }
 
-function AcceptanceForm({state,locket,payload,counter,response}:{state:LocketState;locket:Locket;payload:Record<string,string>;counter:RenewalOffer;response:RenewalOffer}) {
+function AcceptanceForm({state,locket,payload,counter,response,responseSent}:{state:LocketState;locket:Locket;payload:Record<string,string>;counter:RenewalOffer|null;response:RenewalOffer;responseSent:boolean}) {
  const forms=state.intakeForms.filter(f=>f.canLaunch&&f.published?.definition.type==='amendment')
- const [formId,setFormId]=useState(forms[0]?.id??''),[answers,setAnswers]=useState<IntakeAnswers>({}),[offer,setOffer]=useState('response')
+ const [formId,setFormId]=useState(forms[0]?.id??''),[answers,setAnswers]=useState<IntakeAnswers>({}),[offer,setOffer]=useState(responseSent?'response':'counteroffer')
  const form=forms.find(f=>f.id===formId)?.published
- const terms=offer==='response'?response:counter
+ const terms=offer==='counteroffer'&&counter?counter:response
  const fields=form?formVisibleFields(form.definition,{...answers,value:(terms.annualPriceCents/100).toFixed(2)}):[]
  const custom=customFieldsFor(state,'amendment')
  return <Form busy={locket.busy} submit="Record accepted offer and draft amendment" onSubmit={async data=>{
@@ -160,8 +190,8 @@ function AcceptanceForm({state,locket,payload,counter,response}:{state:LocketSta
   })
  }}>
   <Field label="Accepted offer"><select value={offer} onChange={e=>setOffer(e.target.value)}>
-   <option value="response">Approved response · {money(response.annualPriceCents)} USD</option>
-   <option value="counteroffer">Recorded counteroffer · {money(counter.annualPriceCents)} USD</option>
+   {responseSent&&<option value="response">Approved and sent proposal · {money(response.annualPriceCents)} USD</option>}
+   {counter&&<option value="counteroffer">Recorded counteroffer · {money(counter.annualPriceCents)} USD</option>}
   </select></Field>
   <Field label="Acceptance excerpt or reference"><textarea name="reference" required maxLength={4000}/></Field>
   {forms.length>0&&<Field label="Amendment request form"><select value={formId} onChange={e=>{setFormId(e.target.value);setAnswers({})}}>

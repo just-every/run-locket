@@ -1,4 +1,4 @@
-import { agreementAccessSql, may, newAgreementPolicySql, roleSql } from './access'
+import { agreementAccessSql, may, newAgreementPolicySql, roleSql, visibleSetSql } from './access'
 import { agreementHandlers } from './agreements'
 import type { Ctx, Handler } from './commands'
 import { requireEntityScope } from './entities'
@@ -6,7 +6,7 @@ import { refuseErasedAddress } from './erasure-addresses'
 import { requireFamilyClear } from './family-analysis-guard'
 import { installationSettings } from './installation'
 import { lifecycle } from './lifecycle'
-import { fail, integer, json, money, object, oneOf, optionalText, parse, sql, text } from './model'
+import { bool, fail, integer, json, money, object, oneOf, optionalText, parse, sql, text } from './model'
 import { visibleAgreement } from './records'
 import { decisionBrief, reviewBriefSources } from './renewal-briefs'
 import { renewalTemplateClauses, type RenewalClause, type RenewalOffer } from './renewal-template'
@@ -29,6 +29,9 @@ interface Round {
  counteroffer: string
  response: string | null
  counter_reference: string
+ kind: 'counter'|'opening'
+ message_draft: string | null
+ sent_at: number | null
 }
 interface NegotiationTemplate {
  id: string
@@ -53,16 +56,18 @@ async function context(c:Ctx,p:Record<string,unknown>) {
  checks.push(cycleOpen)
  const maker={...c.actor,id:snapshot.decisionMakerId as string}
  const makerAccess=agreementAccessSql(maker.id)
- const makerCheck=fullFieldsCheck(maker)
- const familyCheck=sql(`EXISTS(SELECT 1 FROM oa_operators WHERE id=? AND status='active')
-  AND ${roleSql} IN ('owner','approver') AND (${makerCheck.sql})
-  AND NOT EXISTS(SELECT 1 FROM lk_agreements a WHERE a.id IN (SELECT value FROM json_each(?)) AND NOT (${makerAccess.sql}))
-  AND NOT EXISTS(SELECT 1 FROM lk_agreements a WHERE a.parent_id=? AND a.relation='amends'
-   AND a.id NOT IN (SELECT value FROM json_each(?)) AND (${makerAccess.sql}))`,
-   maker.id,maker.id,...makerCheck.params,json(sources.map(s=>s.id)),...makerAccess.params,a.id,json(sources.map(s=>s.id)),...makerAccess.params)
- if (!(await c.db.prepare(`SELECT (${familyCheck.sql}) AS current`).bind(...familyCheck.params).first<{current:number}>())?.current)
+ const sourceIds=sources.map(s=>s.id)
+ const familyChecks=[
+  sql(`EXISTS(SELECT 1 FROM oa_operators WHERE id=? AND status='active') AND ${roleSql} IN ('owner','approver')`,maker.id,maker.id),
+  fullFieldsCheck(maker),
+  visibleSetSql(maker,sourceIds),
+  sql(`NOT EXISTS(SELECT 1 FROM lk_agreements a WHERE a.parent_id=? AND a.relation='amends'
+   AND a.id NOT IN (SELECT value FROM json_each(?)) AND (${makerAccess.sql}))`,a.id,json(sourceIds),...makerAccess.params),
+ ]
+ const verified=await c.db.batch<{current:number}>(familyChecks.map(check=>c.db.prepare(`SELECT (${check.sql}) AS current`).bind(...check.params)))
+ if (verified.some(result=>!result.results[0]?.current))
   fail('STALE','The decision-maker or accessible family changed. Prepare and review a new brief.',409)
- checks.push(familyCheck)
+ checks.push(...familyChecks)
  const [renewal,terms,notices,settings]=await Promise.all([
   c.db.prepare('SELECT * FROM lk_renewals WHERE id=? AND agreement_id=?').bind(b.renewal_id,a.id).first<Record<string,any>&{id:string}>(),
   c.db.prepare("SELECT * FROM lk_terms WHERE agreement_id=? AND status='confirmed'").bind(a.id).all<{id:string}>(),
@@ -141,10 +146,48 @@ async function negotiation(c:Ctx,p:Record<string,unknown>) {
  base.checks.push(latest.check)
  return {...base,mandate,round:latest.round}
 }
+function responseDraft(reference:string,offer:RenewalOffer,clauses:RenewalClause[]) {
+ const positions=clauses.map(clause=>{
+  const variant=clause.variants.find(variant=>variant.id===offer.clauseChoices[clause.key])
+  const fields:Record<string,string>={annual_price:(offer.annualPriceCents/100).toFixed(2),term_months:String(offer.termMonths),agreement_reference:reference}
+  const wording=variant?.text.replace(/\{\{([a-z0-9_]+)\}\}/gi,(placeholder,field)=>fields[field]??placeholder)
+  return `${clause.title} — ${wording&&!wording.includes('{{')?wording:variant?.label}`
+ })
+ const annualPrice=(offer.annualPriceCents/100).toFixed(2)
+ return [
+  `For renewal of ${reference}, we propose USD ${annualPrice} per year for ${offer.termMonths} months.`,
+  ...positions,
+  'These terms are subject to approval and execution of a written amendment.',
+ ].join('\n\n')
+}
+
+const proposeOpening:Handler=async(c,p)=>{
+ const {a,b,mandate,round,checks}=await negotiation(c,p)
+ if (round) fail('ROUND_STATUS','An opening offer can only start a mandate with no recorded round.',409)
+ const template=await templateFor(c,mandate.template_version_id,a.entity_id)
+ const limits=parse<Record<string,string[]>>(mandate.clause_limits),input=object(p.clauseChoices,'clauseChoices')
+ exactClauses(template.clauses,input)
+ const clauseChoices=Object.fromEntries(template.clauses.map(clause=>{
+  const choice=text(input,clause.key,100)
+  if (!limits[clause.key].includes(choice)) fail('INVALID',`Choose a position inside the mandate for ${clause.title}.`)
+  return [clause.key,choice]
+ }))
+ const offer:RenewalOffer={annualPriceCents:mandate.target_cents,termMonths:integer(p,'termMonths',mandate.minimum_months,mandate.maximum_months),clauseChoices}
+ const id=c.commandId,draft=responseDraft(a.reference,offer,template.clauses)
+ return {allowed:may.renewalDecision,result:{id,status:'pending'},
+  checks:[...checks,template.check,...await refuseErasedAddress(c,'request.create',{draft})],
+  writes:[sql(`INSERT INTO lk_renewal_rounds
+   (id,mandate_id,agreement_id,renewal_id,deadline_at,number,counteroffer,counter_reference,response,escalation,status,recorded_by,recorded_at,kind,message_draft)
+   VALUES(?,?,?,?,?,1,'null','',?,'[]','pending',?,?,'opening',?)`,id,mandate.id,a.id,b.renewal_id,b.deadline_at,json(offer),c.actor.id,c.now,draft)],
+  audit:[{action:'renewal.offer.propose',agreementId:a.id,summary:'Drafted the opening renewal offer for human review.'}]}
+}
+
 const recordCounter:Handler=async(c,p)=>{
  const {a,b,mandate,round,checks}=await negotiation(c,p)
  if ((round?.id??null)!==(p.previousRoundId??null)) fail('STALE','Reload and review the latest negotiation round.',409)
  if (round?.status==='pending') fail('REVIEW_REQUIRED','Decide on the pending response before recording another counteroffer.',409)
+ if (round?.kind==='opening' && round.status==='approved' && round.sent_at===null)
+  fail('SENDING_REQUIRED','Record sending the approved opening offer before recording its counteroffer.',409)
  const template=await templateFor(c,mandate.template_version_id,a.entity_id)
  const limits=parse<Record<string,string[]>>(mandate.clause_limits),input=object(p.clauseChoices,'clauseChoices')
  exactClauses(template.clauses,input)
@@ -160,15 +203,18 @@ const recordCounter:Handler=async(c,p)=>{
   ...(counter.annualPriceCents>mandate.maximum_cents?['Annual price exceeds the walk-away limit.']:[]),
   ...(counter.termMonths<mandate.minimum_months||counter.termMonths>mandate.maximum_months?['Term length is outside the mandate.']:[]),
   ...template.clauses.filter(({key})=>!limits[key].some(id=>id===choices[key])).map(({title})=>`Wording for ${title} is outside the mandate.`),
+  ...(bool(p,'additionalChanges')?['The counteroffer includes additional changes outside the mandate.']:[]),
  ]
  // Split the gap between the target and an acceptable higher counter, rounding down to a cent.
  const annualPriceCents=counter.annualPriceCents<=mandate.target_cents?counter.annualPriceCents:mandate.target_cents+Math.floor((counter.annualPriceCents-mandate.target_cents)/2)
  const response:RenewalOffer|null=escalation.length?null:{...counter,annualPriceCents}
  const number=(round?.number??0)+1,id=c.commandId,status=response?'pending':'escalated'
+ const draft=response?responseDraft(a.reference,response,template.clauses):null
+ if (draft) checks.push(...await refuseErasedAddress(c,'request.create',{draft}))
  return {allowed:may.renewalDecision,result:{id,status},checks:[...checks,template.check],
   writes:[sql(`INSERT INTO lk_renewal_rounds
-   (id,mandate_id,agreement_id,renewal_id,deadline_at,number,counteroffer,counter_reference,response,escalation,status,recorded_by,recorded_at)
-   VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)`,id,mandate.id,a.id,b.renewal_id,b.deadline_at,number,json(counter),reference,response?json(response):null,json(escalation),status,c.actor.id,c.now)],
+   (id,mandate_id,agreement_id,renewal_id,deadline_at,number,counteroffer,counter_reference,response,escalation,status,recorded_by,recorded_at,message_draft)
+   VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,id,mandate.id,a.id,b.renewal_id,b.deadline_at,number,json(counter),reference,response?json(response):null,json(escalation),status,c.actor.id,c.now,draft)],
   audit:[{action:'renewal.counter.record',agreementId:a.id,summary:response?'Recorded a counteroffer and drafted a response for human review.':'Escalated a counteroffer outside the mandate to the decision-maker.'}]}
 }
 function requireRound(p:Record<string,unknown>,round:Round|null,status:Round['status']) {
@@ -184,14 +230,29 @@ const reviewResponse:Handler=async(c,p)=>{
  if (reason) checks.push(...await refuseErasedAddress(c,'request.create',{reason}))
  if (decision==='approve') checks.push((await templateFor(c,mandate.template_version_id,a.entity_id)).check)
  return {allowed:may.renewalDecision,result:{id:selected.id,status},
-  checks:[...checks,sql("EXISTS(SELECT 1 FROM lk_renewal_rounds WHERE id=? AND status='pending' AND counter_reference=?)",selected.id,selected.counter_reference)],
+  checks:[...checks,sql("EXISTS(SELECT 1 FROM lk_renewal_rounds WHERE id=? AND status='pending' AND counter_reference=? AND message_draft IS ?)",selected.id,selected.counter_reference,selected.message_draft)],
   writes:[sql('UPDATE lk_renewal_rounds SET status=?,reviewed_by=?,reviewed_at=?,review_reason=? WHERE id=?',status,c.actor.id,c.now,reason,selected.id)],
   audit:[{action:'renewal.response.'+decision,agreementId:a.id,summary:`${decision==='approve'?'Approved':'Rejected'} the exact proposed renewal response.`}]}
 }
+const recordResponseSent:Handler=async(c,p)=>{
+ const {a,mandate,round,checks}=await negotiation(c,p)
+ const selected=requireRound(p,round,'approved')
+ if (selected.sent_at!==null) fail('ALREADY_SENT','Manual sending for this response is already recorded.',409)
+ const reference=text(p,'sentReference',4000)
+ const template=await templateFor(c,mandate.template_version_id,a.entity_id)
+ return {allowed:may.renewalDecision,result:{id:selected.id,sentAt:c.now},
+  checks:[...checks,template.check,...await refuseErasedAddress(c,'request.create',{reference}),
+   sql("EXISTS(SELECT 1 FROM lk_renewal_rounds WHERE id=? AND status='approved' AND sent_at IS NULL AND message_draft IS ?)",selected.id,selected.message_draft)],
+  writes:[sql('UPDATE lk_renewal_rounds SET sent_reference=?,sent_by=?,sent_at=? WHERE id=?',reference,c.actor.id,c.now,selected.id)],
+  audit:[{action:'renewal.response.sent',agreementId:a.id,summary:'Recorded manual sending of the approved renewal response.'}]}
+}
+
 const acceptOffer:Handler=async(c,p)=>{
  const {a,b,makerId,mandate,round,checks}=await negotiation(c,p)
  const selected=requireRound(p,round,'approved')
- const choice=oneOf(p,'offer',['counteroffer','response'] as const)
+ const choice=oneOf(p,'offer',selected.kind==='opening'?['response'] as const:['counteroffer','response'] as const)
+ if (choice==='response' && selected.sent_at===null)
+  fail('SENDING_REQUIRED','Record sending the approved response before recording its acceptance.',409)
  const offer=parse<RenewalOffer>(selected[choice]),reference=text(p,'acceptanceReference',4000)
  const template=await templateFor(c,mandate.template_version_id,a.entity_id)
  const annualPrice=(offer.annualPriceCents/100).toFixed(2)
@@ -201,7 +262,7 @@ const acceptOffer:Handler=async(c,p)=>{
   fields:{annual_price:annualPrice,term_months:String(offer.termMonths),agreement_reference:a.reference},clauseChoices:offer.clauseChoices,
   formVersionId:p.formVersionId,formAnswers:p.formAnswers,customValues:p.customValues,
  }
- const erasureChecks=await refuseErasedAddress(c,'request.create',{...payload,counterReference:selected.counter_reference,acceptanceReference:reference})
+ const erasureChecks=await refuseErasedAddress(c,'request.create',{...payload,counterReference:selected.counter_reference,acceptanceReference:reference,draft:selected.message_draft})
  const out=await agreementHandlers['request.create'](c,payload)
  const result=out.result as {id:string;reference:string;versionId:string}
  const department=await c.db.prepare(`SELECT COALESCE((SELECT department_id FROM lk_agreement_departments WHERE agreement_id=?),
@@ -216,8 +277,12 @@ const acceptOffer:Handler=async(c,p)=>{
   fail('FORBIDDEN','This role needs access to amendments in the agreement’s department.',403)
  return {...out,allowed:may.renewalDecision,result:{...result,briefId:b.id,roundId:selected.id},
   checks:[...checks,...(out.checks??[]),...erasureChecks,template.check,access,
-   sql("EXISTS(SELECT 1 FROM lk_renewal_rounds WHERE id=? AND status='approved' AND counter_reference=?)",selected.id,selected.counter_reference)],
+   sql("EXISTS(SELECT 1 FROM lk_renewal_rounds WHERE id=? AND status='approved' AND counter_reference=? AND sent_at IS ? AND message_draft IS ?)",selected.id,selected.counter_reference,selected.sent_at,selected.message_draft)],
   writes:[...out.writes,
+   sql(`INSERT INTO lk_renewal_amendment_sources(agreement_id,source_id)
+    SELECT ?,json_extract(value,'$.id') FROM json_each(?)
+    UNION SELECT ?,source_id FROM lk_renewal_amendment_sources
+      WHERE agreement_id IN (SELECT json_extract(value,'$.id') FROM json_each(?))`,result.id,b.sources,result.id,b.sources),
    sql('INSERT INTO lk_agreement_groups SELECT ?,audience_id FROM lk_agreement_groups WHERE agreement_id=?',result.id,a.id),
    ...(department?.id?[sql('INSERT INTO lk_agreement_departments VALUES(?,?)',result.id,department.id)]:[]),
    sql(`UPDATE lk_renewal_rounds SET status='accepted',accepted_offer=?,acceptance_reference=?,accepted_by=?,accepted_at=?,amendment_id=? WHERE id=?`,
@@ -226,8 +291,10 @@ const acceptOffer:Handler=async(c,p)=>{
 }
 export const renewalNegotiationHandlers={
  'renewal.mandate.set':setMandate,
+ 'renewal.offer.propose':proposeOpening,
  'renewal.counter.record':recordCounter,
  'renewal.response.review':reviewResponse,
+ 'renewal.response.sent':recordResponseSent,
  'renewal.offer.accept':acceptOffer,
 }
 
