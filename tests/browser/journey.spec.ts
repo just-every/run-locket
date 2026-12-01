@@ -114,7 +114,7 @@ test(`MOBILE-001 owner runs an agreement from request to renewal notice at 1440p
     await scope.getByLabel('Exact passage').fill('Liability is capped at the fees paid in the prior 12 months.')
     await scope.getByLabel('Explanation').fill('Counterparty wants the cap removed; record for counsel.')
     await submit(page, scope, 'Record finding')
-    await expect(page.locator('.lk-findings').getByText('Rule breached')).toBeVisible()
+    await expect(panel(page, 'Review findings').getByText('Rule breached', { exact: true })).toBeVisible()
     await shot(page, width, 'agreement-review')
 
     // The complete signing packet is reviewed before exact-version approval.
