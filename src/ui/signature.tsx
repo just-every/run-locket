@@ -8,6 +8,7 @@ import { SignaturePacketEditor } from './signature-packet-editor'
 import { ExecutionComparison, ExecutionFieldEvidence } from './execution-comparison'
 import { effectiveRecipients, type SignerCorrection } from '../locket/signature-corrections'
 import type { PacketRecipient } from '../locket/signature-packets'
+import { ExecutionForm } from './execution-form'
 import { can, currentVersion, day, parse, personName, providerName, providers, versionsOf, when } from './format'
 
 const signerCorrections = (pkg: Row) => parse<SignerCorrection[]>(pkg.signer_corrections ?? '[]')
@@ -82,8 +83,13 @@ function SignerCorrectionForm({ agreement, pkg, signers, locket }: { agreement: 
   </details>
 }
 
+function focusExecutionEvidence(evidence: HTMLElement | null) {
+  evidence?.focus()
+}
+
 export function Execution({ state, a, locket }: { state: LocketState; a: Row; locket: Locket }) {
   const { run, busy } = locket
+  const [recordedScanId, setRecordedScanId] = useState<string | null>(null)
   const sent = state.packages.find(p => p.agreement_id === a.id && p.status === 'sent')
   const corrections = sent ? signerCorrections(sent) : []
   const signers = sent ? effectiveRecipients(parse(sent.manifest).recipients, corrections).filter(r => r.action === 'sign') : []
@@ -95,20 +101,7 @@ export function Execution({ state, a, locket }: { state: LocketState; a: Row; lo
       <section className="lk-panel">
         <div className="lk-panel-head"><h2>Record the signed agreement</h2></div>
         {a.status !== 'out_for_signature' || !sent ? <p className="lk-muted">{a.status === 'imported' && !executions.length ? 'This import has no execution evidence.' : a.status === 'executed' || a.status === 'imported' ? 'Executed evidence is recorded under Execution evidence.' : 'Record the signature handoff first.'}</p> : can(state, 'owner', 'approver', 'requester') ? (
-          <Form key={`${sent.id}:${corrections.length}`} busy={busy} submit="Record execution" onSubmit={async data => {
-            const signed = data.get('signed') as File | null, certificate = data.get('certificate') as File | null
-            if (!signed?.size) return locket.setError('Choose the signed PDF returned by the signing service.')
-            const names = value(data, 'signers').split('\n').map(s => s.trim()).filter(Boolean).map(s => { const m = s.match(/^(.*?)\s*<([^>]+)>$/); return m ? { name: m[1], email: m[2] } : { name: s, email: s } })
-            await run('execution.record', { agreementId: a.id, version: a.version, envelopeId: value(data, 'envelopeId'), executedOn: value(data, 'executedOn'), signers: names, documentConfirmed: data.get('documentConfirmed') === 'on', signed: await fileToPayload(signed), certificate: certificate?.size ? await fileToPayload(certificate) : undefined })
-          }}>
-            <Field label="Signed PDF"><input type="file" name="signed" accept=".pdf" required /></Field>
-            <Field label="Certificate of completion (as issued by the provider)"><input type="file" name="certificate" accept=".pdf" /></Field>
-            <Field label="Envelope ID"><input name="envelopeId" defaultValue={sent.envelope_id} required /></Field>
-            <Field label="Signed by (Name <email>, one per line)"><textarea name="signers" rows={3} defaultValue={signers.map(s => `${s.name} <${s.email}>`).join('\n')} /></Field>
-            {corrections.length > 0 && <p className="lk-muted">Check the prefilled names and emails against the signer details returned by the signing service. Enter the actual signers if they differ.</p>}
-            <Field label="Executed on"><input type="date" name="executedOn" required /></Field>
-            <label className="lk-check"><input type="checkbox" name="documentConfirmed" /> I checked that this signed file is the packaged document.</label>
-          </Form>
+          <ExecutionForm key={`${sent.id}:${corrections.length}`} agreement={a} sent={sent} signers={signers} corrected={corrections.length > 0} locket={locket} onScanRecorded={setRecordedScanId} />
         ) : <p className="lk-muted">Your role cannot record execution.</p>}
       </section>
       <section className="lk-panel">
@@ -128,7 +121,7 @@ export function Execution({ state, a, locket }: { state: LocketState; a: Row; lo
       <section className="lk-panel">
         <div className="lk-panel-head"><h2>Execution evidence</h2></div>
         {executions.length === 0 ? <Empty>Unsigned. No executed file is recorded.</Empty> : executions.map(e => (
-          <article key={e.id} className="lk-card">
+          <article key={e.id} className="lk-card" tabIndex={-1} ref={e.id === recordedScanId ? focusExecutionEvidence : undefined}>
             <div className="lk-finding-head"><strong>{e.imported ? 'Imported from ' : 'Signed via '}{providerName(e.provider)}</strong><Badge value={e.status} /></div>
             <p>{e.status === 'needs_review' ? 'Returned with stated signing date' : 'Executed'} {day(e.executed_on)} · envelope {e.envelope_id ? <EnvelopeId id={e.envelope_id} /> : '—'}</p>
             <p className="lk-file-links">{file(e.signed_artifact_id) && <a href={`/api/locket/files/${e.signed_artifact_id}`} title={`sha256 ${file(e.signed_artifact_id)!.sha256}`} download><Icon name="file" /> Signed PDF</a>}{e.certificate_artifact_id && <a href={`/api/locket/files/${e.certificate_artifact_id}`} download><Icon name="file" /> Provider certificate</a>}{state.artifacts.filter(f => { const p = parse(f.provenance); return p.providerArchive && p.executionId === e.id }).map(f => <a key={f.id} href={`/api/locket/files/${f.id}`} download><Icon name="file" /> Provider packet ZIP</a>)}</p>

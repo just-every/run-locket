@@ -116,7 +116,7 @@
       "executable": false
     },
     "ACCEPTANCE.md": {
-      "sha256": "036919d2959d99331592c51ed4b436527240bc6f7d6be56cc3365f4c57fe93ff",
+      "sha256": "b6c8cacc0796e700c110a93360e70679e79cdba310f886e910a5acbc341e1976",
       "executable": false
     },
     "agent-surface.json": {
@@ -144,7 +144,7 @@
       "executable": false
     },
     "CONTRACT.md": {
-      "sha256": "efa7460f4b08dacdaa195143e2937858cd95e16672d2fd43c7eba760ba7570d4",
+      "sha256": "aa01f3a231f3f9d6f88da4cfc88fff8ed7d9b11e2944baacbaed48070795841b",
       "executable": false
     },
     "DEMO.md": {
@@ -180,7 +180,7 @@
       "executable": false
     },
     "docs/CLAIMS.md": {
-      "sha256": "167d21e1ea2b9fae57bb46adaf4036e51f3532dff5170b5ef284b2d35d6f42aa",
+      "sha256": "788f4a8acd8ad49663e550350b81834bba3b02d70d8f79da4dd2bf024608599f",
       "executable": false
     },
     "docs/field-and-approval-configuration.md": {
@@ -212,7 +212,7 @@
       "executable": false
     },
     "docs/signature-and-execution.md": {
-      "sha256": "88e52eb943fec3df3d3bb0f0dcde4781858c79261f0c2f238902c8c3368d32e8",
+      "sha256": "9b8af28c30c4372e9b574964bfb8da13eb265e1a517342fb3cebd6e62b51cd25",
       "executable": false
     },
     "docs/site.json": {
@@ -5527,6 +5527,10 @@
       "sha256": "958c006bdec36f5bf729f725631d6846099dc8707cb67d707bd9f23b70d28e60",
       "executable": false
     },
+    "src/ui/execution-form.tsx": {
+      "sha256": "a88b6fe70f8cb97aade2e16bffe3c4500a2c0da2abf42c2495ea9e9a512dbe7b",
+      "executable": false
+    },
     "src/ui/family-analysis.tsx": {
       "sha256": "a1c74bcbbdbd928878293d9a0cf8ba026b4c91f9e547dd94b3e90d1595ca503f",
       "executable": false
@@ -5764,7 +5768,7 @@
       "executable": false
     },
     "src/ui/signature.tsx": {
-      "sha256": "13253a0bba12de647c35731c96139187f6f5b0aaccdab66a61737caf1299ba8c",
+      "sha256": "06b2c5f09eefa2afd38b456b00b29791d5b594ca7f4ff13d10922491cdbbeb5e",
       "executable": false
     },
     "src/ui/spotdraft-import.tsx": {
@@ -5789,6 +5793,10 @@
     },
     "src/ui/style/execution-comparison.css": {
       "sha256": "b41f331bcd7f87c56b7bf2d7f6ab018bc779faab0b11363749528afc8e7a0368",
+      "executable": false
+    },
+    "src/ui/style/execution-scan.css": {
+      "sha256": "2fb5a891f839ccbb0abfe8d2bee0cf40dbe3f2e463457655b80b6cf76e1a49fc",
       "executable": false
     },
     "src/ui/style/family.css": {
@@ -6164,7 +6172,7 @@
       "executable": false
     },
     "tests/api/renewal-negotiation.test.mjs": {
-      "sha256": "15569a1fb719bf0e8877389ac7629a5c6a39424a5ad5183fb46e6c76733344c5",
+      "sha256": "54a2e3a10615823c23d38f48df2813776b15f940d73899033f3c856080a577b1",
       "executable": false
     },
     "tests/api/renewal-pdf-fixture.mjs": {
@@ -6417,6 +6425,10 @@
     },
     "tests/browser/mobile-approval.spec.ts": {
       "sha256": "33c9fbbdc20f2d0971bf658f817785ccca828fb2f334028d77bfa2919c258528",
+      "executable": false
+    },
+    "tests/browser/mobile-scan.spec.ts": {
+      "sha256": "29a9346c916ad0ba967cd25f9598ef167a71b24c0682469c31a53876941c4887",
       "executable": false
     },
     "tests/browser/model-settings-journey.mjs": {

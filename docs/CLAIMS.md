@@ -5,8 +5,8 @@ Generated from CONTRACT.md. These source claims retain every named gap and requi
 | Clauses | Done | Partial | Missing | Total |
 | --- | ---: | ---: | ---: | ---: |
 | Published | 19 | 0 | 0 | 19 |
-| Target and push further | 45 | 41 | 9 | 95 |
-| All | 64 | 41 | 9 | 114 |
+| Target and push further | 45 | 42 | 8 | 95 |
+| All | 64 | 42 | 8 | 114 |
 
 | Clause | Title | Kind | Status | Evidence | Gap |
 | --- | --- | --- | --- | --- | --- |
@@ -95,7 +95,7 @@ Generated from CONTRACT.md. These source claims retain every named gap and requi
 | `REPORT-002` | Custom and scheduled reports | target | done | [Source evidence](CONTRACT.md#status) |  |
 | `REPORT-003` | Portfolio dashboard | target | done | [Source evidence](CONTRACT.md#status) |  |
 | `MOBILE-001` | Phone-width web app | target | done | [Source evidence](CONTRACT.md#status) |  |
-| `MOBILE-002` | iOS and Android apps | target | missing | [Source evidence](CONTRACT.md#status) | No native apps exist |
+| `MOBILE-002` | iOS and Android apps | target | partial | [Source evidence](CONTRACT.md#status) | Native iOS and Android apps and device-farm journeys remain pending |
 | `MOVE-002` | Ironclad move-in | target | partial | [Source evidence](CONTRACT.md#status) | Authorized real export and live Ironclad sandbox API evidence |
 | `MOVE-003` | Icertis and Agiloft move-in | target | partial | [Source evidence](CONTRACT.md#status) | Authorized real exports, tenant ICI API documentation and compatibility, and live sandbox runs for both vendors remain unproved. |
 | `MOVE-004` | SpotDraft and Juro move-in | target | partial | [Source evidence](CONTRACT.md#status) | Editable column mappings, native signatory mapping, XLSX, SpotDraft API, Juro and authorized real-export and live API evidence remain open |

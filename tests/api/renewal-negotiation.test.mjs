@@ -3,8 +3,14 @@ import test from 'node:test'
 import { docx, file, pdf } from './files.mjs'
 import { installation } from './harness.mjs'
 import { accountingBindings, accountingFake, renewalBriefFixture } from './renewal-brief-fixture.mjs'
+import { exerciseScenarios } from './scenarios.mjs'
 
-test('AGENT-004 approves and tracks sending for an opening offer and counter, escalates outside the mandate and carries an accepted offer through manual execution', async t => {
+test('AGENT-004 reviews renewal wording and carries the approved negotiation through execution', t => exerciseScenarios(t, [
+  ['AGENT-004 approves and tracks sending for an opening offer and counter, escalates outside the mandate and carries an accepted offer through manual execution', negotiatesAndExecutes],
+  ['AGENT-004 reviews populated Word clause wording and requires a draft for legacy rows', reviewsPopulatedWording],
+]))
+
+async function negotiatesAndExecutes(t) {
  const h=await installation({
   bindings:{...accountingBindings,TEST_NOW:String(Date.parse('2026-10-17T14:00:00Z'))},
   outboundResponse:accountingFake([]),
@@ -166,9 +172,9 @@ test('AGENT-004 approves and tracks sending for an opening offer and counter, es
  const updated=(await maker.state()).renewalBriefs.find(b=>b.id===updatedBrief.id)
  assert.notEqual(updated.deadline_at,archive.records.lk_renewal_rounds.find(r=>r.id===final.id).deadline_at)
  await maker.command('renewal.mandate.set',{...limits,briefId:updatedBrief.id},{error:'OFFER_ACCEPTED'})
-})
+}
 
-test('AGENT-004 reviews populated Word clause wording and requires a draft for legacy rows', async t => {
+async function reviewsPopulatedWording(t) {
  const h=await installation({bindings:{...accountingBindings,TEST_NOW:String(Date.parse('2026-10-17T14:00:00Z'))},outboundResponse:accountingFake([])})
  t.after(()=>h.close())
  const {source,due}=await renewalBriefFixture(h)
@@ -208,4 +214,4 @@ test('AGENT-004 reviews populated Word clause wording and requires a draft for l
  const version=(await h.owner.state()).versions.find(v=>v.id===amendment.versionId)
  assert.ok(version.text.includes(wording))
  assert.ok(version.text.includes('Annual fee 96000.00 for 24 months.'))
-})
+}
