@@ -51,6 +51,7 @@ export function AgreementPage({ state, id, tab, shown: shownNumber, passage, loc
   // The shown version's own file: the original upload, the signing PDF, or the signed PDF an import kept.
   const files = shown ? state.artifacts.filter(f => f.version_id === shown.id && ['original', 'rendition', 'signed', 'redacted'].includes(f.role)) : []
   const original = files.find(f => f.role === 'original') ?? files.find(f => f.role === 'signed') ?? files.find(f => f.role === 'rendition')
+  const orbitSource = state.orbitDealSources?.find(source => source.agreement_id === a.id)
   const route = state.routes[a.id] ?? []
   const live = liveApprovals(state, a)
   const decided = route.filter(step => live.some(x => x.kind === step.kind && (x.deviation_id ?? null) === (step.deviationId ?? null))).length
@@ -76,6 +77,7 @@ export function AgreementPage({ state, id, tab, shown: shownNumber, passage, loc
           {state.entities.length > 0 && <div><dt>Our entity</dt><dd>{entityName(state, a.entity_id)}<AssignEntity state={state} a={a} locket={locket} /></dd></div>}
           <div><dt>Owner</dt><dd><Person name={personName(state, a.owner_id)} /></dd></div>
           <div><dt>Last updated</dt><dd>{stamp(a.updated_at, { zone: a.timezone })}</dd></div>
+          {orbitSource && <div><dt>Orbit deal</dt><dd title={orbitSource.origin}>{orbitSource.deal_id}</dd></div>}
         </dl>
       </div>
       <IntakeSnapshot state={state} id={a.id} />

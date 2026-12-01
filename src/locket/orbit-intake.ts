@@ -34,6 +34,7 @@ async function readOrbit(connection: Connection, path: string, allowMissing = fa
   try {
     response = await fetch(connection.origin + path, {
       headers: { authorization: `Bearer ${connection.token}`, accept: 'application/json' },
+      cache: 'no-store',
       redirect: 'manual',
       signal: AbortSignal.timeout(8000),
     })
@@ -125,6 +126,6 @@ export async function reviewedOrbitDeal(c: Ctx, input: unknown) {
   return { ...source.deal, origin: connection.origin }
 }
 
-export function orbitSourceWrite(agreementId: string, deal: NonNullable<Awaited<ReturnType<typeof reviewedOrbitDeal>>>) {
+export function orbitSourceWrite(agreementId: string, deal: Awaited<ReturnType<typeof reviewedOrbitDeal>>) {
   return sql('INSERT INTO lk_orbit_deal_sources (agreement_id,origin,deal_id,products) VALUES (?,?,?,?)', agreementId, deal.origin, deal.id, json(deal.products))
 }

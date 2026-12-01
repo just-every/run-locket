@@ -2,8 +2,9 @@ import { blankLine, PricingLines, type PricingLine } from './pricing-lines'
 import { evaluateForm } from '../locket/intake-form-definition'
 import { IntakeFormFields, formVisibleFields, readIntakeFormAnswers, type IntakeAnswers } from './intake-form-fields'
 import { useState } from 'react'
-import { fileToPayload, type LocketState, type Row } from './api'
+import { fetchJson, fileToPayload, type LocketState, type Row } from './api'
 import type { Locket } from './app'
+import type { OrbitDeal } from '../locket/orbit-intake'
 import { Field, Form, Icon, value } from './controls'
 import { can, parse, typeLabel } from './format'
 import { EntitySelect } from './entities'
@@ -45,20 +46,34 @@ function PartyField({ state }: { state: LocketState }) {
 }
 const party = (data: FormData) => (value(data, 'partyMode') === 'existing' ? { partyId: value(data, 'partyId') } : { party: { name: value(data, 'partyName'), kind: value(data, 'partyKind'), ...(value(data, 'partyEin') ? { taxIdKind: 'ein', taxId: value(data, 'partyEin') } : {}) } })
 
+type OrbitReview = { deal: OrbitDeal; proof: string }
+type OrbitChoice = Pick<OrbitDeal, 'id' | 'title'>
+
 export function Intake({ state, locket, chatLaunch }: { state: LocketState; locket: Locket; chatLaunch?:string }) {
   const { run, busy } = locket
   const [type, setType] = useState('customer')
   const [source, setSource] = useState('template')
   const [lineItems,setLineItems]=useState<PricingLine[]>([blankLine()])
+  const [orbitLineItems, setOrbitLineItems] = useState<PricingLine[]>([blankLine()])
+  const [orbitChoices, setOrbitChoices] = useState<OrbitChoice[] | null>(null)
+  const [orbitId, setOrbitId] = useState('')
+  const [orbitReview, setOrbitReview] = useState<OrbitReview | null>(null)
+  const [orbitLoading, setOrbitLoading] = useState(false)
+  const [orbitError, setOrbitError] = useState('')
+  const orbit = orbitReview?.deal.id === orbitId ? orbitReview : null
+  const requestLines = orbit ? orbitLineItems : lineItems
   const [formId, setFormId] = useState('')
   const [answers, setAnswers] = useState<IntakeAnswers>({})
+  const [requestTitle, setRequestTitle] = useState('')
+  const [neededBy, setNeededBy] = useState('')
   const [requestValue, setRequestValue] = useState('')
   const [usdRate, setUsdRate] = useState('')
   const forms = state.intakeForms.filter(f=>f.published && f.canLaunch)
   const form = forms.find(f=>f.id===formId)?.published
   const [entityId, setEntityId] = useState(state.entities[0]?.id ?? '')
   const [currency, setCurrency] = useState('USD')
-  const dollarValue = currency === 'USD' ? requestValue : requestValue && usdRate ? (Number(requestValue)*Number(usdRate)).toFixed(2) : ''
+  const shownCurrency = orbit ? 'USD' : currency
+  const dollarValue = orbit ? orbit.deal.value ?? '' : currency === 'USD' ? requestValue : requestValue && usdRate ? (Number(requestValue)*Number(usdRate)).toFixed(2) : ''
   const formAnswers = {...answers,value:dollarValue}
   const visibleFields = form ? formVisibleFields(form.definition, formAnswers) : []
   const route = form ? evaluateForm(form.definition, formAnswers, dollarValue || null) : null
@@ -77,13 +92,56 @@ export function Intake({ state, locket, chatLaunch }: { state: LocketState; lock
   const word=state.wordTemplates.find(w=>w.id===templateId)
   const people = state.operators.filter(o => o.status === 'active')
   if (!can(state, 'owner', 'counsel', 'approver', 'requester')) return <p className="lk-empty">Your role cannot create requests.</p>
+
+  async function readOrbitDeal() {
+    setOrbitLoading(true)
+    setOrbitError('')
+    locket.setError('')
+    try {
+      if (!orbitChoices) {
+        const { deals } = await fetchJson<{ deals: OrbitChoice[] }>('/api/locket/orbit/deals')
+        setOrbitChoices(deals)
+      } else {
+        const reviewed = await fetchJson<OrbitReview>(`/api/locket/orbit/deals?id=${encodeURIComponent(orbitId)}`)
+        const products = reviewed.deal.products
+        if (!orbit || products.length !== orbit.deal.products.length || products.some((name, i) => name !== orbit.deal.products[i])) {
+          setOrbitLineItems(products.length ? products.map(description => ({ ...blankLine(), description })) : [blankLine()])
+        }
+        setOrbitReview(reviewed)
+      }
+    } catch (error) {
+      setOrbitError((error as Error).message)
+    } finally {
+      setOrbitLoading(false)
+    }
+  }
+
   return (
     <div className="lk-intake">
       <a className="lk-back" href="#agreements"><Icon name="back" />Back to agreements</a>
       <div className="lk-titlebar"><div><h1>New agreement request</h1><p className="lk-muted">Capture the deal, choose an approved template or attach the draft, and list what must be attached before review.</p></div></div>
       {chatLaunch&&<p role="status">Opened from Slack. Sign in as the mapped Locket member and complete the current request form. The link expires after ten minutes.</p>}
       {forms.length>0 && <section className="lk-panel"><Field label="Request form"><select value={formId} onChange={e=>{setFormId(e.target.value);setAnswers({});setCurrency('USD')}}><option value="">Standard request</option>{forms.map(f=><option key={f.id} value={f.id}>{f.published!.definition.name} · v{f.published!.number}</option>)}</select></Field></section>}
-      {!requestType ? <p className="lk-empty">No request forms are available to your current role or memberships.</p> : <Form busy={busy} submit="Create request" className="lk-intake-form" onSubmit={async data => {
+      {requestType && state.orbitIntakeAvailable && !state.fieldAccess.documentsWithheld && <section className="lk-panel" aria-label="Orbit intake">
+        <div className="lk-panel-head"><h2>Start from an Orbit deal</h2></div>
+        {orbitChoices && <Field label="Orbit deal"><select disabled={busy || orbitLoading} value={orbitId} onChange={e => { setOrbitId(e.target.value); setOrbitReview(null); setOrbitError(''); locket.setError('') }}>
+          <option value="">{orbitChoices.length ? 'Choose a deal' : 'No deals available'}</option>
+          {orbitChoices.map(deal => <option key={deal.id} value={deal.id}>{deal.title} ({deal.id})</option>)}
+        </select></Field>}
+        <div className="lk-actions">
+          <button type="button" className="lk-small" disabled={busy || orbitLoading || (!!orbitChoices && !orbitId)} onClick={() => void readOrbitDeal()}>
+            {orbitLoading ? 'Reading Orbit…' : !orbitChoices ? 'Load Orbit deals' : orbit ? 'Review current deal' : 'Review deal'}
+          </button>
+          {orbitChoices && <button type="button" className="lk-small" disabled={busy || orbitLoading} onClick={() => { setOrbitChoices(null); setOrbitId(''); setOrbitReview(null); setOrbitError(''); locket.setError('') }}>Use manual entry</button>}
+        </div>
+        {orbitError && <p role="alert">{orbitError}</p>}
+        {orbit && <div aria-live="polite">
+          <p>Review the prefilled title, value and needed-by date below.</p>
+          <p>{orbit.deal.products.length ? `Orbit products: ${orbit.deal.products.join(', ')}` : 'This deal has no product names.'}</p>
+        </div>}
+      </section>}
+      {!requestType ? <p className="lk-empty">No request forms are available to your current role or memberships.</p> : <Form busy={busy || orbitLoading || (!!orbitId && !orbit)} submit="Create request" className="lk-intake-form" onSubmit={async data => {
+        if (orbitLoading || (orbitId && !orbit)) return
         const file = data.get('file') as File | null
         const fields: Record<string, string> = {}, clauseChoices: Record<string, string> = {}
         for (const [k, v] of data.entries()) {
@@ -92,10 +150,11 @@ export function Intake({ state, locket, chatLaunch }: { state: LocketState; lock
         }
         const result = await run('request.create', {
           ...(chatLaunch?{chatLaunch}:{}),
-          title: value(data, 'title'), type: requestType, ...(form ? {formVersionId:form.id,formAnswers:await readIntakeFormAnswers(formAnswers,visibleFields)} : {}), customValues: readCustomValues(data, customFieldsFor(state, requestType)), ...party(data), ...(entityId ? { entityId } : {}), value: value(data, 'value') || undefined, currency, ...(currency !== 'USD' ? { usdRate: value(data, 'usdRate') } : {}), timezone: zone, ownerId: value(data, 'ownerId'),
+          ...(orbit ? { orbitDeal: { id: orbit.deal.id, proof: orbit.proof } } : {}),
+          title: value(data, 'title'), type: requestType, ...(form ? {formVersionId:form.id,formAnswers:await readIntakeFormAnswers(formAnswers,visibleFields)} : {}), customValues: readCustomValues(data, customFieldsFor(state, requestType)), ...party(data), ...(entityId ? { entityId } : {}), value: value(data, 'value') || undefined, currency: shownCurrency, ...(shownCurrency !== 'USD' ? { usdRate: value(data, 'usdRate') } : {}), timezone: zone, ownerId: value(data, 'ownerId'),
           neededBy: value(data, 'neededBy') || undefined, startDate: value(data, 'startDate') || undefined, restricted: data.get('restricted') === 'on',
           parentId: value(data, 'parentId') || undefined, requirements: value(data, 'requirements').split('\n').map(s => s.trim()).filter(Boolean),
-          ...(source === 'template' && template ? { templateVersionId: template.id, fields, clauseChoices,...(word?.pricing?{lineItems}:{}) } : {}),
+          ...(source === 'template' && template ? { templateVersionId: template.id, fields, clauseChoices,...(word?.pricing?{lineItems:requestLines}:{}) } : {}),
           ...(source === 'file' && file?.size ? { file: await fileToPayload(file), text: value(data, 'text') || undefined } : {}),
         })
         if (result) window.location.hash = `agreement/${result.id}`
@@ -103,15 +162,15 @@ export function Intake({ state, locket, chatLaunch }: { state: LocketState; lock
         <div className="lk-intake-grid">
           <section className="lk-panel">
             <div className="lk-panel-head"><h2>Request details</h2></div>
-            <Field label="Agreement title *"><input name="title" required /></Field>
+            <Field label="Agreement title *"><input name="title" value={orbit?.deal.title ?? requestTitle} readOnly={!!orbit} onChange={e => setRequestTitle(e.target.value)} required /></Field>
             <div className="lk-grid2">
               <Field label="Request type *"><select value={requestType} disabled={!!form} onChange={e => setType(e.target.value)}>{availableTypes.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select></Field>
-              <Field label="Currency" hint="Values are in US dollars unless the agreement is in another currency."><input value={currency} onChange={e => setCurrency(e.target.value.toUpperCase())} maxLength={3} pattern="[A-Za-z]{3}" required /></Field>
-              <Field label={`Agreement value (${currency})`} hint="Total contract value, excluding sales tax."><input name="value" inputMode="decimal" placeholder="48000" value={requestValue} onChange={e=>setRequestValue(e.target.value)} /></Field>
-              {currency !== 'USD' && currency.length === 3 && <Field label={`US dollars per 1 ${currency} *`} hint="The rate you record; Locket shows the USD equivalent at this rate and fetches none."><input name="usdRate" inputMode="decimal" placeholder="1.27" value={usdRate} onChange={e=>setUsdRate(e.target.value)} required /></Field>}
+              <Field label="Currency" hint="Values are in US dollars unless the agreement is in another currency."><input value={shownCurrency} readOnly={!!orbit} onChange={e => setCurrency(e.target.value.toUpperCase())} maxLength={3} pattern="[A-Za-z]{3}" required /></Field>
+              <Field label={`Agreement value (${shownCurrency})`} hint={orbit ? 'Amount on the reviewed Orbit deal.' : 'Total contract value, excluding sales tax.'}><input name="value" inputMode="decimal" placeholder={orbit ? undefined : '48000'} value={orbit ? orbit.deal.value ?? '' : requestValue} readOnly={!!orbit} onChange={e=>setRequestValue(e.target.value)} /></Field>
+              {shownCurrency !== 'USD' && shownCurrency.length === 3 && <Field label={`US dollars per 1 ${shownCurrency} *`} hint="The rate you record; Locket shows the USD equivalent at this rate and fetches none."><input name="usdRate" inputMode="decimal" placeholder="1.27" value={usdRate} onChange={e=>setUsdRate(e.target.value)} required /></Field>}
               <Field label="Time zone" hint="Notice deadlines fall at 11:59 pm in this zone."><select value={zone} onChange={e => setZone(e.target.value)}>{zoneOptions.map(([id, label]) => <option key={id} value={id}>{label} ({id})</option>)}</select></Field>
               <Field label="Responsible person *"><select name="ownerId" value={route?.route.ownerId} disabled={!!form} defaultValue={form ? undefined : state.actor.id}>{people.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}</select></Field>
-              <Field label="Needed by"><input type="date" name="neededBy" /></Field>
+              <Field label="Needed by" hint={orbit ? 'Expected close date in Orbit.' : undefined}><input type="date" name="neededBy" value={orbit ? orbit.deal.closeDate ?? '' : neededBy} readOnly={!!orbit} onChange={e => setNeededBy(e.target.value)} /></Field>
               <Field label="Proposed start date"><input type="date" name="startDate" /></Field>
               {['amendment', 'order_form'].includes(requestType) && <Field label="Belongs to agreement *"><select name="parentId" required>{state.agreements.map(x => <option key={x.id} value={x.id}>{x.reference} {x.title}</option>)}</select></Field>}
             </div>
@@ -139,7 +198,10 @@ export function Intake({ state, locket, chatLaunch }: { state: LocketState; lock
               <>
                 <Field label="Template version"><select value={templateId} onChange={e => setTemplateId(e.target.value)}>{approved.map(t => <option key={t.id} value={t.id}>{state.templates.find(x => x.id === t.template_id)?.name} v{t.number}</option>)}</select></Field>
                 {template && <TemplateFields key={template.id + entityId} template={template} entityId={entityId || null} />}
-                {word?.pricing&&<PricingLines items={lineItems} onChange={setLineItems}/>}
+                {word?.pricing && <>
+                  {orbit && <p className="lk-muted">Enter quantities and unit prices for the Orbit products.</p>}
+                  <PricingLines items={requestLines} onChange={orbit ? setOrbitLineItems : setLineItems} />
+                </>}
               </>
             ) : <p className="lk-muted">No approved template yet. Owner or counsel approve templates in the Library.</p>)}
             {source === 'file' && (

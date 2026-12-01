@@ -355,6 +355,18 @@
       "responsibility": "The buyer selects and contracts with each operator, determines processing terms and locations, grants minimum credentials and revokes access. A buyer-operated sibling service is not automatically a separate third-party processor."
     },
     {
+      "name": "Owner-selected Orbit installation",
+      "data": "Scoped deal IDs, titles, USD values, expected close dates and product names read for agreement intake. The draft retains the source origin, deal ID and product names.",
+      "bindings": [
+        "ORBIT_ORIGIN",
+        "ORBIT_TOKEN"
+      ],
+      "connectors": [],
+      "enabledByDefault": false,
+      "configuration": "The owner configures one installation and a read-only credential limited to selected deals and fields. Locket re-reads the selected deal before creating a request.",
+      "responsibility": "The buyer chooses the Orbit operator and the deals its Locket intake team may access, and rotates or revokes the scoped credential in Orbit."
+    },
+    {
       "name": "Owner-selected Pantry installation",
       "data": "Owner-authorized linked-counterparty USD bills, invoices and payments; separately approved exact finite payment occurrences as unposted bills or draft customer invoices, plus matching record readback.",
       "bindings": [

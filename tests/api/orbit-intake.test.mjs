@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { randomUUID } from 'node:crypto'
 import test from 'node:test'
 import { installation } from './harness.mjs'
 import { approvedWordFixture } from './word-template-fixture.mjs'
@@ -12,15 +13,16 @@ test('INTAKE-004 reviews a scoped Orbit deal, generates its priced order form an
     id: 'opp_northwind', title: 'Northwind expansion', value_cents: 142600,
     expected_close_at: '2026-12-18T00:00:00.000Z', products: ['Support', 'Training', 'Migration'],
   }
+  const credential = randomUUID()
   const calls = []
   const h = await installation({
-    bindings: { ORBIT_ORIGIN: origin, ORBIT_TOKEN: 'synthetic-orbit-read' },
+    bindings: { ORBIT_ORIGIN: origin, ORBIT_TOKEN: credential },
     outboundResponse(request) {
       const url = new URL(request.url)
       calls.push(url.pathname)
       assert.equal(url.origin, origin)
       assert.equal(request.method, 'GET')
-      assert.ok(request.headers.get('authorization') === 'Bearer synthetic-orbit-read')
+      assert.ok(request.headers.get('authorization') === `Bearer ${credential}`)
       assert.equal(request.headers.get('cookie'), null)
       if (url.pathname === '/api/rest/v1/deals') {
         assert.equal(url.searchParams.get('fields'), 'title')
@@ -55,6 +57,7 @@ test('INTAKE-004 reviews a scoped Orbit deal, generates its priced order form an
   await h.owner.command('request.create', order, { error: 'ORBIT_STALE' })
   const created = await seller.command('request.create', order)
   const state = await seller.state()
+  assert.equal(state.orbitIntakeAvailable, true)
   const agreement = state.agreements.find(a => a.id === created.id)
   assert.equal(agreement.status, 'draft')
   assert.equal(agreement.title, preview.title)
@@ -78,4 +81,9 @@ test('INTAKE-004 reviews a scoped Orbit deal, generates its priced order form an
   assert.equal(after.orbitDealSources.length, 1)
   assert.equal(after.versions.length, 1)
   assert.ok(!after.parties.some(p => p.name === 'Must not create'))
+
+  const archive = await (await h.owner.request('/api/locket/export')).json()
+  assert.deepEqual(archive.records.lk_orbit_deal_sources, state.orbitDealSources)
+  const archived = JSON.stringify(archive)
+  assert.ok(!archived.includes(proof) && !archived.includes(credential))
 })

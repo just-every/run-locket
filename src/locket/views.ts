@@ -119,6 +119,7 @@ export async function state(env: Bindings, actor: Actor, scheduledReport?: Sched
     approvalChannels:await approvalChannelState(env,actor,ids),
     signature:await signatureState(db,actor,ids),
     proposalSources:mine(await all(db,'SELECT * FROM lk_proposal_sources'),ids),
+    orbitIntakeAvailable: !!(env.ORBIT_ORIGIN && env.ORBIT_TOKEN) && may.intake.includes(actor.role),
     orbitDealSources:mine(await all(db,'SELECT * FROM lk_orbit_deal_sources'),ids),
     billingProposals:mine(await all(db,'SELECT * FROM lk_billing_proposals'),ids),
     executionDestinations:actor.role==='owner'?await all(db,'SELECT * FROM lk_execution_destinations'):[],

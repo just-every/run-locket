@@ -216,6 +216,16 @@
       "optional": true
     },
     {
+      "binding": "ORBIT_ORIGIN",
+      "environment": "ORBIT_ORIGIN",
+      "optional": true
+    },
+    {
+      "binding": "ORBIT_TOKEN",
+      "environment": "ORBIT_TOKEN",
+      "optional": true
+    },
+    {
       "binding": "UPTIME_ORIGIN",
       "environment": "UPTIME_ORIGIN",
       "optional": true
