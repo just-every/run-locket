@@ -44,14 +44,14 @@ checkout key can sign in as the owner. Private settings are
 kept in `.dev.vars` with mode 0600 and are not copied into build output.
 
 Local export creates a private archive with an integrity receipt and explicit
-exclusions. Locket's archive contains its `lk_` tables (agreements, files and their
-bytes, approvals, terms, renewals, proposals and the move-in batches) and the
-import-kit journal with its retained originals; it has no background jobs. Owner and authentication, historical development mail, bookkeeping, private settings and
+exclusions. It includes Locket data and files, the import-kit journal and
+retained originals, and the operator identities referenced by agreements and
+policy. Sessions, development credentials, private settings, bookkeeping and
 transient runtime state are excluded. Import validates and restores atomically
-into an empty destination; confirmed reset preserves export archives. Run setup
-after restore to establish a fresh owner. Each first-party seed verifies local
-export/import/export equivalence across its supported resources. Remote transfer
-is available only when the adapter declares complete resource coverage.
+into an empty destination. Run setup after import with the original owner
+email to prepare that copy's local configuration and sign-in. Confirmed reset
+preserves export archives. See [Back up and upgrade an adapted Locket installation](docs/adapted-installation-recovery.md)
+for the export formats, what to retain separately, and the recovery rehearsal.
 
 Preserve ambiguous state and applied migration history. Never place a remote
 credential, owner secret or local resource ID in source. A schema change needs

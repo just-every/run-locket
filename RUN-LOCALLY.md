@@ -194,9 +194,11 @@ rer dev
 
 Stop the running app so no operation can write during the backup. Export saves
 its domain data before reset removes the local installation. Reset makes the
-destination empty, as import requires. Import restores the saved domain data;
-setup then establishes the owner and private local configuration excluded from
-the archive. Start development to use the restored installation.
+destination empty, as import requires. Import restores domain data and the
+operator identities it references. Use the original owner email in setup to
+prepare fresh local configuration and sign-in. Start development to use the
+restored installation. For a rehearsal that keeps the original checkout
+intact, follow [the fresh-checkout procedure](docs/adapted-installation-recovery.md#rehearse-recovery-in-a-fresh-checkout).
 
 Other supported operations are `rer verify`, `rer deploy` and `rer describe`.
 
@@ -209,8 +211,9 @@ operations and ambiguous or linked state.
 
 Local export creates a private archive with an integrity receipt and explicit
 exclusions. Import validates the archive and restores into an empty destination.
-After import, run setup to establish the owner and local configuration. Auth,
-private settings and transient runtime state are excluded. Locket also supports
+After import, run setup with the original owner email to prepare local
+configuration. Sessions, private settings and transient runtime state are
+excluded. Locket also supports
 `rer export --target remote --output exports/hosted.rer` for the recorded
 production owner-account deployment, with the deploying account's Cloudflare
 credentials. Hosted import is refused. Restore into an empty local installation
