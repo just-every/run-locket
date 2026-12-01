@@ -1,0 +1,41 @@
+diff --git a/public/rer-theme.css b/public/rer-theme.css
+index 075993d..b5a6fbe 100644
+--- a/public/rer-theme.css
++++ b/public/rer-theme.css
+@@ -17,9 +17,9 @@
+   --rer-text: #111111;
+   --rer-muted: #4B5563;
+   --rer-border: #8B8F98;
+-  --rer-focus: #8E0F34;
+-  --rer-link: #8E0F34;
+-  --rer-accent: #111111;
++  --rer-focus: #135E61;
++  --rer-link: #135E61;
++  --rer-accent: #135E61;
+   --rer-accent-text: #FFFFFF;
+   --rer-radius: 14px;
+   --rer-logo: url('/brand/mark.svg');
+diff --git a/src/branding.json b/src/branding.json
+index 63ced53..4156f66 100644
+--- a/src/branding.json
++++ b/src/branding.json
+@@ -1,4 +1,4 @@
+ {
+-  "name": "Locket",
+-  "primaryColor": "#8E0F34"
++  "name": "Brightpath Physio",
++  "primaryColor": "#135E61"
+ }
+diff --git a/src/ui/register.tsx b/src/ui/register.tsx
+index 6bb5f30..e811a80 100644
+--- a/src/ui/register.tsx
++++ b/src/ui/register.tsx
+@@ -71,7 +71,7 @@ export function Register({ state, locket, query, portfolioFilter = '' }: { state
+       </div>
+       {searchError && <p className="lk-alert" role="alert">{searchError}</p>}
+       {state.agreements.length === 0 ? (
+-        <section className="lk-panel"><EmptyState title="No agreements yet.">Start with New request, import a signed file, or move a DocuSign archive in under Imports.</EmptyState></section>
++        <section className="lk-panel"><EmptyState title="No agreements yet.">Start a request for clinic equipment, facilities or supplier services. Use Imports to bring in a signed agreement.</EmptyState></section>
+       ) : rows.length === 0 ? <p className="lk-empty">No agreement you can access matches.</p> : (
+         <div className="lk-board" style={{ '--lk-columns': shown.length } as React.CSSProperties}>
+           {shown.map(c => {
