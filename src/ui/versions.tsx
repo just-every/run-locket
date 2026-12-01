@@ -47,7 +47,11 @@ export function VersionChips({ state, a, shown, base, onBase, adding, onAdding }
 export function AddVersion({ state, a, locket, onDone }: { state: LocketState; a: Row; locket: Locket; onDone: () => void }) {
   const { run, busy } = locket
   const v = currentVersion(state, a)
-  const files = (versionId: string) => state.artifacts.filter(f => f.version_id === versionId)
+  const files = v ? state.artifacts.filter(f => f.version_id === v.id) : []
+  const original = files.find(f => f.role === 'original')
+  const needsSigningPdf = !state.fieldAccess.documentsWithheld && original?.media_type !== 'application/pdf'
+    && !files.some(f => f.role === 'rendition')
+    && (v?.kind !== 'template' || original?.media_type === 'application/vnd.openxmlformats-officedocument.wordprocessingml.document')
   const next = versionsOf(state, a.id).length + 1
   return (
     <section className="lk-panel lk-add-version" aria-label={`Add v${next}`}>
@@ -74,7 +78,7 @@ export function AddVersion({ state, a, locket, onDone }: { state: LocketState; a
               <TemplateVersionForm state={state} busy={busy} onSubmit={payload => run('version.generate', { agreementId: a.id, version: a.version, ...payload })} />
             </details>
           )}
-          {v && ['draft', 'in_review', 'approved'].includes(a.status) && !files(v.id).some(f => f.role === 'rendition' || f.media_type === 'application/pdf') && (v.kind !== 'template'||files(v.id).some(f=>f.media_type==='application/vnd.openxmlformats-officedocument.wordprocessingml.document')) && (
+          {v && ['draft', 'in_review', 'approved'].includes(a.status) && needsSigningPdf && (
             <details className="lk-disclosure">
               <summary>Attach signing PDF for v{v.number}</summary>
               <Form busy={busy} submit="Attach PDF" onSubmit={async data => {

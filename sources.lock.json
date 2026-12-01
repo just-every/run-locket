@@ -5668,7 +5668,7 @@
       "executable": false
     },
     "src/ui/versions.tsx": {
-      "sha256": "263653a31bc113b8972a832bf296da51ac0f9b6b1765efb6bfcae5227d1d8560",
+      "sha256": "e00812714065895a51a253d919b9c8343330247c8dc72638fb49afcd37999617",
       "executable": false
     },
     "src/ui/word-review.tsx": {
@@ -6064,7 +6064,7 @@
       "executable": false
     },
     "tests/browser/clause-library.spec.ts": {
-      "sha256": "0578788a44f0bf85eeb1c3d13fd0ed16613d7b374bf7fac80fc7de1dda0cccd9",
+      "sha256": "25dfc70ca6b2e005286cee609e9519b432ad32cdf053cb98a9dbd4d161ca5db9",
       "executable": false
     },
     "tests/browser/clause-session.mjs": {
@@ -6304,7 +6304,7 @@
       "executable": false
     },
     "tests/browser/word-template-open.mjs": {
-      "sha256": "9802c080f9d64625dc2c1d4746c71c25be03011e61aa653177458860fc1d90f1",
+      "sha256": "60dcbf29635a9d4b51db7e3ed5f5bacc6e65abbc8e165418fe087ff51bacbce4",
       "executable": false
     },
     "tests/email-link.mjs": {

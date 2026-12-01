@@ -1,7 +1,7 @@
 import { test, expect } from '@playwright/test'
 import { mkdir } from 'node:fs/promises'
 import { join } from 'node:path'
-import { pdf } from '../api/files.mjs'
+import { file, pdf } from '../api/files.mjs'
 
 test.use({ locale: 'en-US', timezoneId: 'America/New_York' })
 const origin = process.env.LOCKET_BASE_URL || 'http://127.0.0.1:8787'
@@ -153,7 +153,14 @@ test.describe('Word template authoring',()=>{
    const original=state.artifacts.find((a:any)=>a.version_id===generated.versionId&&a.role==='original')
    expect((await requester.request(`/api/locket/files/${original.id}`)).status).toBe(200)
    await shot('requester-generated')
+   // A redacted copy can be shared for reading while the signing PDF is still outstanding.
+   await product.owner.command('rendition.upload', {
+    agreementId:generated.id, version:state.agreements.find((a:any)=>a.id===generated.id).version,
+    versionId:version.id, originalId:original.id, text:'Redacted copy', file:file('redacted.pdf',pdf('Redacted copy')),
+   })
+   await page.reload()
    await page.getByRole('button',{name:'Add v2',exact:true}).click()
+   await expect(page.getByRole('button',{name:'Generate PDF',exact:true})).toHaveCount(0)
    const add=page.getByRole('region',{name:'Add v2',exact:true})
    await add.getByText('Attach signing PDF for v1',{exact:true}).click()
    const rendition=pdf(version.text)

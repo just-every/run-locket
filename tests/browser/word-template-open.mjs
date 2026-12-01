@@ -7,7 +7,7 @@ import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { chromium, expect } from '@playwright/test'
-import { extractText } from 'unpdf'
+import { extractText, extractTextItems, getDocumentProxy } from 'unpdf'
 import { approvedWordFixture } from '../api/word-template-fixture.mjs'
 import { file, pdf } from '../api/files.mjs'
 import { command, freePort, freshCopy, redact, startDev, stopDev } from './runtime.mjs'
@@ -128,13 +128,37 @@ try {
   assert.deepEqual(await target(), current)
   assert.ok(!(await requester.state()).artifacts.some(row => row.version_id === created.versionId && row.role === 'rendition'))
 
-  const { text } = await extractText(new Uint8Array(rendered), { mergePages: true })
+  const document = await getDocumentProxy(new Uint8Array(rendered))
+  const { text } = await extractText(document, { mergePages: true })
   for (const phrase of ['MASTER SERVICES AGREEMENT', 'North & South LLP', 'Ridgeway Services', 'February 2, 2027', 'Joint evaluation',
     'Data processing requires written instructions.', 'Firm legal department', 'Confidential template', 'Service', 'Price USD']) {
     assert.ok(text.includes(phrase), phrase)
   }
   assert.match(text, /\b1\.\s+Confidentiality survives for three years\./)
   assert.match(text, /Support \(1 x \$125\.50\)\s+125\.50\s+Training \(2 x \$200\.25\)\s+400\.50\s+Migration \(3 x \$300\.00\)\s+900\.00\s+Total\s+1426\.00/)
+
+  // Text extraction alone would also pass for a flattened list of cells.
+  const { items } = await extractTextItems(document)
+  await document.loadingTask.destroy()
+  assert.equal(items.length, 1, 'The fixture fits on one page')
+  const position = prefix => {
+    const item = items[0].find(item => item.str.trim().startsWith(prefix))
+    assert.ok(item, `Missing PDF text position for ${prefix}`)
+    return item
+  }
+  const title = position('MASTER SERVICES AGREEMENT')
+  assert.ok(position('Firm legal department').y > title.y)
+  assert.ok(title.fontSize > position('Data processing requires').fontSize, 'Title style is preserved')
+  const heading = position('Price USD')
+  let previousY = position('Service').y
+  for (const [label, price] of [['Support', '125.50'], ['Training', '400.50'], ['Migration', '900.00'], ['Total', '1426.00']]) {
+    const left = position(label), right = position(price)
+    assert.ok(left.y < previousY, `${label} starts a new table row`)
+    assert.ok(Math.abs(left.y - right.y) < 2, `${price} sits on the same row as ${label}`)
+    assert.ok(right.x > left.x + left.width && Math.abs(right.x - heading.x) < 2, `${price} sits in the price column`)
+    previousY = left.y
+  }
+  assert.ok(position('Confidential template').y < previousY)
 
   await requesterPage.getByRole('button', { name: 'Attach generated PDF', exact: true }).click()
   await expect(requesterPage.getByRole('link', { name: 'Signing PDF', exact: true })).toBeVisible()
