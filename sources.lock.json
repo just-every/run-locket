@@ -132,7 +132,7 @@
       "executable": false
     },
     "API.md": {
-      "sha256": "7590321ed2911bf8b15504f4a850194a165c94b8e2cfb4b0cb71dcd4d429d9d6",
+      "sha256": "45f39b1485b8dac4c40ddebb2db15f5b08732f717ef9613daac3ad5ec70b2af1",
       "executable": false
     },
     "base-copies.json": {
@@ -224,7 +224,7 @@
       "executable": false
     },
     "IMPORT.md": {
-      "sha256": "b6450d2f96554956acc7eeeffd3cf29387d67b3e482068c9a6e39dbd6bdf98ff",
+      "sha256": "872cb27bdff44b52e95ed01a971976e91d622763a16c8df4beb2e8d650963660",
       "executable": false
     },
     "LICENSE": {
@@ -2216,7 +2216,7 @@
       "executable": false
     },
     "src/locket/imports/spotdraft-document.ts": {
-      "sha256": "9b389a26bbbe3b5a13125dfbc4b8015b2c157f3de8d7583b6ab55062d49b0be3",
+      "sha256": "a24a5df0fd9dcc7c67533e5a0bd11e33883f528cdee17e1f986971e9ef22bc36",
       "executable": false
     },
     "src/locket/imports/spotdraft.ts": {
@@ -5664,7 +5664,7 @@
       "executable": false
     },
     "src/ui/terms.tsx": {
-      "sha256": "541730ff4cd2a383f57e13fd2c3fc8ea1a147ab9529222a6b81b06e1f79130ee",
+      "sha256": "c890198f96430fc03257b1458ee7ecf8a757a0365a1b177cf861aed5cc26d5ec",
       "executable": false
     },
     "src/ui/tooltip.tsx": {
@@ -6008,7 +6008,7 @@
       "executable": false
     },
     "tests/api/spotdraft-move-in.test.mjs": {
-      "sha256": "bdaa006ea05e2bd6aa090ad4c1ccd002444137a0494b6fd10f02c631cfc80dc6",
+      "sha256": "9d24945da1ab07c3edb07ea8a4cb7a315141a1b834630f9c4da38571411b7065",
       "executable": false
     },
     "tests/api/us-defaults.test.mjs": {
@@ -6300,7 +6300,7 @@
       "executable": false
     },
     "tests/browser/spotdraft-move-in.spec.ts": {
-      "sha256": "2265a8e6289943906bb94fc7b0e07691bb22268ed2b0b5f25388c2df27583fdd",
+      "sha256": "3d8cd438c19645e2c27ef6de0afcca5544d36c481ebbacafa312b9b24c7d5889",
       "executable": false
     },
     "tests/browser/us-defaults.spec.ts": {
@@ -6360,7 +6360,7 @@
       "executable": false
     },
     "tests/portable.mjs": {
-      "sha256": "bc93e06e37099ef98c0064d52c086e1e0d054656a87554c66b7ab42244413504",
+      "sha256": "0ff7fdd51f9c0e62bfa6f7b08098b0df45e13c83e88441d352843d8abadb8328",
       "executable": false
     },
     "tests/runtime.mjs": {

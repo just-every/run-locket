@@ -158,8 +158,8 @@ async function start(root, p) {
   }
 }
 // Locket's leave-and-return proof: a populated installation (library, an
-// executed agreement with files, confirmed terms, a renewal and a DocuSign
-// move-in) goes through `rer export` and `rer import` into an empty install.
+// executed agreement with files, confirmed terms, a renewal and two move-ins)
+// goes through `rer export` and `rer import` into an empty install.
 let running
 try {
   const source = await copy('source'), destination = await copy('destination'), p = await port()
@@ -199,6 +199,10 @@ try {
   const dry = await running.cmd('import.preview', { kit: 'docusign-archive', label: 'Portable move-in', dateFormat: 'dmy', manifest: file('envelopes.csv', await readFile('tests/fixtures/docusign-archive/envelopes.csv')), files: [{ path: `${MSA}/MSA.pdf`, base64: pdf('Signed MSA', 2).toString('base64') }, { path: `${MSA}/Summary.pdf`, base64: pdf('MSA certificate').toString('base64') }] })
   let batch = (await state()).imports.find(b => b.id === dry.batchId)
   await running.cmd('import.apply', { batchId: batch.id, version: batch.version, fingerprint: batch.fingerprint })
+  const report = Buffer.from('Contract Link,Contract Name,Counterparty Name,Expiration Date,Department\r\nhttps://app.spotdraft.com/contracts/v2/639001,Portable report agreement,Portable report party,2029-01-01,Legal\r\n')
+  const spotDraft = await running.cmd('import.preview', { kit: 'spotdraft-report', label: 'Portable SpotDraft move-in', manifest: file('report.csv', report) })
+  const spotDraftBatch = (await state()).imports.find(b => b.id === spotDraft.batchId)
+  await running.cmd('import.apply', { batchId: spotDraftBatch.id, version: spotDraftBatch.version, fingerprint: spotDraftBatch.fingerprint })
   const notification = (await state()).notifications.items.find(n => !n.read_at)
   assert.ok(notification, 'NOTIFY-001 has a current event before export')
   await running.cmd('notification.read', { id: notification.id })
@@ -206,7 +210,7 @@ try {
   assert.ok(before.records.lk_workflow_history.some(e => e.agreement_id === a.id && e.to_status === 'executed'), 'REPORT-001 observed execution is archived')
   assert.ok(before.records.lk_notifications.some(n => n.id === notification.id && n.read_at), 'NOTIFY-001 read state is archived')
   assert.ok(before.records.lk_notification_deliveries.some(n => n.status === 'suppressed'), 'NOTIFY-001 retains honest local suppression')
-  assert.equal(before.records.lk_agreements.length, 2)
+  assert.equal(before.records.lk_agreements.length, 3)
   assert.equal(before.records.lk_renewals.length, 1)
   const oldSession = running.sessionCookie()
   await running.close()
@@ -222,9 +226,14 @@ try {
   const ids = rows => [...rows].sort((x, y) => String(x.id ?? x.operator_id ?? x.agreement_id).localeCompare(String(y.id ?? y.operator_id ?? y.agreement_id)))
   for (const table of Object.keys(before.records)) assert.deepEqual(ids(after.records[table]), ids(before.records[table]), `${table.startsWith('lk_notification') || table === 'lk_person_preferences' ? 'NOTIFY-001 ' : ''}${table} restored exactly`)
   assert.deepEqual(after.files.map(f => [f.id, f.sha256, f.base64]).sort(), before.files.map(f => [f.id, f.sha256, f.base64]).sort(), 'every file restored byte for byte')
+  const spotDraftJournal = after.importJournal.find(entry => entry.batchId === spotDraft.batchId)
+  assert.deepEqual(spotDraftJournal, before.importJournal.find(entry => entry.batchId === spotDraft.batchId))
+  assert.deepEqual(Buffer.from(spotDraftJournal.originals.find(item => item.kind === 'artifact').original.base64, 'base64'), report)
   // The restored owner continues work: the move-in journal still undoes, and new terms still compute.
   batch = (await (await running.request('/api/locket/state')).json()).imports.find(b => b.id === dry.batchId)
   await running.cmd('import.undo', { batchId: batch.id, version: batch.version, reason: 'Undo the restored move-in through its retained journal' })
+  const restoredSpotDraft = (await state()).imports.find(b => b.id === spotDraft.batchId)
+  await running.cmd('import.undo', { batchId: restoredSpotDraft.id, version: restoredSpotDraft.version, reason: 'Undo the restored SpotDraft batch' })
   const fix = await running.cmd('term.propose', { agreementId: a.id, key: 'end_date', value: '2028-09-01', reason: 'Correction after restore', citation: { quote: 'Obligations last 3 years.' } })
   await running.cmd('term.decide', { agreementId: a.id, termId: fix.id, decision: 'confirm' })
   const final = await (await running.request('/api/locket/state')).json()
@@ -232,7 +241,7 @@ try {
   assert.equal(final.renewals.find(r => r.agreement_id === a.id).deadline_date, '2028-07-18')
   await running.close()
   running = null
-  console.log('NOTIFY-001: fresh rer export/import restored every Locket record and file byte for byte; a new owner session undid the restored move-in and corrected a term.')
+  console.log('PORT-001 and NOTIFY-001: fresh rer export/import restored records and original bytes; a new owner session undid both restored move-ins and corrected a term.')
 } finally {
   if (running) await running.close().catch(() => {})
   for (const proc of children) {

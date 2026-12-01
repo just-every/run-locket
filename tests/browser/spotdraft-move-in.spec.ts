@@ -34,6 +34,7 @@ test('an owner can review and apply a SpotDraft report from Imports', async ({ p
     await page.getByLabel('Original SpotDraft agreement (PDF or DOCX)').setInputFiles({
       name: 'original.pdf', mimeType: 'application/pdf', buffer: pdf('Contract ends 13 March 2027.'),
     })
+    await page.getByLabel('I reviewed this file as the executed agreement').check()
     await page.getByRole('button', { name: 'Attach original agreement' }).click()
     await expect(page.getByRole('link', { name: 'Download original SpotDraft agreement' })).toBeVisible()
     const expiration = page.getByRole('row').filter({ hasText: 'Mar 13, 2027' })

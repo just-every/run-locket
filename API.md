@@ -869,9 +869,10 @@ fingerprint and current version. If an apply request returns `applying`, use
 the returned version to continue. `import.undo` can cancel a preview or an
 unfinished import and retains its exact CSV in the journal.
 
-`import.spotdraft.document {agreementId,version,file}` lets the owner attach
-the original PDF or DOCX while the report is the current version. The
-agreement stays imported. Confirm dates with `term.decide` and amounts with
+`import.spotdraft.document {agreementId,version,file,executed:true}` lets the
+owner identify and attach the executed PDF or DOCX while the report is the
+current version. The agreement stays imported. Confirm dates with
+`term.decide` and amounts with
 `import.value.confirm`, passing `citation:{quote,page?}`. A PDF page without
 readable text requires the page number. A foreign-currency confirmation also
 takes `usdRate`, in USD per unit of the source currency.

@@ -131,7 +131,8 @@ The preview identifies records that will arrive without documents and columns
 kept only in the original CSV. Report signatory names remain in the owner's
 report history. Agreements start restricted, with source dates and amounts
 proposed. Use **Terms → Attach original agreement** to attach the original PDF
-or DOCX to the imported record, then cite it to confirm proposed metadata.
+or DOCX to the imported record. Identify it as the executed agreement, then
+cite it to confirm proposed metadata.
 Confirming an amount in a foreign currency requires a recorded USD rate.
 An unused batch can be undone. Cancelling an unfinished batch retains the
 original CSV while rolling back any unused agreements already created.

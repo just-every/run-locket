@@ -18,6 +18,7 @@ export const attachSpotDraftDocument: Handler = async (c, p) => {
   if (a.status !== 'imported' || !source || a.current_version_id !== source.id) {
     fail('STATUS', 'Attach the original to an imported SpotDraft agreement still on its report version.', 409)
   }
+  if (p.executed !== true) fail('IMPORT_EVIDENCE', 'Confirm that this is the executed agreement before attaching it as evidence.', 409)
   const file = fileInput(p.file)
   const pdf = isPdf(file)
   if (!pdf && !isDocx(file)) fail('FILE_TYPE', 'The original agreement must be a PDF or DOCX file.', 415)
@@ -36,7 +37,7 @@ export const attachSpotDraftDocument: Handler = async (c, p) => {
   const id = crypto.randomUUID(), number = 2
   const artifact = await storeArtifact(file, {
     agreementId: a.id, versionId: id, role: 'original', sourceSystem: SPOTDRAFT, sourceId: source.sourceId,
-    provenance: { reportVersionId: source.id, assertedOriginalBy: c.actor.id }, imported: true, actorId: c.actor.id, at: c.now,
+    provenance: { reportVersionId: source.id, statedExecutedBy: c.actor.id }, imported: true, actorId: c.actor.id, at: c.now,
   })
   const digest = await versionDigest({ agreementId: a.id, number, files: [{ role: 'original', sha256: hash }], text: body, fields: null })
   return {

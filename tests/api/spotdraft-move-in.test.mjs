@@ -131,8 +131,9 @@ test('SpotDraft confirms metadata on the imported record against the exact origi
   const state = await h.owner.state()
   const agreement = state.agreements.find(a => a.title === 'Managed hosting, "EU Primary"')
   const agreementId = agreement.id
-  const attach = { agreementId, version: agreement.version, file: file('hosting.pdf', original) }
+  const attach = { agreementId, version: agreement.version, executed: true, file: file('hosting.pdf', original) }
   await viewer.command('import.spotdraft.document', attach, { error: 'FORBIDDEN' })
+  await h.owner.command('import.spotdraft.document', { ...attach, executed: false }, { error: 'IMPORT_EVIDENCE' })
   await h.owner.command('import.spotdraft.document', { ...attach, file: file('invalid.pdf', Buffer.from('%PDF-invalid')) }, { error: 'FILE_TYPE' })
   const attached = await h.owner.command('import.spotdraft.document', attach)
   const download = await h.owner.request(`/api/locket/files/${attached.artifactId}`)

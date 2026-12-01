@@ -82,9 +82,10 @@ export function Terms({ state, a, locket }: { state: LocketState; a: Row; locket
           <Form busy={busy} submit="Attach original agreement" onSubmit={async (data, form) => {
             const file = data.get('file') as File | null
             if (!file?.size) return locket.setError('Choose the original agreement downloaded from SpotDraft.')
-            if (await run('import.spotdraft.document', { agreementId: a.id, version: a.version, file: await fileToPayload(file) })) form.reset()
+            if (await run('import.spotdraft.document', { agreementId: a.id, version: a.version, executed: data.get('executed') === 'on', file: await fileToPayload(file) })) form.reset()
           }}>
             <Field label="Original SpotDraft agreement (PDF or DOCX)"><input name="file" type="file" accept=".pdf,.docx" required /></Field>
+            <label className="lk-check"><input name="executed" type="checkbox" required />I reviewed this file as the executed agreement</label>
           </Form>
         )}
         {spotDraftOriginal && <p><a href={`/api/locket/files/${spotDraftOriginal.id}`} download>Download original SpotDraft agreement</a></p>}
