@@ -29,6 +29,7 @@ export function Terms({ state, a, locket }: { state: LocketState; a: Row; locket
   const obligations = state.obligations.filter(o => o.agreement_id === a.id)
   const renewal = renewalOf(state, a.id)
   const confirmer = can(state, 'owner', 'counsel', 'approver')
+  const hasEvidence = a.status !== 'imported' || !!a.current_version_id
   const people = state.operators.filter(o => o.status === 'active')
   if (!effective) return <Empty>Terms and obligations are confirmed against the executed agreement. This one is not executed yet.</Empty>
   return (
@@ -42,6 +43,7 @@ export function Terms({ state, a, locket }: { state: LocketState; a: Row; locket
       {a.type==='supplier'&&<ServicePerformance state={state} agreement={a} locket={locket} />}
       <section className="lk-panel">
         <div className="lk-panel-head"><h2>Terms</h2>{renewal && <span className="lk-muted">Notice deadline <span className="lk-nowrap">{deadline(renewal.deadline_at, renewal.timezone)}</span></span>}</div>
+        {!hasEvidence && <p><a href={`#agreement/${a.id}/versions`}>Attach the original document</a> before confirming terms.</p>}
         <table className="lk-table">
           <thead><tr><th>Term</th><th>Value</th><th>Evidence</th><th>Status</th><th><span className="lk-visually-hidden">Actions</span></th></tr></thead>
           <tbody>
@@ -51,13 +53,13 @@ export function Terms({ state, a, locket }: { state: LocketState; a: Row; locket
                 <td data-label="Value">{metadataTermValue(state, t.key, t.value)}</td>
                 <td data-label="Evidence" className="lk-evidence">{cite(parse(t.citation))}<small>{t.confirmed_by ? <>{t.status === 'rejected' ? 'Rejected' : 'Confirmed'} by {personName(state, t.confirmed_by)} <When at={t.confirmed_at} /></> : `Proposed by ${personName(state, t.proposed_by)}`}</small></td>
                 <td data-label="Status"><Badge value={t.status} />{t.proposal_id && <small>agent proposal</small>}</td>
-                <td>{t.status === 'proposed' && t.key !== 'import:currency' && confirmer && <span className="lk-row-actions">{['ironclad-records','icertis','agiloft'].includes(parse<any>(t.citation).kit) ? <details><summary>Confirm with citation</summary><Form busy={busy} submit="Confirm imported term" onSubmit={async data => {await run(t.key.startsWith('import:') || t.key.startsWith('custom:') && parse(t.citation).kit !== 'ironclad-records' ? 'import.value.confirm' : 'term.decide', { agreementId:a.id,termId:t.id,decision:'confirm',citation:{quote:value(data,'quote'),page:Number(value(data,'page'))} })}}><Field label="Words from the original document"><textarea name="quote" required rows={2}/></Field><Field label="Original document page"><input name="page" type="number" min={1} required/></Field></Form></details> : <button type="button" className="lk-small lk-primary" disabled={busy} onClick={() => void run('term.decide', { agreementId: a.id, termId: t.id, decision: 'confirm' })}>Confirm</button>}<button type="button" className="lk-small" disabled={busy} onClick={() => void run('term.decide', { agreementId: a.id, termId: t.id, decision: 'reject', reason: window.prompt('Why reject this value?') ?? undefined })}>Reject</button></span>}</td>
+                <td>{t.status === 'proposed' && t.key !== 'import:currency' && confirmer && <span className="lk-row-actions">{hasEvidence && (['ironclad-records','icertis','agiloft'].includes(parse<any>(t.citation).kit) ? <details><summary>Confirm with citation</summary><Form busy={busy} submit="Confirm imported term" onSubmit={async data => {await run(t.key.startsWith('import:') || t.key.startsWith('custom:') && parse(t.citation).kit !== 'ironclad-records' ? 'import.value.confirm' : 'term.decide', { agreementId:a.id,termId:t.id,decision:'confirm',citation:{quote:value(data,'quote'),page:Number(value(data,'page'))} })}}><Field label="Words from the original document"><textarea name="quote" required rows={2}/></Field><Field label="Original document page"><input name="page" type="number" min={1} required/></Field></Form></details> : <button type="button" className="lk-small lk-primary" disabled={busy} onClick={() => void run('term.decide', { agreementId: a.id, termId: t.id, decision: 'confirm' })}>Confirm</button>)}<button type="button" className="lk-small" disabled={busy} onClick={() => void run('term.decide', { agreementId: a.id, termId: t.id, decision: 'reject', reason: window.prompt('Why reject this value?') ?? undefined })}>Reject</button></span>}</td>
               </tr>
             ))}
           </tbody>
         </table>
         {terms.length === 0 && <Empty>No terms yet. Propose them with the clause they come from.</Empty>}
-        {can(state, 'owner', 'counsel', 'approver', 'requester') && (
+        {hasEvidence && can(state, 'owner', 'counsel', 'approver', 'requester') && (
           <details className="lk-disclosure">
             <summary>Propose or correct a term</summary>
             <Form busy={busy} submit="Propose term" onSubmit={async (data, form) => {
@@ -101,7 +103,7 @@ export function Terms({ state, a, locket }: { state: LocketState; a: Row; locket
             </li>
           ))}</ul>
         )}
-        {can(state, 'owner', 'counsel', 'approver', 'requester') && (
+        {hasEvidence && can(state, 'owner', 'counsel', 'approver', 'requester') && (
           <details className="lk-disclosure">
             <summary>Add an obligation</summary>
             <Form busy={busy} submit="Propose obligation" onSubmit={async (data, form) => {

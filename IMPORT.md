@@ -26,9 +26,25 @@ Choose **Imports → Ironclad repository**. An owner can inspect a metadata expo
 (CSV, JSON/JSONL or the first worksheet of XLSX), an attachments ZIP, or both.
 A combined ZIP can include `records.json`, `records.csv` or `records.xlsx`.
 Attachments alone produce an orphan report without inventing record identities;
-metadata alone lists records missing their files. Export **all original columns**,
+in the attachments path, metadata alone lists records missing their files. Export **all original columns**,
 with amended-value export disabled: Locket never imports an automatic legal
 precedence decision from Ironclad.
+
+Choose **Dashboard CSV only** to move metadata directly from the
+[Ironclad Dashboard export](https://support.ironcladapp.com/en-us/articles/18170908-export-workflows-records-from-your-dashboard).
+This option uses `metadataOnly: true` on `import.inspect` and `import.preview`
+with a CSV manifest. Eligible rows become restricted imported agreements with
+source provenance and proposed terms. The original CSV is retained in the
+owner's journal. Inspection and dry run list columns kept only in the CSV,
+including workflow activity, stage and attachment filenames. Every other
+property needs a reviewed mapping or an explicit skip. Skip or map non-USD
+amounts to a text field so the original currency is preserved.
+
+The owner can open a CSV-only agreement's **Document** tab and attach its
+original PDF or DOCX before confirming terms. This adds a version to the same
+agreement and keeps its imported status. Execution history remains empty.
+Attaching an original counts as using the agreement for batch undo. When
+originals are already available, choose the attachments path before applying.
 
 The documented Dashboard columns include `Record Id`, `Workflow Id`, `Record
 Name`, `Record Type`, `Parent Id`, `Attachment Filenames` and `Stage`. Additional

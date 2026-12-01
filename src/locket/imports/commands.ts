@@ -3,8 +3,11 @@
 import { readD1ImportOriginals, applyD1ImportBatches, canonicalJson, createD1ImportJob, planD1Import, sha256 as kitSha256, undoD1Import, type D1ImportContext, type SourceBundle, type TargetEffect } from '../../modules/import-kit/src/d1/index'
 import { authority, may, requireRole } from '../access'
 import { refuseErasedAddress } from '../erasure-addresses'
-import { encodeBase64, PDF } from '../artifacts'
+import { DOCX, encodeBase64, fileInput, isDocx, isPdf, PDF, storeArtifact } from '../artifacts'
 import type { Ctx, Handler } from '../commands'
+import { docxText } from '../docx'
+import { queuePdfRendition } from '../pdf-renditions'
+import { agreementGuards, bump, versionDigest, visibleAgreement } from '../records'
 import { agreementReference, fail, integer, json, oneOf, parse, sql, text, type Actor } from '../model'
 import { plural } from '../display'
 import { locketTargets } from './adapter'
@@ -155,7 +158,7 @@ const previewImport: Handler = async (c, p) => {
 const inspectIronclad: Handler = async (c, p) => {
   requireRole(c.actor, may.imports, 'review Ironclad mappings')
   const input = await readIroncladInput(p)
-  return { allowed: may.imports, result: { ...mappingCatalogue(input, p.mapping), records: input.records.length, files: input.files.length, families: input.records.filter(r=>r.parentId).map(r=>({recordId:r.id,parentId:r.parentId,relation:r.relation,type:r.type})) }, writes: [], audit: [{ action: 'import.inspect', summary: `Inspected Ironclad source ${input.label}; no agreements imported.` }] }
+  return { allowed: may.imports, result: { ...mappingCatalogue(input, p.mapping), records: input.records.length, files: input.files.length, families: input.records.filter(r=>r.parentId&&!r.issue).map(r=>({recordId:r.id,parentId:r.parentId,relation:r.relation,type:r.type})) }, writes: [], audit: [{ action: 'import.inspect', summary: `Inspected Ironclad source ${input.label}; no agreements imported.` }] }
 }
 
 async function previewIronclad(c: Ctx, p: Record<string, unknown>) {
@@ -172,7 +175,7 @@ async function previewIronclad(c: Ctx, p: Record<string, unknown>) {
   const summary = { ...result.summary, fingerprint: plan.fingerprint, jobId: job.id, kitCounts: plan.counts }
   return { allowed: may.imports, result: { batchId, counts: summary.counts, fingerprint: plan.fingerprint }, checks: result.checks,
     writes: [sql('INSERT INTO lk_import_batches VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,1)', batchId, IRONCLAD, 'previewed', input.label, json(summary), plan.fingerprint, job.id, c.actor.id, c.now, null, null, null, null, null)],
-    audit: [{ action: 'import.preview', summary: `Ironclad dry run ${input.label}: ${summary.counts.import} to import, ${summary.counts.duplicate} duplicates, ${summary.counts.missing} missing documents; mappings reviewed.` }] }
+    audit: [{ action: 'import.preview', summary: `Ironclad dry run ${input.label}: ${summary.counts.import} to import, ${summary.counts.duplicate} duplicates, ${summary.counts.missing} missing ${input.metadataOnly ? 'or conflicting source details' : 'documents'}; mappings reviewed.` }] }
 }
 
 function reviewedChecks(batch: any): Sql[] {
@@ -200,7 +203,7 @@ const applyImport: Handler = async (c, p) => {
   if (batch.status !== 'previewed') fail('STATUS', `This batch is already ${batch.status}.`, 409)
   if (p.fingerprint !== batch.fingerprint) fail('FINGERPRINT', 'Apply exactly the dry run you reviewed (its fingerprint did not match).', 409)
   const checks = reviewedChecks(batch)
-  for(const check of checks)if(!await c.db.prepare(`SELECT 1 WHERE ${check.sql}`).bind(...check.params).first())fail('STALE','Our entity or custom field definitions changed since this dry run. Review a new dry run before applying.',409)
+  for(const check of checks)if(!await c.db.prepare(`SELECT 1 WHERE ${check.sql}`).bind(...check.params).first())fail('STALE','A reviewed entity, field, counterparty or source record changed since this dry run. Review a new dry run before applying.',409)
   const originals=await readD1ImportOriginals(batch.job_id,importContext(c,batch.id,batch.kit,checks))
   c.erasureChecks=[...await refuseErasedAddress(c,'import.apply',{originals}),sql('EXISTS(SELECT 1 FROM lk_import_batches WHERE id=? AND version=? AND status=?)',batch.id,batch.version,'previewed')]
   const reviewed = parse<any>(batch.preview)
@@ -230,8 +233,8 @@ const applyImport: Handler = async (c, p) => {
     result: { batchId: batch.id, status: 'applied', job: { state: job.state, checkpoint: job.checkpoint, total: job.total } },
     writes: [sql("UPDATE lk_import_batches SET status='applied', applied_by=?, applied_at=?, version=version+1 WHERE id=?", c.actor.id, c.now, batch.id)],
     checks: [...checks, sql("EXISTS(SELECT 1 FROM lk_import_batches WHERE id=? AND status='previewed' AND version=?)", batch.id,batch.version)],
-    audit: [{ action: 'import.apply', summary: `Applied ${batch.source_label}: ${plural(summary.counts.import, 'agreement')} imported with original files and ${batch.kit===IRONCLAD?'labelled imported execution history':'certificates'}` },
-      ...(batch.kit===IRONCLAD?(await c.db.prepare("SELECT DISTINCT agreement_id FROM lk_artifacts WHERE source_system='ironclad' AND json_extract(provenance,'$.batch')=? AND agreement_id IS NOT NULL").bind(batch.id).all<{agreement_id:string}>()).results.map(row=>({action:'import.agreement',agreementId:row.agreement_id,summary:`Imported Ironclad agreement from reviewed batch ${batch.id}; originals retained, signature evidence requires human review.`})):[])],
+    audit: [{ action: 'import.apply', summary: `Applied ${batch.source_label}: ${plural(summary.counts.import, 'agreement')} imported ${reviewed.metadataOnly ? 'from metadata' : `with original files and ${batch.kit===IRONCLAD?'labelled imported execution history':'certificates'}`}` },
+      ...(batch.kit===IRONCLAD?(await c.db.prepare("SELECT DISTINCT agreement_id FROM lk_artifacts WHERE source_system='ironclad' AND json_extract(provenance,'$.batch')=? AND agreement_id IS NOT NULL").bind(batch.id).all<{agreement_id:string}>()).results.map(row=>({action:'import.agreement',agreementId:row.agreement_id,summary:`Imported Ironclad agreement from reviewed batch ${batch.id}; ${reviewed.metadataOnly ? 'original CSV retained in the journal.' : 'originals retained, signature evidence requires human review.'}`})):[])],
   }
 }
 
@@ -239,20 +242,28 @@ const applyImport: Handler = async (c, p) => {
 async function dependents(c: Ctx, batchId: string) {
   // A bounded reversal can remove a file before its agreement. The retained
   // target journal, rather than the remaining files, owns batch membership.
-  const ids = (await c.db.prepare("SELECT DISTINCT a.id FROM lk_import_batches b JOIN ik_provenance p ON p.job_id=b.job_id AND p.target_kind='agreement' JOIN lk_agreements a ON a.id=p.target_id WHERE b.id=?").bind(batchId).all<{ id: string }>()).results.map(r => r.id)
+  const dependencies = [
+    ["SELECT 1 FROM lk_terms WHERE agreement_id=a.id AND status<>'proposed'", 'terms confirmed'],
+    ['SELECT 1 FROM lk_obligations WHERE agreement_id=a.id', 'obligations recorded'],
+    ['SELECT 1 FROM lk_notices WHERE agreement_id=a.id', 'notices prepared'],
+    ['SELECT 1 FROM lk_renewals WHERE agreement_id=a.id', 'renewal queued'],
+    ['SELECT 1 FROM lk_comments WHERE agreement_id=a.id', 'comments'],
+    ['SELECT 1 FROM lk_access WHERE agreement_id=a.id', 'access grants'],
+    ['SELECT 1 FROM lk_agreements child WHERE child.parent_id=a.id AND child.id NOT IN (SELECT id FROM imported)', 'linked as a parent'],
+  ]
+  const imported = (await c.db.prepare(`WITH imported AS (
+    SELECT DISTINCT a.id,a.reference,a.version FROM lk_import_batches b
+    JOIN ik_provenance p ON p.job_id=b.job_id AND p.target_kind='agreement'
+    JOIN lk_agreements a ON a.id=p.target_id WHERE b.id=?
+  )
+  SELECT a.reference,a.version,json_array(${dependencies.map(([query]) => `EXISTS(${query})`).join(',')}) AS usage
+  FROM imported a`).bind(batchId).all<{ reference: string; version: number; usage: string }>()).results
   const used: { reference: string; reasons: string[] }[] = []
-  const importedReferences = new Set<string>()
-  for (const id of ids) {
-    const a = await c.db.prepare('SELECT reference, version FROM lk_agreements WHERE id=?').bind(id).first<{ reference: string; version: number }>()
-    if (!a) continue
-    importedReferences.add(a.reference)
-    const reasons: string[] = []
-    if (a.version !== 1) reasons.push('edited in Locket')
-    for (const [table, label] of [['lk_terms WHERE status!=\'proposed\' AND', 'terms confirmed'], ['lk_obligations WHERE', 'obligations recorded'], ['lk_notices WHERE', 'notices prepared'], ['lk_renewals WHERE', 'renewal queued'], ['lk_comments WHERE', 'comments'], ['lk_access WHERE', 'access grants']] as const) {
-      const hit = await c.db.prepare(`SELECT 1 AS x FROM ${table} agreement_id=? LIMIT 1`).bind(id).first()
-      if (hit) reasons.push(label)
-    }
-    if (await c.db.prepare('SELECT 1 AS x FROM lk_agreements WHERE parent_id=? AND id NOT IN (SELECT value FROM json_each(?)) LIMIT 1').bind(id, json(ids)).first()) reasons.push('linked as a parent')
+  const importedReferences = new Set(imported.map(a => a.reference))
+  for (const a of imported) {
+    const usage = parse<number[]>(a.usage)
+    const reasons = a.version !== 1 ? ['edited in Locket'] : []
+    reasons.push(...dependencies.filter((_, i) => usage[i]).map(([, label]) => label))
     if (reasons.length) used.push({ reference: a.reference, reasons })
   }
   // A counterparty this batch created that another agreement now names stays, so undo would break that agreement.
@@ -287,11 +298,50 @@ const undoImport: Handler = async (c, p) => {
   }
 }
 
+const attachIroncladOriginal: Handler = async (c, p) => {
+  requireRole(c.actor, may.imports, 'attach an original to an imported record')
+  const agreement = await visibleAgreement(c, p.agreementId)
+  const sourceQuery = `SELECT f.id, f.source_id FROM lk_artifacts f JOIN lk_import_batches b
+    ON b.id=json_extract(f.provenance,'$.batch')
+    WHERE f.agreement_id=? AND f.role='import_source' AND f.source_system='ironclad' AND b.status='applied'`
+  const source = await c.db.prepare(sourceQuery).bind(agreement.id).first<{ id: string; source_id: string }>()
+  if (!source || agreement.status !== 'imported' || agreement.current_version_id) {
+    fail('IMPORT_EVIDENCE', 'Choose an applied Ironclad Dashboard agreement that still needs its original.', 409)
+  }
+  const checks = agreementGuards(c, agreement, p)
+  const file = fileInput(p.file)
+  const pdf = isPdf(file)
+  if (!pdf && !isDocx(file)) fail('FILE_TYPE', 'Supply the original PDF or DOCX.', 415)
+  const body = pdf ? null : await docxText(file.bytes)
+  const versionId = crypto.randomUUID()
+  const artifact = await storeArtifact({ ...file, mediaType: pdf ? PDF : DOCX }, {
+    agreementId: agreement.id, versionId, role: 'original', sourceSystem: 'ironclad', sourceId: source.source_id,
+    provenance: { kit: IRONCLAD, recordId: source.source_id, metadataSourceArtifactId: source.id },
+    imported: true, actorId: c.actor.id, at: c.now,
+  })
+  const unique = sql("NOT EXISTS(SELECT 1 FROM lk_artifacts WHERE sha256=? AND role IN ('original','signed','attachment'))", artifact.sha256)
+  if (!await c.db.prepare(`SELECT 1 WHERE ${unique.sql}`).bind(...unique.params).first()) fail('DUPLICATE_FILE', 'These original bytes are already held in Locket.', 409)
+  const digest = await versionDigest({ agreementId: agreement.id, number: 1, files: [{ role: 'original', sha256: artifact.sha256 }], text: body, fields: null })
+  return {
+    allowed: may.imports,
+    result: { versionId, artifactId: artifact.id, sha256: artifact.sha256 },
+    writes: [
+      ...artifact.writes,
+      sql('INSERT INTO lk_versions VALUES(?,?,?,?,?,?,?,?,?,?,?,?)', versionId, agreement.id, 1, 'imported', 'Original from Ironclad', null, null, body, body ? 'docx' : 'none', digest, c.actor.id, c.now),
+      ...(pdf ? [queuePdfRendition(agreement.id, versionId, artifact.id, artifact.sha256, digest, c.now)] : []),
+      bump(c, agreement, 'current_version_id=?', versionId),
+    ],
+    checks: [...checks, unique, sql(`EXISTS(SELECT 1 FROM (${sourceQuery}) WHERE id=?)`, agreement.id, source.id)],
+    audit: [{ action: 'import.attachOriginal', agreementId: agreement.id, summary: `Attached original Ironclad record document ${file.filename}.` }],
+  }
+}
+
 export const importHandlers: Record<string, Handler> = {
   'import.inspect': inspectIronclad,
   'import.preview': previewImport,
   'import.apply': applyImport,
   'import.undo': undoImport,
+  'import.attachOriginal': attachIroncladOriginal,
   'import.remap': remapEnterprise,
   'import.value.confirm': confirmImportValue,
 }

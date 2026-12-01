@@ -1,0 +1,20 @@
+Record Id,Workflow Id,Ironclad Id,Parent Id,Record Type Id,Record Type,Attachment Filenames,Record Name,Stage Index,Stage,Assignee Emails,Counterparty Name,Agreement Date,Expiration Date,Region
+rec-001,wf-001,IC-101,,masterServicesAgreement,Master Services Agreement,msa-northwind.pdf,"Northwind, Inc. ""Blue"" MSA",4,Completed,,"Northwind, Inc.",2024-01-15,2027-01-14,North America
+rec-002,wf-002,IC-102,rec-001,amendment,Amendment,amendment-1.pdf,Northwind pricing amendment,4,Completed,,"Northwind, Inc.",2024-04-01,,North America
+rec-003,wf-003,IC-103,,nda,NDA,mutual-nda.pdf,Akari mutual NDA,4,Completed,,株式会社あかり,2025-03-12,2028-03-11,APAC
+rec-004,wf-004,IC-104,,supplierAgreement,Supplier Agreement,retail.pdf,Distribution agreement,4,Completed,,Marché du Sud SAS,2025-01-01,2026-12-31,EMEA
+rec-005,wf-005,IC-105,rec-001,orderForm,Order Form,order-109.pdf,Northwind order 109,4,Completed,,"Northwind, Inc.",2025-05-01,2026-04-30,North America
+rec-006,wf-006,IC-106,,nda,NDA,legacy-nda.pdf,Legacy mutual NDA,4,Completed,,,2020-08-17,,
+rec-007,wf-007,IC-107,,supplierAgreement,Supplier Agreement,legacy.pdf,,4,Completed,,Tanglewood Logistics,2022-12-31,2026-12-31,North America
+rec-008,wf-008,IC-108,,supplierAgreement,Supplier Agreement,msds.pdf,Acuerdo de suministro — Bogotá,4,Completed,,Servicios Ícaro S.A.S.,2025-09-10,2028-09-09,LATAM
+rec-009,,IC-109,,nda,NDA,,Scanned predecessor NDA,,,,Sønder & Søn ApS,,,
+rec-010,wf-010,IC-110,,supplierAgreement,Supplier Agreement,training.pdf,Leap-day training services,4,Completed,,Pinebridge Training,2024-02-29,2028-02-29,North America
+rec-011,wf-011,IC-111,,supplierAgreement,Supplier Agreement,"data, services.pdf","Cloud services,
+Phase II",4,Completed,,"Données ""Bleues"", SARL",2025-07-01,2028-06-30,EMEA
+rec-012,wf-012,IC-112,,nda,NDA,research.pdf,Research collaboration NDA,4,Completed,,West Shore Labs,2026-02-01,2027-01-31,North America
+rec-001,wf-001,IC-101,,masterServicesAgreement,Master Services Agreement,msa-northwind.pdf,"Northwind, Inc. ""Blue"" MSA",4,Completed,,"Northwind, Inc.",2024-01-15,2027-01-14,North America
+rec-013,wf-013,IC-113,,nda,NDA,research-1.pdf,Conflicting research NDA,4,Completed,,Kestrel Labs,2025-09-08,2027-09-07,North America
+rec-013,wf-013,IC-113,,nda,NDA,research-1.pdf,Conflicting research NDA,4,Completed,,Kestrel Labs,2025-09-08,2029-09-07,North America
+,wf-014,IC-114,,supplierAgreement,Supplier Agreement,,Open supplier negotiation,1,Review,requester@example.test,West Shore Labs,,,
+rec-015,wf-015,IC-115,,,,unnamed.pdf,Legacy record with no type,4,Completed,,Green River Foods,2023-06-01,,
+rec-016,wf-016,IC-116,,nda,NDA,,Paused NDA,6,Paused,legal@example.test,Brightwood Media,,,

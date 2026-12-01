@@ -781,7 +781,7 @@ A dry run maps each Ironclad record type to a Locket agreement type and each pro
 
 *Acceptance:* a journey uses a fixture built from Ironclad's documented export columns, Records API JSON and an attachments ZIP. It holds 50 records, including two parent MSAs with three child order forms and one amendment. The dry run shows the type and property mappings and lists three unmapped properties. After applying, the families are linked with their relations, documents download with matching digests, and each agreement is found by its Ironclad record ID. Proposed terms are confirmed on two, and an unused batch is undone. The same fixture imported through the API path (a Records API fake whose attachment job reports pending, then ready) gives the same result. An authorized real export and a live run against an Ironclad sandbox's API are recorded before the clause is accepted.
 
-*Status:* missing. Only the DocuSign kit exists.
+*Status:* partial. The repository export, attachments and Records API paths have local fixture coverage. The Dashboard CSV alone can create restricted imported agreements with searchable source IDs and proposed terms. The dry run reports columns retained only in the owner’s original CSV. The owner can attach the original PDF or DOCX before cited confirmation. An authorized real export and live Ironclad sandbox run remain required.
 
 #### MOVE-003 — Icertis and Agiloft move-in.
 Each kit follows `MOVE-002`'s pattern: named sources, a reviewed dry run with an editable mapping, apply, undo and journal as `MOVE-001`.
@@ -1222,8 +1222,8 @@ REPO-005 and INTAKE-002 updated 22 October 2026 with named public-door evidence 
 | Clauses | Done | Partial | Missing | Total |
 | --- | ---: | ---: | ---: | ---: |
 | Published | 19 | 0 | 0 | 19 |
-| Target and push further | 45 | 33 | 17 | 95 |
-| All | 64 | 33 | 17 | 114 |
+| Target and push further | 45 | 34 | 16 | 95 |
+| All | 64 | 34 | 16 | 114 |
 
 | Clause | Title | Kind | Status | Evidence | Gap |
 | --- | --- | --- | --- | --- | --- |
@@ -1313,7 +1313,7 @@ REPO-005 and INTAKE-002 updated 22 October 2026 with named public-door evidence 
 | `REPORT-003` | Portfolio dashboard | target | done | `src/locket/portfolio.ts`; `src/locket/lifecycle.ts`; `tests/api/portfolio.test.mjs`; `tests/browser/portfolio.spec.ts` |  |
 | `MOBILE-001` | Phone-width web app | target | done | `tests/browser/journey.spec.ts`; `tests/browser/mobile-approval.spec.ts`; `tests/api/approval-mail.test.mjs`; `src/locket/approval-mail.ts` |  |
 | `MOBILE-002` | iOS and Android apps | target | missing |  | No native apps exist |
-| `MOVE-002` | Ironclad move-in | target | missing | `tests/api/ironclad-move-in.test.mjs`; `tests/browser/ironclad-move-in.spec.ts` | Only the DocuSign kit exists |
+| `MOVE-002` | Ironclad move-in | target | partial | `tests/api/ironclad-move-in.test.mjs`; `tests/api/ironclad-dashboard-csv.test.mjs`; `tests/browser/ironclad-move-in.spec.ts` | Authorized real export and live Ironclad sandbox API evidence |
 | `MOVE-003` | Icertis and Agiloft move-in | target | missing | `tests/api/enterprise-move-in.test.mjs`; `tests/browser/enterprise-move-in.spec.ts`; `tests/fixtures/enterprise-move-in/README.md` | No Icertis or Agiloft kit exists |
 | `MOVE-004` | SpotDraft and Juro move-in | target | missing |  | No SpotDraft or Juro kit exists |
 | `MOVE-005` | PandaDoc and Adobe Acrobat Sign archives | target | missing |  | Only the DocuSign kit exists |

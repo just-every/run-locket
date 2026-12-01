@@ -57,13 +57,15 @@ export function Imports({ state, locket }: { state: LocketState; locket: Locket 
             <div className="lk-panel-head"><h2 title={`Report ${preview.manifest.filename}, sha256 ${preview.manifest.sha256}; dry-run fingerprint ${batch.fingerprint}; journal ${preview.jobId}`}>{batch.source_label}</h2><Badge value={batch.status} /></div>
             {['icertis','agiloft'].includes(batch.kit) ? <EnterprisePreview state={state} locket={locket} batch={batch} preview={preview} selected={setSelected}/> : <>
             {batch.kit==='ironclad-records'&&<details className="lk-disclosure" open><summary>Reviewed Ironclad mapping</summary><p>Our contracting entity: {state.entities.find(e=>e.id===preview.entityId)?.legal_name??'No entity recorded'}. Entity and custom field definitions are pinned to this review. Changing a mapping produces a new dry run.</p><div className="lk-columns"><div><h3>Record types</h3><dl>{Object.entries(preview.mapping.types).map(([k,v])=><div key={k}><dt>{k}</dt><dd>{String(v)}</dd></div>)}</dl></div><div><h3>Properties</h3><dl>{Object.entries(preview.mapping.properties).map(([k,v])=><div key={k}><dt>{k}</dt><dd>{String(v).startsWith('custom:')?state.customFields.find(f=>f.id===String(v).slice(7))?.name??'Custom field unavailable':String(v)}</dd></div>)}</dl></div></div><p>Imported executions retain their history; signature evidence needs human review. No new signature event or certificate is created.</p></details>}
+            {preview.metadataOnly&&<><p className="lk-warning">These agreements start restricted. Attach an original document from the agreement before confirming terms.</p>
+              {preview.journalOnlyColumns?.length>0&&<p>Kept only in the original CSV: {preview.journalOnlyColumns.join(', ')}.</p>}</>}
             <div className="lk-dry-run">
               <div className="lk-stats">
                 <div><strong>{preview.counts.rows}</strong><span>{batch.kit==='ironclad-records'?'Records in source':'Envelopes in report'}</span></div>
                 <div><strong>{preview.counts.import}</strong><span>To import</span></div>
                 <div><strong>{batch.kit==='ironclad-records'?preview.rows.filter((r:any)=>r.parentId&&r.outcome==='import').length:preview.counts.withoutCertificate}</strong><span>{batch.kit==='ironclad-records'?'Family links':'Missing certificates'}</span></div>
                 <div><strong>{preview.counts.duplicate}</strong><span>Duplicates</span></div>
-                <div><strong>{preview.counts.missing}</strong><span>Missing evidence</span></div>
+                <div><strong>{preview.counts.missing}</strong><span>{preview.metadataOnly?'Invalid source rows':'Missing evidence'}</span></div>
                 <div><strong>{preview.counts.skip}</strong><span>Not completed</span></div>
               </div>
             </div>

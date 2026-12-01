@@ -10,7 +10,7 @@ import { IntakeSnapshot } from './intake-snapshot'
 import { AgreementMetadata } from './agreement-metadata'
 import { ClauseProvenance } from './clause-library'
 import { useState } from 'react'
-import type { LocketState, Row } from './api'
+import { fileToPayload, type LocketState, type Row } from './api'
 import type { Locket } from './app'
 import { Avatar, Badge, Empty, Field, Form, Icon, Person, value } from './controls'
 import { DocumentPage, useRedline } from './document'
@@ -47,6 +47,8 @@ export function AgreementPage({ state, id, tab, shown: shownNumber, passage, loc
   const marked = useRedline(base, shown)
   if (!a) return <Empty>No agreement you can access has this link. <a href="#agreements">Back to agreements</a></Empty>
   const selected = tabs.some(t => t.id === tab) ? tab : 'versions'
+  const needsIroncladOriginal = a.status === 'imported' && !a.current_version_id && state.artifacts.some(f =>
+    f.agreement_id === a.id && f.role === 'import_source' && f.source_system === 'ironclad')
   const parent = a.parent_id ? state.agreements.find(x => x.id === a.parent_id) : null
   // The shown version's own file: the original upload, the signing PDF, or the signed PDF an import kept.
   const files = shown ? state.artifacts.filter(f => f.version_id === shown.id && ['original', 'rendition', 'signed', 'redacted'].includes(f.role)) : []
@@ -58,7 +60,7 @@ export function AgreementPage({ state, id, tab, shown: shownNumber, passage, loc
   const docx = original?.filename?.toLowerCase().endsWith('.docx')
   return (
     <div className="lk-agreement">{state.fieldAccess.documentsWithheld&&<p className="lk-note">Unredacted documents and some fields are withheld from your role.</p>}
-      <TopTools><VersionChips state={state} a={a} shown={shown} base={base} onBase={n => setBaseNumber(n)} adding={adding} onAdding={setAdding} /></TopTools>
+      {!needsIroncladOriginal && <TopTools><VersionChips state={state} a={a} shown={shown} base={base} onBase={n => setBaseNumber(n)} adding={adding} onAdding={setAdding} /></TopTools>}
       {shown && <AgentPlace><AgentReply state={state} a={a} shown={shown} original={original} /></AgentPlace>}
       <div className="lk-doc-head">
         <div className="lk-doc-title">
@@ -87,14 +89,24 @@ export function AgreementPage({ state, id, tab, shown: shownNumber, passage, loc
       </div>
       {selected === 'versions' && (
         <>
-          {(adding || versions.length === 0) && <AddVersion state={state} a={a} locket={locket} onDone={() => setAdding(false)} />}
+          {needsIroncladOriginal && can(state, 'owner') && <section className="lk-panel">
+            <h2>Original from Ironclad</h2>
+            <Form busy={locket.busy} submit="Attach original" onSubmit={async data => {
+              const file = data.get('file') as File | null
+              if (!file?.size) return locket.setError('Choose the original PDF or DOCX.')
+              await locket.run('import.attachOriginal', { agreementId: a.id, version: a.version, file: await fileToPayload(file) })
+            }}>
+              <Field label="Original document (PDF or DOCX)"><input name="file" type="file" accept=".pdf,.docx" required /></Field>
+            </Form>
+          </section>}
+          {!needsIroncladOriginal && (adding || versions.length === 0) && <AddVersion state={state} a={a} locket={locket} onDone={() => setAdding(false)} />}
           {(a.status === 'draft' || state.requirements.some(r => r.agreement_id === a.id && !r.artifact_id && !r.waived_reason)) && <Attachments state={state} a={a} locket={locket} />}
           {shown && <ExchangePanel state={state} a={a} locket={locket}/>}
           {shown && <RedactedRenditions state={state} a={a} shown={shown} locket={locket}/>}
           {shown && <ClauseProvenance version={shown} />}
           {shown && <WordReview state={state} a={a} shown={shown} locket={locket}/>}
           {shown && <PdfTextStatus state={state} shown={shown} locket={locket}/>}
-          {shown ? <DocumentPage state={state} a={a} base={base} shown={shown} passage={passage} locket={locket} /> : <Empty>Add a version to see its text.</Empty>}
+          {shown ? <DocumentPage state={state} a={a} base={base} shown={shown} passage={passage} locket={locket} /> : <Empty>{needsIroncladOriginal ? 'Terms need citations from the original document.' : 'Add a version to see its text.'}</Empty>}
           {shown && <Comments state={state} a={a} shown={shown} locket={locket} />}
           {a.status !== 'draft' && !state.requirements.some(r => r.agreement_id === a.id && !r.artifact_id && !r.waived_reason) && state.requirements.some(r => r.agreement_id === a.id) && <Attachments state={state} a={a} locket={locket} />}
         </>

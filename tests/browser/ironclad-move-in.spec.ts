@@ -2,9 +2,56 @@ import {test,expect} from '@playwright/test'
 import {mkdir} from 'node:fs/promises'
 import {join} from 'node:path'
 import {productPage} from './product-harness.mjs'
+import {docx} from '../api/files.mjs'
 import {ironcladArchive,entity,passage} from '../fixtures/ironclad/archive.mjs'
 
 test.use({ignoreHTTPSErrors:true,locale:'en-US',timezoneId:'America/New_York'})
+
+test('owner imports an Ironclad Dashboard CSV through Imports', async ({ page }) => {
+  const p = await productPage(page)
+  try {
+    await page.goto(p.origin + '/app#imports')
+    await page.getByLabel('Move-in kit', { exact: true }).selectOption('ironclad-records')
+    await page.getByLabel('Ironclad source', { exact: true }).selectOption('metadata')
+    await page.getByLabel('Batch name', { exact: true }).fill('Dashboard CSV cutover')
+    await page.getByLabel('Dashboard CSV', { exact: true }).setInputFiles('tests/fixtures/ironclad/dashboard-records.csv')
+    await page.getByRole('button', { name: 'Inspect Ironclad source', exact: true }).click()
+    const mapping = page.getByRole('region', { name: 'Ironclad mapping' })
+    await mapping.getByLabel('Property: Region', { exact: true }).selectOption('skip')
+    await expect(mapping.getByText(/Kept only in the original CSV:.*Assignee Emails/)).toBeVisible()
+    await mapping.getByRole('button', { name: 'Review Ironclad dry run', exact: true }).click()
+    await expect(page.getByText('Identical Record Id and values already appear in this export.')).toBeVisible()
+    await expect(page.getByText('Invalid source rows')).toBeVisible()
+    expect((await p.state()).agreements).toHaveLength(0)
+    await page.getByRole('button', { name: 'Apply this dry run (12 agreements)', exact: true }).click()
+    const batch = async () => (await p.state()).imports.find((item: any) => item.source_label === 'Dashboard CSV cutover')
+    while ((await batch())?.status === 'previewed') {
+      const progress = page.getByRole('button', { name: /Continue reviewed import/ })
+      if (!await progress.isVisible()) break
+      await progress.click()
+    }
+    await expect.poll(async () => (await batch())?.status).toBe('applied')
+    const state = await p.state()
+    expect(state.agreements).toHaveLength(12)
+    const agreementId = state.artifacts.find((f: any) => f.source_id === 'rec-010').agreement_id
+    await page.goto(p.origin + `/app#agreement/${agreementId}/terms`)
+    await expect(page.getByText('Attach the original document before confirming terms.')).toBeVisible()
+    await expect(page.getByText('Confirm with citation')).toHaveCount(0)
+    await page.getByRole('link', { name: 'Document', exact: true }).click()
+    await page.getByLabel('Original document (PDF or DOCX)').setInputFiles({
+      name: 'ironclad-original.docx',
+      mimeType: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+      buffer: docx(['Effective February 29, 2024.']),
+    })
+    await page.getByRole('button', { name: 'Attach original', exact: true }).click()
+    await expect(page.getByRole('heading', { name: 'ironclad-original.docx' })).toBeVisible()
+    await expect(page.getByLabel('Agreement sections').getByRole('link', { name: 'Terms and obligations' })).toBeVisible()
+    expect((await p.state()).agreements.find((a: any) => a.id === agreementId).status).toBe('imported')
+  } finally {
+    await p.close()
+  }
+})
+
 test('MOVE-002 owner reviews editable Ironclad mappings, imports fifty originals and cites terms before current-term scheduling',async({page})=>{
   test.setTimeout(300_000)
   const p=await productPage(page,{width:1440,bindings:{TEST_NOW:String(Date.parse('2026-10-29T12:00:00Z'))}})

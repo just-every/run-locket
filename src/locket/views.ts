@@ -214,7 +214,7 @@ export async function state(env: Bindings, actor: Actor, scheduledReport?: Sched
     privilegedNotes: fullReaders.includes(actor.role)?mine(await all(db,'SELECT * FROM lk_privileged_notes ORDER BY created_at'),ids):[],
     accessExceptions: fullReaders.includes(actor.role)?mine(await all(db,'SELECT * FROM lk_access_exceptions'),ids):[],
     access: mine(await all(db, 'SELECT * FROM lk_access'), ids),
-    audit: (await all(db, 'SELECT * FROM lk_audit ORDER BY at DESC, id')).filter(a=>fullReaders.includes(actor.role)||a.agreement_id===null||ids.has(a.agreement_id)).filter(a=>fullReaders.includes(actor.role)||!['repository.access','agreement.department','agreement.classification','access.exception'].includes(a.action)).filter(a => !a.action.startsWith('view.') || a.actor_id === actor.id).filter(a => !a.action.startsWith('report.') || a.actor_id === actor.id).filter(a => !a.action.startsWith('clickwrap.') || fullReaders.includes(actor.role) || a.actor_id === actor.id),
+    audit: (await all(db, 'SELECT * FROM lk_audit ORDER BY at DESC, id')).filter(a=>fullReaders.includes(actor.role)||a.agreement_id===null||ids.has(a.agreement_id)).filter(a=>fullReaders.includes(actor.role)||!['repository.access','agreement.department','agreement.classification','access.exception'].includes(a.action)).filter(a => a.agreement_id !== null || !a.action.startsWith('import.') || fullReaders.includes(actor.role)).filter(a => !a.action.startsWith('view.') || a.actor_id === actor.id).filter(a => !a.action.startsWith('report.') || a.actor_id === actor.id).filter(a => !a.action.startsWith('clickwrap.') || fullReaders.includes(actor.role) || a.actor_id === actor.id),
   },await hiddenFields(db,actor),await approvedRenditions(db,actor))
 }
 

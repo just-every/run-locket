@@ -51,6 +51,7 @@ async function signedDocument(c: Ctx, a: AgreementRow) {
  *  execution and the signed PDF has readable text, the quote must be in that signed text,
  *  so a term or obligation never rests on approved wording the signed document changed. */
 export async function citation(c: Ctx, a: AgreementRow, value: unknown) {
+  if (a.status === 'imported' && !a.current_version_id) fail('IMPORT_EVIDENCE', 'A metadata-only agreement needs an original document before you can cite it.', 409)
   const cite = object(value, 'citation')
   const quote = text(cite, 'quote', 4000)
   const page = cite.page === undefined || cite.page === null ? null : integer(cite, 'page', 1, 5000)

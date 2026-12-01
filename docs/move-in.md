@@ -31,6 +31,23 @@ A batch holds at most 6 MB of files, and each file at most 5 MB. Split a larger 
 
 Locket never re-signs an imported agreement or makes a certificate in DocuSign's name.
 
+## Ironclad Dashboard CSV
+
+In Ironclad, open **Dashboard → Repository**, select the view or records to move,
+and export **All columns** as **CSV** with **Export amended values** off. In
+Locket, open **Imports → Ironclad repository → Dashboard CSV only**. Select the
+contracting entity if prompted, upload the CSV, and choose **Inspect Ironclad
+source**. Review the field and type mappings, then run and apply the dry run.
+Use up to 250 data rows and 6 MB per batch. [Ironclad Dashboard export guide](https://support.ironcladapp.com/en-us/articles/18170908-export-workflows-records-from-your-dashboard)
+
+Agreements start restricted and retain their searchable source IDs. Dates and
+values come in as proposals. The dry run lists repeats, conflicting IDs,
+workflows still in progress and columns kept only in the owner’s original CSV.
+The owner can attach the original PDF or DOCX from the agreement’s **Document**
+tab and then confirm proposed terms against it.
+For a move that includes the original documents and execution history, choose
+**Metadata export and attachments ZIP** before applying a CSV-only batch.
+
 ## Icertis and Agiloft
 
 Under **Imports**, choose **Move from Icertis or Agiloft**, supply the metadata

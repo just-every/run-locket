@@ -6,6 +6,12 @@ amendment, 51 exact original PDFs (one record has two attachments), one orphan, 
 ZIP. XLSX uses the same export rows. No customer export or provider receipt is
 included.
 
+`dashboard-records.csv` is a separate, invented 18-row Dashboard CSV with the
+vendor's field labels and representative tenant properties. It covers quotes,
+commas, a multiline title, Unicode, blank cells, ISO dates including leap day,
+identical and conflicting record IDs, and uncompleted workflows. It is used with
+the metadata-only path.
+
 Source documentation read on 29 October 2026:
 
 - [Export Workflows/Records From Your Dashboard](https://support.ironcladapp.com/hc/en-us/articles/12286394278423-Export-Workflows-Records-From-Your-Dashboard): Record Id, Workflow Id, Parent Id, Record Type, Attachment Filenames, Record Name and Stage. Additional columns are the tenant's properties. The fixture does not import approval/turn/action history as native approvals.
