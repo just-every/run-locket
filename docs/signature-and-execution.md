@@ -17,10 +17,10 @@ Send it through your signing service yourself, then record the **Envelope ID** a
 
 ## Record the signed agreement
 
-After signing, open **Execution**. Use **Upload PDF** to choose the returned file. On a phone, use **Scan paper copy** to photograph each signed page, review the previews, and reorder or retake pages. Locket makes the PDF in your browser when you record execution.
+After signing, open **Execution** and find **Record the signed agreement**. Use **Upload PDF** to choose the main returned file. On a phone, use **Scan paper copy** to photograph the signed pages, check the previews, and reorder or retake pages. Locket makes the main PDF in your browser when you record execution.
 
-Supply the provider's certificate if you have one, the signing date and the signers. Confirm that the document is the one you sent, then choose **Record execution**. A saved scan opens its evidence card for review. An image-only scan requires reasoned acceptance by the owner or counsel.
+Upload a separate PDF for each signable attachment. Supply the provider's certificate if you have one, the signing date and the signers. Confirm the file assignments, then choose **Record execution**. A saved scan opens its evidence card. An image-only scan requires reasoned acceptance by the owner or counsel.
 
-Locket checks the envelope ID against the handoff, the signers against the package and that a certificate is present. A clean match marks the agreement **Executed**. A mismatch stays unsigned until the owner or counsel accepts it with a reason. The same signed file or envelope cannot be recorded twice.
+Locket checks the envelope ID, the signers, the certificate's presence and each returned PDF. **Execution evidence** shows the result and download links by document. A clean match marks the agreement **Executed**. A missing signable attachment or a failed check keeps the agreement unsigned until the owner or counsel accepts it with a reason. The same signed file or envelope cannot be recorded twice.
 
 Signed files and certificates keep their exact bytes. Locket never re-signs a document or makes a certificate in a provider's name.

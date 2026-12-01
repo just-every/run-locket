@@ -4,7 +4,7 @@ import type { Bindings } from '../auth.server'
 import { authority, requireRole } from './access'
 import { encodeBase64, MAX_FILE_BYTES, PDF, storeArtifact } from './artifacts'
 import { auditSql, commit, type Ctx, type Handler } from './commands'
-import { executionHandlers } from './execution'
+import { recordExecution } from './execution'
 import { fail, json, Problem, sha256, sql, text, type Actor, type Sql } from './model'
 import { agreementGuards, visibleAgreement } from './records'
 import { commandNotifications } from './notification-events'
@@ -127,12 +127,12 @@ export async function runExecutionRetrievals(env: Bindings, now: number, onlyId?
         await commit(c, ['owner'], checks, [sql("UPDATE lk_execution_retrievals SET status='waiting',attempts=attempts+1,outcomes=json_insert(outcomes,'$[#]',json(?)),lease_until=NULL,next_attempt_at=?,updated_at=? WHERE id=?", json({status:'waiting',at:now}), now + 60_000, now, row.id)])
         continue
       }
-      // One signable PDF is the current automatic reconciliation boundary.
-      // Multi-document packets remain held by EXEC-001's packet_documents check.
+      // Provider retrieval supplies the combined PDF or the selected PDF from a ZIP.
+      // The packet check holds multiple signable documents for review.
       const p = { agreementId: a.id, version: a.version, envelopeId: pkg.envelope_id, executedOn: evidence.completed.toISOString().slice(0, 10), documentConfirmed: !('documentCount' in evidence) || evidence.documentCount === 1,
         signers: evidence.signers,
         signed: { filename: `${a.reference}-signed.pdf`, mediaType: PDF, base64: encodeBase64(evidence.signed) }, certificate: { filename: `${a.reference}-certificate.pdf`, mediaType: PDF, base64: encodeBase64(evidence.certificate) } }
-      const out = await executionHandlers['execution.record'](c, p), result = out.result as {executionId:string;status:string}
+      const out = await recordExecution(c, p, 'retrieval'), result = out.result as {executionId:string;status:string}
       const archive = 'archive' in evidence ? await storeArtifact({filename:`${a.reference}-provider-packet.zip`,mediaType:'application/zip',bytes:evidence.archive}, {agreementId:a.id,role:'signed',sourceSystem:pkg.provider,sourceId:pkg.envelope_id,provenance:{package:pkg.id,executionId:result.executionId,providerArchive:true},actorId:actor.id,at:now}) : null
       await commit(c, ['owner'], [...(out.checks ?? []), ...checks], [...out.writes, ...(archive?.writes ?? []),
         ...await commandNotifications(c, out), ...await workflowWrites(c, out.audit), ...out.audit.map(entry => auditSql(c, entry)),

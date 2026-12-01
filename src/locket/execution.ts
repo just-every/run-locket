@@ -2,16 +2,15 @@
 // service, then signed-file/certificate ingestion and reconciliation (clauses 8 and 9).
 // Locket never signs and never creates a certificate of its own.
 import { may, requireRole } from './access'
-import { fileInput, isPdf, PDF, readArtifactBytes, storeArtifact } from './artifacts'
-import type { Ctx, Handler } from './commands'
+import { fileInput, isPdf, PDF, readArtifactBytes, storeArtifact, type StoredArtifact } from './artifacts'
+import type { Ctx, Handler, Outcome } from './commands'
 import { bool, date, fail, integer, json, list, object, oneOf, optionalText, sha256, sql, text, type Sql } from './model'
 import { textPdf } from './pdf'
-import { buildPacket, packetRecipients } from './signature-packets'
+import { buildPacket, packetRecipients, type PacketDocument } from './signature-packets'
 import { requireCoordinator } from './signature-rules'
 import { confirmSignaturePackage } from './signature-send'
 import { effectiveRecipients, type SignerCorrection } from './signature-corrections'
-import { compareExecutionPdf, comparisonCheck } from './execution-comparison'
-import { executionFieldsCheck, inspectExecutionFields } from './execution-fields'
+import { compareReturnedDocument, type ExecutionDocumentEvidence } from './execution-comparison'
 import { day, plural, providerName } from './display'
 import { agreementGuards, bump, currentVersion, requireStatus, visibleAgreement, type AgreementRow } from './records'
 import { decisionContext, routing } from './review'
@@ -56,7 +55,10 @@ const preparePackage: Handler = async (c, p) => {
     const tagged=await c.db.prepare('SELECT * FROM lk_signature_tag_renditions WHERE agreement_id=? AND provider=? AND version_id=?').bind(a.id,provider,v.id).first<any>()
     if(!tagged||tagged.source_digest!==packet.packetDigest)fail('TAG_REVIEW','Prepare and review the current provider-tagged PDFs, then approve this exact packet before packaging.',409)
     const definition=JSON.parse(tagged.definition)
-    packet={...packet,documents:definition.documents,fields:definition.fields,packetDigest:tagged.digest}
+    // An untagged template main PDF only receives its artifact ID during packaging.
+    const documents = (definition.documents as PacketDocument[]).map(doc =>
+      doc.id === 'main' && doc.artifactId === 'main' ? { ...doc, artifactId: pdf.id } : doc)
+    packet={...packet,documents,fields:definition.fields,packetDigest:tagged.digest}
   }
   recipients = packet.recipients
   // ENTITY-001: our side signs through one of the contracting entity's recorded signatories.
@@ -197,14 +199,28 @@ const voidPackage: Handler = async (c, p) => {
   }
 }
 
-/** Clause 9: ingest signed file and certificate, reconcile envelope, signers and document identity. */
-const recordExecution: Handler = async (c, p) => {
+/** Clause 9: reconcile every signable document against the sent packet. */
+export async function recordExecution(c: Ctx, p: Record<string, unknown>, source: 'manual' | 'retrieval' = 'manual'): Promise<Outcome> {
   requireRole(c.actor, may.signature, 'record execution')
   const a = await visibleAgreement(c, p.agreementId)
+  const coordinatorChecks = source === 'manual' ? [await requireCoordinator(c, a)] : []
   requireStatus(a, ['out_for_signature'], 'record execution (record the signature handoff first)')
   const pkg = (await c.db.prepare("SELECT * FROM lk_packages WHERE agreement_id=? AND status='sent' ORDER BY sent_at DESC LIMIT 1").bind(a.id).first<any>()) ?? fail('NO_PACKAGE', 'No sent signature package to reconcile against.', 409)
+  const manifest = JSON.parse(pkg.manifest)
+  const packetDocuments: PacketDocument[] = manifest.documents ?? []
+  const attachments = packetDocuments.filter(d => d.purpose === 'sign' && d.id !== 'main')
   const signed = fileInput(p.signed, 'signed')
   if (!isPdf(signed)) fail('FILE_TYPE', 'The signed agreement must be the PDF returned by the signing service.', 415)
+  const returnedFiles = new Map([['main', signed]])
+  for (const input of list(p, 'returnedDocuments', 19)) {
+    const entry = object(input, 'returnedDocuments entry')
+    const id = text(entry, 'documentId', 100)
+    if (!attachments.some(d => d.id === id) || returnedFiles.has(id))
+      fail('PACKET_DOCUMENT', 'Assign each returned PDF once to a signable attachment on the sent packet.')
+    const returned = fileInput(entry.file, 'returnedDocuments file')
+    if (!isPdf(returned)) fail('FILE_TYPE', 'Each returned packet document must be a PDF.', 415)
+    returnedFiles.set(id, returned)
+  }
   const certificate = p.certificate ? fileInput(p.certificate, 'certificate') : null
   const envelopeId = text(p, 'envelopeId', 200)
   const signers = list(p, 'signers', 20).map((value, i) => {
@@ -212,11 +228,18 @@ const recordExecution: Handler = async (c, p) => {
     return { name: text(s, 'name', 200), email: text(s, 'email', 200).toLowerCase(), signedAt: optionalText(s, 'signedAt', 40) }
   })
   const executedOn = date(p, 'executedOn')
-  const signedSha = await sha256(signed.bytes)
-  const duplicate = await c.db.prepare("SELECT e.id FROM lk_executions e LEFT JOIN lk_artifacts f ON f.id=e.signed_artifact_id WHERE (e.provider=? AND e.envelope_id=?) OR f.sha256=?").bind(pkg.provider, envelopeId, signedSha).first()
-  if (duplicate) fail('DUPLICATE_EXECUTION', 'This signed file or envelope is already recorded as executed.', 409)
+  const executionId = crypto.randomUUID()
+  const returnedArtifacts = new Map<string, StoredArtifact>()
+  for (const [documentId, returned] of returnedFiles) {
+    const artifact = await storeArtifact(returned, { agreementId: a.id, role: 'signed', sourceSystem: pkg.provider, sourceId: envelopeId, provenance: { package: pkg.id, envelopeId, recordedBy: c.actor.id, executionId, documentId }, actorId: c.actor.id, at: c.now })
+    returnedArtifacts.set(documentId, artifact)
+  }
+  const signedArtifact = returnedArtifacts.get('main')!
+  const digests = [...returnedArtifacts.values()].map(f => f.sha256)
+  const freshEvidence = sql("NOT EXISTS(SELECT 1 FROM lk_executions WHERE provider=? AND envelope_id=?) AND NOT EXISTS(SELECT 1 FROM lk_artifacts WHERE role='signed' AND sha256 IN (SELECT value FROM json_each(?)))", pkg.provider, envelopeId, json(digests))
+  if (new Set(digests).size !== digests.length || !(await c.db.prepare(`SELECT ${freshEvidence.sql} AS ok`).bind(...freshEvidence.params).first<{ ok: number }>())?.ok)
+    fail('DUPLICATE_EXECUTION', 'Each signed PDF must be distinct. A signed PDF or envelope may only be recorded once.', 409)
   // Reconciliation: each check names what was compared; mismatches need a person's resolution.
-  const manifest = JSON.parse(pkg.manifest)
   const corrections: SignerCorrection[] = JSON.parse(pkg.signer_corrections)
   const expected = effectiveRecipients(manifest.recipients, corrections).filter(r => r.action === 'sign')
   const expectedSigners = new Set(expected.map(r => r.email))
@@ -225,26 +248,41 @@ const recordExecution: Handler = async (c, p) => {
   const correctedOrders = new Set(corrections.map(change => change.order))
   const nameMismatches = expected.filter(r => correctedOrders.has(r.order) &&
     signers.some(s => s.email === r.email && normalizeName(s.name) !== normalizeName(r.name)))
-  const packagePdf = await readArtifactBytes(c.db, pkg.pdf_artifact_id)
-  const comparison = await compareExecutionPdf(packagePdf, signed.bytes)
-  const expectedPages = comparison.approvedPages, actualPages = comparison.signedPages
-  const packetDocuments = manifest.documents ?? []
+  const mainDocument = packetDocuments.find(d => d.id === 'main')
+  const separateReturns = source === 'manual' && attachments.length > 0
+  // Older tagged manifests may still use the template placeholder for the main PDF.
+  const mainArtifactId = separateReturns && mainDocument && mainDocument.artifactId !== 'main' ? mainDocument.artifactId : pkg.pdf_artifact_id
+  const main = await compareReturnedDocument(await readArtifactBytes(c.db, mainArtifactId), signed.bytes)
+  const { approvedPages, signedPages } = main.text.comparison
+  const documents: ExecutionDocumentEvidence[] = []
+  if (separateReturns) {
+    documents.push({ documentId: 'main', filename: mainDocument?.filename ?? manifest.document.filename, approvedArtifactId: mainArtifactId, returnedArtifactId: signedArtifact.id, comparison: main })
+    for (const doc of attachments) {
+      const returned = returnedFiles.get(doc.id)
+      const comparison = returned ? await compareReturnedDocument(await readArtifactBytes(c.db, doc.artifactId), returned.bytes) : null
+      documents.push({ documentId: doc.id, filename: doc.filename, approvedArtifactId: doc.artifactId, returnedArtifactId: returnedArtifacts.get(doc.id)?.id ?? null, comparison })
+    }
+  }
+  const packetMatches = separateReturns && documents.every(d => d.comparison?.ok)
+  const confirmed = bool(p, 'documentConfirmed')
   const checks = [
-    ...(packetDocuments.filter((d: any) => d.purpose === 'sign').length > 1 ? [{ check: 'packet_documents', ok: false, detail: 'This packet contains multiple signable documents. Review all returned document evidence before accepting execution; a single uploaded file is not automatic proof of every document.' }] : []),
+    ...(attachments.length ? [{
+      check: 'packet_documents', ok: packetMatches, ...(separateReturns ? { documents } : {}),
+      detail: packetMatches ? 'Every signable document matches the approved packet checks.'
+        : separateReturns ? 'Missing PDFs or failed checks require review.'
+          : 'This packet contains multiple signable documents. Review the provider evidence for each document before accepting execution.',
+    }] : []),
     { check: 'envelope', ok: envelopeId === pkg.envelope_id, detail: envelopeId === pkg.envelope_id ? `Envelope ${envelopeId} matches the recorded handoff.` : `Envelope ${envelopeId} differs from the handoff's ${pkg.envelope_id}.` },
     { check: 'signers', ok: expectedSigners.size === actualSigners.size && [...expectedSigners].every(e => actualSigners.has(e)) && nameMismatches.length === 0,
       detail: `Package signers: ${[...expectedSigners].join(', ')}. Signed by: ${[...actualSigners].join(', ') || 'nobody listed'}.${nameMismatches.length ? ` Return does not list corrected signer(s): ${nameMismatches.map(r => `${r.name} <${r.email}>`).join(', ')}.` : ''}` },
-    { check: 'document', ok: bool(p, 'documentConfirmed') && (expectedPages === null || actualPages === null || actualPages >= expectedPages), detail: `${bool(p, 'documentConfirmed') ? 'Recorder confirmed' : 'Recorder did not confirm'} the signed file is the packaged document${pagesNote(expectedPages, actualPages)}.` },
-    comparisonCheck(comparison),
-    executionFieldsCheck(await inspectExecutionFields(packagePdf, signed.bytes)),
+    { check: 'document', ok: confirmed && (approvedPages === null || signedPages === null || signedPages >= approvedPages) && (!separateReturns || packetMatches), detail: `${confirmed ? 'Recorder confirmed' : 'Recorder did not confirm'} the ${separateReturns ? 'returned PDFs are assigned to their packet documents' : `signed file is the packaged document${pagesNote(approvedPages, signedPages)}`}.` },
+    ...(separateReturns ? [] : [main.text, main.fields]),
     { check: 'certificate', ok: certificate !== null, detail: certificate ? `Provider certificate kept as supplied (${certificate.filename}).` : 'No completion certificate supplied.' },
   ]
   const reconciled = checks.every(x => x.ok)
-  const executionId = crypto.randomUUID()
-  const signedArtifact = await storeArtifact(signed, { agreementId: a.id, role: 'signed', sourceSystem: pkg.provider, sourceId: envelopeId, provenance: { package: pkg.id, envelopeId, recordedBy: c.actor.id }, actorId: c.actor.id, at: c.now })
   const certArtifact = certificate ? await storeArtifact(certificate, { agreementId: a.id, role: 'certificate', sourceSystem: pkg.provider, sourceId: envelopeId, provenance: { package: pkg.id, envelopeId, issuedBy: pkg.provider }, actorId: c.actor.id, at: c.now }) : null
   const writes: Sql[] = [
-    ...signedArtifact.writes,
+    ...[...returnedArtifacts.values()].flatMap(f => f.writes),
     ...(certArtifact?.writes ?? []),
     sql('INSERT INTO lk_executions VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)', executionId, a.id, pkg.id, pkg.provider, envelopeId, signedArtifact.id, certArtifact?.id ?? null, json(signers), executedOn, 0, json(checks), reconciled ? 'reconciled' : 'needs_review', null, null, c.actor.id, c.now),
   ]
@@ -254,7 +292,7 @@ const recordExecution: Handler = async (c, p) => {
     allowed: may.signature,
     result: { executionId, status: reconciled ? 'reconciled' : 'needs_review', checks },
     writes,
-    checks: [...agreementGuards(c, a, p), sql("EXISTS(SELECT 1 FROM lk_packages WHERE id=? AND status='sent' AND signer_corrections=?)", pkg.id, pkg.signer_corrections), sql('NOT EXISTS(SELECT 1 FROM lk_artifacts WHERE sha256=? AND role=\'signed\')', signedSha)],
+    checks: [...agreementGuards(c, a, p), ...coordinatorChecks, sql("EXISTS(SELECT 1 FROM lk_packages WHERE id=? AND status='sent' AND envelope_id=? AND manifest=? AND signer_corrections=?)", pkg.id, pkg.envelope_id, pkg.manifest, pkg.signer_corrections), freshEvidence],
     audit: [{ action: 'execution.record', agreementId: a.id, summary: reconciled ? `Executed ${day(executedOn)}; envelope, signers, document and certificate reconciled` : `Signed file recorded; needs review: ${checks.filter(x => !x.ok).map(x => x.check).join(', ')}` }],
   }
 }

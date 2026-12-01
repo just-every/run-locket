@@ -18,7 +18,7 @@ Each released flow has one test in `tests/api/flows.test.mjs`, run through authe
 | 6 | `REVIEW-001` | Record met / breached / cannot-determine findings with exact citations; agents only propose | `06 review findings cite exact passages, separate met, breached and cannot-determine, and agents only propose` | LOCAL PROVEN |
 | 7 | `APPROVE-001` | Route commercial and exception approvals; approvals pin version and context and are withdrawn by changes | `07 approvals route exceptions to the right authority and pin the exact version and context` | LOCAL PROVEN |
 | 8 | `SIGN-001` | Produce the signature-ready PDF and routing manifest and record the handoff | `08 an approved version becomes a signature-ready PDF and routing manifest for the existing provider` | LOCAL PROVEN |
-| 9 | `EXEC-001` | Ingest signed file and certificate; reconcile envelope, signers, document; hold mismatches; refuse duplicates | `09 execution ingests the signed file and certificate and reconciles envelope, signers and document` | LOCAL PROVEN |
+| 9 | `EXEC-001` | Record and reconcile each signable document in a packet | `tests/api/flows.test.mjs` flow 09; EXEC-001 journeys in `tests/api/execution-comparison.test.mjs` and `tests/browser/execution-comparison.spec.ts` | LOCAL PROVEN |
 | 10 | `TERMS-001` | Confirm terms and obligations against the executed text; corrections keep history | `10 terms and obligations are confirmed against the executed text, and corrections keep history` | LOCAL PROVEN |
 | 11 | `RENEW-001` | Compute notice deadlines in the agreement's zone; decide; approve a notice; record sending separately | `11 the renewal queue computes notice deadlines in the agreement time zone and keeps sending evidence separate` | LOCAL PROVEN |
 | 12 | `PORT-001` | Search only permitted agreements; export the complete archive; restore into an empty installation | `12 search returns only agreements the person may access, and the owner exports every record and file`; `tests/portable.mjs` | LOCAL PROVEN |
@@ -659,3 +659,11 @@ Live CRM interoperability retains the EXEC-002 separately consented exact-deal w
 
 
 <!-- /contract-source:INTAKE-005 -->
+
+<!-- contract-source:EXEC-001 -->
+#### EXEC-001 — Contract source
+
+*Acceptance:* flow test 09 proves reconciliation, review and duplicate refusal. The EXEC-001 API and browser journeys upload an MSA and order form together, execute a matching packet, and hold a missing or changed order form for review while retaining exact returned bytes and scoped evidence.
+
+
+<!-- /contract-source:EXEC-001 -->

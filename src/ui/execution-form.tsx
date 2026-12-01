@@ -3,7 +3,7 @@ import { MAX_FILE_BYTES, PDF } from '../locket/artifacts'
 import { fileToPayload, type Row } from './api'
 import type { Locket } from './app'
 import { Field, Form, value } from './controls'
-import type { PacketRecipient } from '../locket/signature-packets'
+import type { PacketDocument, PacketRecipient } from '../locket/signature-packets'
 import './style/execution-scan.css'
 
 type ScannedPage = { id: string; image: Blob }
@@ -61,8 +61,8 @@ function PagePreview({ image, position }: { image: Blob; position: number }) {
   return <img src={url || undefined} alt={`Preview of page ${position}`} />
 }
 
-export function ExecutionForm({ agreement, sent, signers, corrected, locket, onScanRecorded }: {
-  agreement: Row; sent: Row; signers: PacketRecipient[]; corrected: boolean; locket: Locket; onScanRecorded: (executionId: string) => void
+export function ExecutionForm({ agreement, sent, signers, corrected, attachments, mainFilename, locket, onScanRecorded }: {
+  agreement: Row; sent: Row; signers: PacketRecipient[]; corrected: boolean; attachments: PacketDocument[]; mainFilename: string; locket: Locket; onScanRecorded: (executionId: string) => void
 }) {
   const { busy, run, setError } = locket
   const [scan, setScan] = useState(false)
@@ -124,10 +124,15 @@ export function ExecutionForm({ agreement, sent, signers, corrected, locket, onS
         const match = s.match(/^(.*?)\s*<([^>]+)>$/)
         return match ? { name: match[1], email: match[2] } : { name: s, email: s }
       })
+      const returnedDocuments = []
+      for (const doc of attachments) {
+        const returned = data.get(doc.id) as File | null
+        if (returned?.size) returnedDocuments.push({ documentId: doc.id, file: await fileToPayload(returned) })
+      }
       const recorded = await run('execution.record', {
         agreementId: agreement.id, version: agreement.version, envelopeId: value(data, 'envelopeId'),
         executedOn: value(data, 'executedOn'), signers: names, documentConfirmed: data.get('documentConfirmed') === 'on',
-        signed: await fileToPayload(signed), certificate: certificate?.size ? await fileToPayload(certificate) : undefined,
+        signed: await fileToPayload(signed), ...(attachments.length ? { returnedDocuments } : {}), certificate: certificate?.size ? await fileToPayload(certificate) : undefined,
       })
       if (recorded && scan) {
         changePages([])
@@ -148,7 +153,7 @@ export function ExecutionForm({ agreement, sent, signers, corrected, locket, onS
         <label><input type="radio" name="signedSource" checked={scan} onChange={() => setScan(true)} /> Scan paper copy</label>
       </div>
       <div hidden={scan}>
-        <Field label="Signed PDF"><input type="file" name="signed" accept=".pdf" required={!scan} disabled={scan} /></Field>
+        <Field label={attachments.length ? `Signed PDF for ${mainFilename}` : 'Signed PDF'}><input type="file" name="signed" accept=".pdf" required={!scan} disabled={scan} /></Field>
       </div>
       {scan && <>
         <p className="lk-muted">Photograph one page at a time. Check the previews and page order before recording execution.</p>
@@ -168,11 +173,13 @@ export function ExecutionForm({ agreement, sent, signers, corrected, locket, onS
         </ol>}
       </>}
     </fieldset>
+    {attachments.length > 0 && <p className="lk-muted">Upload each returned attachment separately. A missing attachment sends the packet for review.</p>}
+    {attachments.map(doc => <Field key={doc.id} label={`Signed PDF for ${doc.filename}`}><input type="file" name={doc.id} accept=".pdf" /></Field>)}
     <Field label="Certificate of completion (as issued by the provider)"><input type="file" name="certificate" accept=".pdf" /></Field>
     <Field label="Envelope ID"><input name="envelopeId" defaultValue={sent.envelope_id} required /></Field>
     <Field label="Signed by (Name <email>, one per line)"><textarea name="signers" rows={3} defaultValue={signers.map(s => `${s.name} <${s.email}>`).join('\n')} /></Field>
     {corrected && <p className="lk-muted">Check the prefilled names and emails against the signer details returned by the signing service. Enter the actual signers if they differ.</p>}
     <Field label="Executed on"><input type="date" name="executedOn" required /></Field>
-    <label className="lk-check"><input type="checkbox" name="documentConfirmed" /> I checked that this signed file is the packaged document.</label>
+    <label className="lk-check"><input type="checkbox" name="documentConfirmed" /> {attachments.length ? 'I checked that each uploaded PDF is assigned to its packaged document.' : 'I checked that this signed file is the packaged document.'}</label>
   </Form>
 }

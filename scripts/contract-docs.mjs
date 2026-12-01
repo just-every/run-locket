@@ -19,10 +19,11 @@ let acceptance = await readFile('ACCEPTANCE.md', 'utf8')
 for (const id of ids) {
   const row = rows.find(row => row.id === id)
   assert.ok(row, `Unknown clause ${id}`)
+  const released = source.split('\n').find(line => line.startsWith(`- **${id} — `))
   const start = source.indexOf(`#### ${id} `)
-  assert.ok(start >= 0, `Missing target clause ${id}`)
+  assert.ok(released || start >= 0, `Missing clause ${id}`)
   const next = source.slice(start).search(/\n(?=#### |### |## )/)
-  const section = source.slice(start, next < 0 ? undefined : start + next).trim()
+  const section = released ?? source.slice(start, next < 0 ? undefined : start + next).trim()
   const acceptancePoint = section.match(/\*Acceptance:\* ([\s\S]*?)(?:\n\n(- [^\n]+(?:\n- [^\n]+)*)|\n\n|$)/)
   const acceptanceText = acceptancePoint
     ? acceptancePoint.slice(1).filter(Boolean).join('\n\n')
@@ -30,7 +31,10 @@ for (const id of ids) {
   assert.ok(acceptanceText, `Missing acceptance for ${id}`)
   const line = `| \`${id}\` | ${row.title.replaceAll('/', '&#47;')} | ${acceptanceText.replaceAll('\n', ' ')} | ${row.status} | ${row.evidence}${row.gap ? ' Gap: ' + row.gap.replaceAll('/', '&#47;') : ''} |`
   const pattern = new RegExp('^\\| `' + id + '` \\|.*$', 'm')
-  if (pattern.test(acceptance)) acceptance = acceptance.replace(pattern, () => line)
+  const flow = new RegExp('^\\| (\\d+) \\| `' + id + '` \\|.*$', 'm')
+  if (released && flow.test(acceptance)) {
+    acceptance = acceptance.replace(flow, (_, number) => `| ${number} | \`${id}\` | ${row.title} | ${row.evidence} | ${row.status === 'done' ? 'LOCAL PROVEN' : row.status} |`)
+  } else if (pattern.test(acceptance)) acceptance = acceptance.replace(pattern, () => line)
   else {
     assert.ok(id.startsWith('BASE-AGENT-'), `Missing acceptance row ${id}`)
     const table = acceptance.indexOf('\n| ---')

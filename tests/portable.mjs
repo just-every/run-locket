@@ -11,6 +11,7 @@ import { nativePdfImport, scannedPdf } from "./api/pdf-rendition-fixture.mjs";
 import { familyConflictFixture } from "./api/family-conflict-fixture.mjs";
 import { structuralWordReviewFixture, uploadedWordReview } from "./api/word-review-fixture.mjs";
 import { agreement as packetAgreement, approvePacket, configurePacket, preparePacket, pricedOrderForm } from "./api/signature-packet-fixture.mjs";
+import { sentOrderPacket } from "./api/signature-packet-fixture.mjs";
 import { resolve, join } from "node:path";
 import { tmpdir } from "node:os";
 import { createServer } from "node:net";
@@ -413,6 +414,12 @@ try {
   })
   await configurePacket(owner, order.id, { documents: [{ artifactId: attachment.artifactId, purpose: 'sign' }] })
   await approvePacket(owner, order.id)
+  const packet = await sentOrderPacket({ command: running.cmd, state, request: running.request }, 'Portable signing packet')
+  const packetExecution = await running.cmd('execution.record', {
+    ...packet.payload, returnedDocuments: [{ documentId: packet.orderId, file: file('returned-order.pdf', packet.order) }],
+  })
+  assert.equal(packetExecution.status, 'reconciled')
+  const orderEvidence = packetExecution.checks.find(c => c.check === 'packet_documents').documents.find(d => d.documentId === packet.orderId)
   const MSA = '3F2A9C10-5B7E-4D21-9A6B-1C2D3E4F5A60'
   const dry = await running.cmd('import.preview', { kit: 'docusign-archive', label: 'Portable move-in', dateFormat: 'dmy', manifest: file('envelopes.csv', await readFile('tests/fixtures/docusign-archive/envelopes.csv')), files: [{ path: `${MSA}/MSA.pdf`, base64: pdf('Signed MSA', 2).toString('base64') }, { path: `${MSA}/Summary.pdf`, base64: pdf('MSA certificate').toString('base64') }] })
   let batch = (await state()).imports.find(b => b.id === dry.batchId)
@@ -649,6 +656,11 @@ try {
   const ids = rows => [...rows].sort((x, y) => String(x.id ?? x.operator_id ?? x.agreement_id).localeCompare(String(y.id ?? y.operator_id ?? y.agreement_id)))
   for (const [table, expected] of Object.entries({ ...before.records, ...stoppedRecords })) assert.deepEqual(ids(after.records[table]), ids(expected), `${table.startsWith('lk_notification') || table === 'lk_person_preferences' ? 'NOTIFY-001 ' : ''}${table} restored exactly`)
   assert.deepEqual(after.files.map(f => [f.id, f.sha256, f.base64]).sort(), before.files.map(f => [f.id, f.sha256, f.base64]).sort(), 'every file restored byte for byte')
+  const restoredPacket = (await state()).executions.find(e => e.id === packetExecution.executionId)
+  assert.deepEqual(JSON.parse(restoredPacket.checks), packetExecution.checks)
+  const restoredOrder = await running.request('/api/locket/files/' + orderEvidence.returnedArtifactId)
+  assert.equal(restoredOrder.status, 200)
+  assert.deepEqual(Buffer.from(await restoredOrder.arrayBuffer()), packet.order)
   const orderFormFiles = archive => ids(archive.files.filter(f => [generated.artifactId, attachment.artifactId].includes(f.id)))
   assert.equal(orderFormFiles(before).length, 2)
   assert.deepEqual(orderFormFiles(after), orderFormFiles(before), 'SIGN-005 restores every file metadata field, including order form provenance')
@@ -744,7 +756,7 @@ try {
   assert.ok(!(await state()).renewals.some(r => r.agreement_id === renewalImport.id && r.deadline_at > 0))
   await running.cmd('term.decide', { agreementId: renewalImport.id, termId: type.id, decision: 'confirm' })
   const final = await (await running.request('/api/locket/state')).json()
-  assert.deepEqual(final.agreements.map(agreement => agreement.id).sort(), [a.id, order.id, amendment.id, reviewDraft.id, intake.id, scan.id, emailDraft.agreement_id, word.a.id, renewalImport.id, family.master.id, family.amendment.id, family.order.id, bakery.id, oldId, belowId, matchingId, restoredRequest].sort())
+  assert.deepEqual(final.agreements.map(agreement => agreement.id).sort(), [a.id, order.id, packet.id, amendment.id, reviewDraft.id, intake.id, scan.id, emailDraft.agreement_id, word.a.id, renewalImport.id, family.master.id, family.amendment.id, family.order.id, bakery.id, oldId, belowId, matchingId, restoredRequest].sort())
   assert.equal(final.proposals.find(p => p.id === reviewFinding('term').id).status, 'rejected')
   assert.deepEqual(final.watchedAgreementIds, [a.id], 'INTAKE-005 the restored owner still watches the agreement')
   assert.equal(final.renewals.find(r => r.agreement_id === a.id).deadline_date, '2028-07-18')

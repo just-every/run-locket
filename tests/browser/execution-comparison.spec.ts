@@ -1,12 +1,53 @@
-import { test, expect } from '@playwright/test'
+import { test, expect, type Page } from '@playwright/test'
 import { randomUUID } from 'node:crypto'
 import { mkdir } from 'node:fs/promises'
 import { join } from 'node:path'
 import { productPage } from './product-harness.mjs'
 import { file, pdf } from '../api/files.mjs'
 import { executionFieldsPdf } from '../api/execution-fields-fixture.mjs'
+import { sentOrderPacket } from '../api/signature-packet-fixture.mjs'
 
 test.use({ ignoreHTTPSErrors: true, locale: 'en-US', timezoneId: 'America/New_York' })
+
+async function reviewSeparatePacketDocuments(page: Page) {
+  for (const width of [1440, 390]) {
+    const product = await productPage(page, { width })
+    try {
+      for (const scenario of ['matching', 'missing', 'changed']) {
+        const packet = await sentOrderPacket(product.owner, `${scenario} order ${width}`)
+        const order = scenario === 'changed' ? pdf(packet.orderText.replace('12000', '18000')) : packet.order
+        const putFile = (label: string, name: string, buffer: Buffer) =>
+          page.getByLabel(label, { exact: true }).setInputFiles({ name, mimeType: 'application/pdf', buffer })
+        await page.goto(product.origin + `/app#agreement/${packet.id}/execution`)
+        await page.reload()
+        await putFile('Signed PDF for MSA.pdf', 'returned-msa.pdf', Buffer.from(packet.payload.signed.base64, 'base64'))
+        const orderInput = page.getByLabel('Signed PDF for Order form.pdf', { exact: true })
+        await expect(orderInput).toBeVisible()
+        await expect(page.getByLabel('Signed PDF for Reference.pdf', { exact: true })).toHaveCount(0)
+        if (scenario !== 'missing') await putFile('Signed PDF for Order form.pdf', 'returned-order.pdf', order)
+        await putFile('Certificate of completion (as issued by the provider)', 'certificate.pdf', Buffer.from(packet.payload.certificate.base64, 'base64'))
+        await page.getByLabel('Executed on', { exact: true }).fill(packet.payload.executedOn)
+        await page.getByRole('checkbox', { name: 'I checked that each uploaded PDF is assigned to its packaged document.' }).check()
+        await page.getByRole('button', { name: 'Record execution', exact: true }).click()
+        const msaEvidence = page.getByRole('region', { name: 'MSA.pdf', exact: true })
+        const orderEvidence = page.getByRole('region', { name: 'Order form.pdf', exact: true })
+        await expect(msaEvidence).toContainText('Matches the approved document')
+        await expect(orderEvidence).toContainText(scenario === 'matching' ? 'Matches the approved document' : 'Needs review')
+        if (scenario === 'missing') {
+          await expect(orderEvidence).toContainText('Missing returned PDF')
+          await expect(orderEvidence.getByRole('link', { name: 'Returned PDF' })).toHaveCount(0)
+        } else {
+          const link = orderEvidence.getByRole('link', { name: 'Returned PDF' })
+          expect(await (await page.request.get(product.origin + await link.getAttribute('href'))).body()).toEqual(order)
+        }
+        if (scenario === 'changed') await expect(orderEvidence.locator('blockquote').filter({ hasText: 'Annual fee USD 18000.' })).toBeVisible()
+        expect((await product.state()).agreements.find((a: any) => a.id === packet.id).status).toBe(scenario === 'matching' ? 'executed' : 'out_for_signature')
+        await expect(page.getByRole('button', { name: 'Accept with reason' })).toHaveCount(scenario === 'matching' ? 0 : 1)
+        expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true)
+      }
+    } finally { await product.close() }
+  }
+}
 
 async function connection(page: any, width: number) {
   if (!process.env.LOCKET_EXECUTION_LIVE) return productPage(page, { width })
@@ -104,8 +145,9 @@ test(`AGENT-006 changed signed liability is visible and held until reasoned acce
 })
 
 
-test(`AGENT-006 empty initials hold matching text and field evidence persists after acceptance at 1440px/390px`, async ({ page }) => {
-  test.setTimeout(240_000)
+test(`EXEC-001 / AGENT-006 empty initials hold matching text and field evidence persists after acceptance at 1440px/390px`, async ({ page }) => {
+  test.setTimeout(420_000)
+  await test.step('Upload separate packet PDFs and review each document result', () => reviewSeparatePacketDocuments(page))
   for (const width of [1440, 390]) {
     const product = await connection(page, width)
     const { command, state, origin } = product
