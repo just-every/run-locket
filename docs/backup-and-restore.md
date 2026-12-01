@@ -3,11 +3,11 @@ Choose the export that matches what you need to recover or share.
 | Output | Use it for |
 | --- | --- |
 | **Agreements → Saved repository views → Export view CSV** | A spreadsheet of the selected columns and matching agreements the signed-in person can access. The CSV carries displayed field values. |
-| **Agreements → Bulk repository actions** | A reviewed round trip for updates to existing agreements, with Locket's row identities and revisions. [Bulk API](https://github.com/just-every/run-locket/blob/main/API.md#reviewed-bulk-repository-operations) |
+| **Agreements → Bulk repository actions** | A reviewed round trip for updates to existing agreements, with Locket's row identities and revisions. Use **Export metadata CSV** to create the file for **Re-import corrected metadata CSV**. [Bulk API](https://github.com/just-every/run-locket/blob/main/API.md#reviewed-bulk-repository-operations) |
 | **Activity → Export complete archive (JSON with files)** | The owner's inspection export, with Locket records and original file bytes. The API path is `/api/locket/export`. |
 | `rer export --output exports/installation.rer` | The archive consumed by `rer import`. It carries the custom field definitions and values, saved views, published approval policy and request snapshots, agreement records and files, and the retained operator identities those records refer to. |
 
-Keep the `.rer` archive and its receipt, the exact source revision including your edition edits, and a private record of the setup answers and provider configuration. Source edits such as `src/branding.json` and private settings such as `.dev.vars` travel separately from the archive. The archive preserves the owner and operator IDs used by policies and history. Live sessions and local developer credentials are excluded. Keep the archive in private storage with access restricted to the people authorized to restore it.
+Keep the `.rer` archive and its receipt, the exact source revision including your edition edits, and a private copy of the setup answers and runtime configuration. Source edits such as `src/branding.json` and private settings such as `.dev.vars` travel separately. The archive preserves the owner and operator IDs used by policies and history. The receipt lists excluded tables and columns, including sessions, local developer state and the calendar connection token. Reconnect the calendar after restore and restore the installation's private configuration for any other integrations you use. Keep the archive and configuration in private storage with access restricted to the people authorized to restore them.
 
 ## Rehearse recovery in a fresh checkout
 
@@ -15,8 +15,9 @@ From the source installation, pause writes and stop the local application before
 
 ```sh
 rer dev --stop
-mkdir -p exports
-rer export --output exports/before-upgrade.rer --json > exports/before-upgrade.receipt.json
+(umask 077
+ mkdir -p exports
+ rer export --output exports/before-upgrade.rer --json > exports/before-upgrade.receipt.json)
 git rev-parse HEAD
 ```
 

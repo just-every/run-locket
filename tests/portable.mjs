@@ -8,6 +8,7 @@ import { resolve, join } from "node:path";
 import { tmpdir } from "node:os";
 import { createServer } from "node:net";
 import { randomUUID } from "node:crypto";
+import { compareArchives } from "../scripts/installer/archive-inventory.mjs";
 const workspace = resolve("."),
   parent = await mkdtemp(join(tmpdir(), "locket-portable-")),
   children = new Set();
@@ -155,13 +156,18 @@ async function start(root, p) {
     return {
       request,
       sessionCookie: () => cookie,
-      async cmd(type, payload) {
+      async cmd(type, payload, expectedError) {
         const response = await request("/api/locket/commands", "POST", {
           commandId: randomUUID(),
           type,
           payload,
         });
         const result = await response.json();
+        if (expectedError) {
+          assert.ok(!response.ok, `${type} must refuse the request`);
+          assert.equal(result.error?.code, expectedError);
+          return result.error;
+        }
         assert.equal(response.status, 200, JSON.stringify(result));
         return result.result;
       },
@@ -191,8 +197,7 @@ async function checkSaltmarsh(runtime, { ownerId, fieldId, viewId, templateVersi
   const workspaceHtml = await workspace.text()
   assert.ok(workspaceHtml.includes(`<span data-rer-name="true">${branding.APP_NAME}</span>`), 'The workspace header displays the installed name')
   assert.ok(workspaceHtml.includes(`<title>${branding.APP_NAME} — agreements</title>`), 'The workspace title displays the installed name')
-  const theme = await (await runtime.request('/rer-theme.css', 'GET', undefined, '')).text()
-  assert.ok(theme.includes(`--rer-accent: ${branding.PRIMARY_COLOR}`), 'The installed theme uses the company accent')
+  assert.ok(lobby.includes(`--rer-brand-accent:${branding.PRIMARY_COLOR}`), 'Setup passes the accent to the Lobby')
   const state = await (await runtime.request('/api/locket/state')).json()
   assert.equal(state.actor.id, ownerId, 'The policy retains the installation owner identity')
   assert.equal(state.customFields.find(field => field.id === fieldId)?.name, saltmarsh.field.name)
@@ -214,8 +219,6 @@ async function checkSaltmarsh(runtime, { ownerId, fieldId, viewId, templateVersi
 let running
 try {
   const source = await copy('source'), destination = await copy('destination'), p = await port()
-  for (const root of [source, destination])
-    await command(root, ['apply', join(example, 'theme.patch')], 'git')
   await setupSaltmarsh(source, p)
   running = await start(source, p)
   // NOTIFY-001: personal channels, read state and honest delivery outcomes travel in the whole installation archive.
@@ -225,6 +228,10 @@ try {
   const { id: fieldId } = await running.cmd('field.save', saltmarsh.field)
   const { versionId: templateVersionId } = await running.cmd('template.create', saltmarsh.template)
   await running.cmd('template.decide', { versionId: templateVersionId, decision: 'approve' })
+  await running.cmd('request.create', {
+    title: 'Missing lane', type: 'supplier', templateVersionId,
+    party: { name: 'Maine Gear Supply', kind: 'supplier' },
+  }, 'FIELDS')
   const { id: oldId } = await addSaltmarshRequest(running, fieldId, templateVersionId, 'Previous purchase', '25000', 'Standard cartons')
   const { version: policyVersion } = await running.cmd('approval.rules.save', { version: 0, rules: [{ ...saltmarsh.approvalRule, approverId: ownerId }] })
   for (const [value, matches] of [['24999.99', 0], ['25000', 1]]) {
@@ -291,7 +298,7 @@ try {
   await command(source, ['export', '--output', archive, '--no-queue'])
   await command(destination, ['import', '--input', archive, '--yes', '--no-queue'])
   const p2 = await port()
-  // Branding source and private setup answers are supplied outside the archive.
+  // The source's theme and the setup answers are supplied outside the archive.
   await setupSaltmarsh(destination, p2)
   running = await start(destination, p2)
   assert.equal((await running.request('/api/locket/state', 'GET', undefined, oldSession)).status, 401, 'restored operator evidence does not restore the source session')
@@ -310,6 +317,12 @@ try {
   const upgraded = await (await running.request('/api/locket/export')).json()
   assert.equal(upgraded.records.lk_custom_fields.find(field => field.id === fieldId)?.portability_probe, 1)
   await checkSaltmarsh(running, adapted)
+  await running.close()
+  running = null
+  const upgradedArchive = join(parent, 'upgraded.rer')
+  await command(destination, ['export', '--output', upgradedArchive, '--no-queue'])
+  await compareArchives(archive, upgradedArchive)
+  running = await start(destination, p2)
   const { id: restoredRequest } = await addSaltmarshRequest(running, fieldId, templateVersionId, 'New purchase after restore', '25000', 'Direct to customer')
   assert.equal((await state()).routes[restoredRequest][0].label, saltmarsh.approvalRule.name, 'New requests use the restored publication')
   // The restored owner continues work: the move-in journal still undoes, and new terms still compute.
