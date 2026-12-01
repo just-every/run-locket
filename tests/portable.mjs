@@ -174,13 +174,14 @@ try {
   const created = await running.cmd('request.create', { title: 'Portable NDA', type: 'nda', party: { name: 'Portable Co', kind: 'partner' }, value: '1000', templateVersionId: tpl.versionId })
   const agreement = async () => (await state()).agreements.find(a => a.id === created.id)
   let a = await agreement()
-  await running.cmd('version.upload', { agreementId: a.id, version: a.version, kind: 'counterparty', file: file('markup.docx', docx(['NDA with Portable Co.', 'Obligations last 3 years.'])) })
+  const cap = 'Liability is capped at USD 25,000.'
+  await running.cmd('version.upload', { agreementId: a.id, version: a.version, kind: 'counterparty', file: file('markup.docx', docx(['NDA with Portable Co.', 'Obligations last 3 years.', cap])) })
   a = await agreement()
   await running.cmd('agreement.submit', { agreementId: a.id, version: a.version })
   a = await agreement()
   await running.cmd('approval.decide', { agreementId: a.id, version: a.version, versionId: a.current_version_id, kind: 'commercial', decision: 'approved' })
   a = await agreement()
-  await running.cmd('version.rendition', { agreementId: a.id, version: a.version, versionId: a.current_version_id, file: file('markup.pdf', pdf('NDA with Portable Co. Obligations last 3 years.')) })
+  await running.cmd('version.rendition', { agreementId: a.id, version: a.version, versionId: a.current_version_id, file: file('markup.pdf', pdf(`NDA with Portable Co. Obligations last 3 years. ${cap}`)) })
   a = await agreement()
   await running.cmd('approval.decide', { agreementId: a.id, version: a.version, versionId: a.current_version_id, kind: 'commercial', decision: 'approved' })
   a = await agreement()
@@ -263,7 +264,11 @@ try {
     restricted: true, file: draftFile,
     draftReview: { fingerprint: draft.fingerprint, confirmed: true, term: '18 months', governingLaw: 'New York' },
   })
+  const localQuestion = await running.cmd('question.askLocal', { question: 'What is our liability cap with Portable Co.?' })
+  const localAnswer = await (await running.request('/api/locket/questions/' + localQuestion.id)).json()
+  assert.equal(localAnswer.content.matches[0].citations[0].quote, cap)
   const before = await (await running.request('/api/locket/export')).json()
+  assert.equal(before.records.lk_repository_questions.find(row => row.id === localQuestion.id).provider, 'local')
   assert.ok(before.records.lk_workflow_history.some(e => e.agreement_id === a.id && e.to_status === 'executed'), 'REPORT-001 observed execution is archived')
   assert.ok(before.records.lk_notifications.some(n => n.id === notification.id && n.read_at), 'NOTIFY-001 read state is archived')
   assert.ok(before.records.lk_notification_deliveries.some(n => n.status === 'suppressed'), 'NOTIFY-001 retains honest local suppression')
@@ -306,6 +311,9 @@ try {
   const download = await running.request('/api/locket/files/' + draftOriginal.id)
   assert.equal(download.status, 200)
   assert.deepEqual(Buffer.from(await download.arrayBuffer()), draftBytes)
+  const restoredQuestion = await running.request('/api/locket/questions/' + localQuestion.id)
+  assert.equal(restoredQuestion.status, 200)
+  assert.deepEqual((await restoredQuestion.json()).content, localAnswer.content)
   // The restored owner continues work: the move-in journal still undoes, and new terms still compute.
   batch = (await (await running.request('/api/locket/state')).json()).imports.find(b => b.id === dry.batchId)
   await running.cmd('import.undo', { batchId: batch.id, version: batch.version, reason: 'Undo the restored move-in through its retained journal' })

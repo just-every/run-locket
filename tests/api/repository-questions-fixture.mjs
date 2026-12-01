@@ -5,7 +5,7 @@ export const selectionQuestion="Which supplier agreements auto-renew next quarte
 export const liabilityQuestion='What is our liability cap with Acme?'
 export const proposedQuestion='What notice period is proposed for Proposed Supplier?'
 export const liabilityQuote='Liability is capped at USD 250000.'
-export async function questionFixture(h) {
+export async function questionFixture(h,{model=true}={}) {
  const records=[]
  for(const [title,type,end,notice,auto,restricted,proposed] of [
   ['Acme supplier','supplier','2027-02-15','90','yes',false,false],
@@ -19,14 +19,14 @@ export async function questionFixture(h) {
  ]) {
   const quotes={effective_date:'The effective date is 2026-02-15.',end_date:`The current term ends on ${end}.`,auto_renew:`Automatic renewal: ${auto}.`,renewal_term_months:'The renewal term is 12 months.',notice_days:`Nonrenewal requires ${notice} days notice.`}
   const source=title+'\n'+Object.values(quotes).join('\n')+'\n'+liabilityQuote
-  const a=await h.owner.command('legacy.import',{title,type,restricted,party:{name:title,kind:'supplier'},sourceSystem:'Shared drive',sourceId:'questions-'+records.length,signed:true,text:source,file:file(`synthetic-locket-${records.length+1}.pdf`,pdf(source))})
+  const a=await h.owner.command('legacy.import',{title,type,restricted,party:{name:title==='Acme supplier'?'Acme LLC':title,kind:'supplier'},sourceSystem:'Shared drive',sourceId:'questions-'+records.length,signed:true,text:source,file:file(`synthetic-locket-${records.length+1}.pdf`,pdf(source))})
   for(const [key,value] of Object.entries({effective_date:'2026-02-15',end_date:end,auto_renew:auto,renewal_term_months:'12',notice_days:notice})){
    const term=await h.owner.command('term.propose',{agreementId:a.id,key,value,citation:{quote:quotes[key]}})
    if(!proposed||key!=='notice_days')await h.owner.command('term.decide',{agreementId:a.id,termId:term.id,decision:'confirm'})
   }
   records.push({...a,title,source,quotes})
  }
- await configureModel(h,{disabledTypes:['nda']})
+ if(model)await configureModel(h,{disabledTypes:['nda']})
  return {records,acme:records[0],restricted:records[1],proposed:records[6]}
 }
 export function questionFake(calls,control={mode:'ok'}) {
