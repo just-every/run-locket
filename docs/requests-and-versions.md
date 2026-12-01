@@ -18,6 +18,14 @@ Add more under **Also require (one per line)**. A request cannot go to review wh
 
 Mark a request restricted to keep it to the owner, counsel, its requester, its responsible person and people you grant access. To everyone else it does not exist.
 
+## Start a request by email
+
+If your company has configured a mail relay, **New request** shows the intake address. From your verified work mailbox, forward the contract with its PDF or DOCX attached. Locket creates a restricted draft and keeps the other attachments as supporting files.
+
+Open the draft and review **Intake email**. Confirm or edit the suggested title and choose the counterparty before submitting for review. Reply from the same mailbox to add follow-up messages and files while the draft is open.
+
+The owner can review messages that need attention under **Request queue → Held intake email**. From there, the owner can download the original attachments to start a request manually or dismiss the message.
+
 ## Import a signed file
 
 For one agreement signed outside Locket, choose **Import signed file**: the PDF or DOCX, **Where it came from** and its **Source ID**. Locket keeps the original bytes and refuses the same file or source ID twice. For a whole DocuSign archive, see [Move in from DocuSign](/docs/move-in).

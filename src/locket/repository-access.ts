@@ -112,6 +112,7 @@ export function redactWorkspace<T extends Record<string,any>>(workspace:T,hidden
  w.redactedRenditions=[]
  w.versions=workspace.versions.map((v:any)=>({...v,text:null,fields:null,label:'Document version'}))
  for(const key of ['pdfRenditions','summaries','proposalSources','billingProposals','executionFollowups','executionRetrievals','renewalGenerations','renewalHistory','renewalTerminations','calendarEvents','familyAnalyses','renewalBriefs','renewalMandates','renewalRounds','accountingLinks','accountingSchedules','accountingReads','accountingAllocations','versionAudiences','commentAudiences','legalHolds','artifacts','comments','deviations','approvals','packages','executions','requestForms','proposals','noticeSources','noticePlans','noticeLetters','noticeDispatches','noticeEvents','noticeTracking','notices','audit','familyTerms','obligations','ownerObligations'])w[key]=[]
+ if(workspace.emailIntake)w.emailIntake={address:null,messages:[],held:[]}
  if(workspace.signature)w.signature={...workspace.signature,packets:[],renditions:[],dispatches:[],canCoordinate:[]}
  if(workspace.chatNotifications)w.chatNotifications={...workspace.chatNotifications,deliveries:[]}
  if(workspace.approvalChannels)w.approvalChannels={...workspace.approvalChannels,requests:[],deliveries:[]}

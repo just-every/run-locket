@@ -43,6 +43,7 @@ export interface LocketState extends importReconciliationWorkspace,ServiceLevelW
   settings: { timezone: string; rollNoticeDeadlines: boolean; version: number }
   customFields: (Row & import('../locket/repository-fields').CustomRepositoryDefinition)[]
   customValues: Row[]
+  emailIntake: Awaited<ReturnType<typeof import('../locket/email-intake').emailIntakeState>>
   intakeForms: (Row & import('./intake-form-designer').IntakeFormRecord & {canLaunch:boolean})[]
   intakeFormTypes: string[]
   intakeAudiences: import('../locket/intake-audiences').IntakeAudience[]

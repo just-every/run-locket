@@ -6,7 +6,7 @@
 // negotiation lose their approvals, and the duplicate stays as merged history.
 import { agreementAccessSql, may, requireRole } from './access'
 import type { Ctx, Handler } from './commands'
-import { fail, integer, list, object, oneOf, optionalText, sql, text, type Sql } from './model'
+import { fail, integer, list, object, oneOf, optionalText, sql, text, unconfirmedEmailPartyId, type Sql } from './model'
 import { invalidateApprovals } from './records'
 
 export const partyKinds = ['customer', 'supplier', 'partner', 'other'] as const
@@ -62,6 +62,7 @@ const party = async (c: Ctx, id: string) => c.db.prepare('SELECT * FROM lk_parti
  * hidden from this person. Lookup, reuse and edits read through it, and `check`
  * repeats it inside the guarded write. */
 export async function visibleParty(c: Ctx, id: string): Promise<{ row: any; check: Sql } | null> {
+  if (id === unconfirmedEmailPartyId) return null
   const access = agreementAccessSql(c.actor.id, 'linked')
   const check = sql(`EXISTS(SELECT 1 FROM lk_parties party WHERE party.id=? AND (NOT EXISTS(SELECT 1 FROM lk_agreements linked WHERE linked.party_id=party.id) OR EXISTS(SELECT 1 FROM lk_agreements linked WHERE linked.party_id=party.id AND ${access.sql})))`, id, ...access.params)
   const row = await c.db.prepare(`SELECT * FROM lk_parties WHERE id=? AND ${check.sql}`).bind(id, ...check.params).first<any>()
@@ -93,7 +94,7 @@ const saveParty: Handler = async (c, p) => {
 const mergeParty: Handler = async (c, p) => {
   requireRole(c.actor, may.grantAccess, 'merge counterparties')
   const keep = await party(c, text(p, 'keepId', 100)), duplicate = await party(c, text(p, 'duplicateId', 100))
-  if (!keep || !duplicate) fail('NOT_FOUND', 'Choose two recorded counterparties.', 404)
+  if (!keep || !duplicate || [keep.id, duplicate.id].includes(unconfirmedEmailPartyId)) fail('NOT_FOUND', 'Choose two recorded counterparties.', 404)
   if (keep.id === duplicate.id) fail('INVALID', 'Choose a different counterparty to merge.', 400, { field: 'duplicateId' })
   if (keep.merged_into || duplicate.merged_into) fail('MERGED', 'One of these counterparties was already merged.', 409)
   const reason = text(p, 'reason', 500)

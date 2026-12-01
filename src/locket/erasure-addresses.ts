@@ -5,7 +5,8 @@ import { decodeBase64, encodeBase64 } from './artifacts'
 import { privacyWords } from './erasure-plan'
 import { fail, sql } from './model'
 const utf8=new TextEncoder()
-async function installationKey(c:Ctx,create=false){
+type PrivacyContext = Pick<Ctx, 'env' | 'db'>
+async function installationKey(c:PrivacyContext,create=false){
  let row=await c.db.prepare("SELECT key_hex FROM lk_erasure_keys WHERE id='installation'").first<{key_hex:string}>()
  if(!row&&create){
   // No recoverable ciphertext may ever be silently assigned a different key.
@@ -22,7 +23,7 @@ export async function sealErasedAddress(c:Ctx,email:string){
  const iv=crypto.getRandomValues(new Uint8Array(12)),cipher=await crypto.subtle.encrypt({name:'AES-GCM',iv},await installationKey(c,true),utf8.encode(email))
  return 'v2.'+encodeBase64(iv)+'.'+encodeBase64(new Uint8Array(cipher))
 }
-export async function openErasedAddress(c:Ctx,value:string){
+export async function openErasedAddress(c:PrivacyContext,value:string){
  const modern=value.startsWith('v2.'),[nonce,cipher]=(modern?value.slice(3):value).split('.')
  try{
   const key=modern?await installationKey(c):await crypto.subtle.importKey('raw',await crypto.subtle.digest('SHA-256',utf8.encode('locket-erasure-addresses:'+c.env.SESSION_SECRET)),'AES-GCM',false,['decrypt'])
@@ -30,8 +31,12 @@ export async function openErasedAddress(c:Ctx,value:string){
  }catch{fail('ERASURE_STATE','Re-seal legacy erasure entries using the original sign-in secret before rotating it. Restore that configuration to recover legacy entries.',409)}
 }
 export async function refuseErasedAddress(c:Ctx,type:string,p:Record<string,unknown>,expanded?:()=>Promise<unknown>){
- if(!['party.save','request.create','legacy.import','import.preview','import.apply','pdf.ocr.record','pdf.ocr.correct'].includes(type))return []
+ if(!['party.save','request.create','request.email.confirm','legacy.import','import.preview','import.apply','pdf.ocr.record','pdf.ocr.correct'].includes(type))return []
  requireRole(c.actor,type.startsWith('import.')?['owner']:['owner','counsel','approver','requester'],'record or import personal data')
+ return guardRecordedAddresses(c,p)
+}
+
+export async function guardRecordedAddresses(c:PrivacyContext,p:Record<string,unknown>){
  if(await c.db.prepare('SELECT 1 FROM lk_erasures e LEFT JOIN lk_erasure_blocks b ON b.subject_token=e.subject_token WHERE b.subject_token IS NULL').first())fail('ERASURE_STATE','Historical erasure recovery is required before recording or importing personal data. The owner must verify and restore each missing address block.',409)
  const rows=(await c.db.prepare('SELECT address_ciphertext FROM lk_erasure_blocks').all<{address_ciphertext:string}>()).results
  // The append-only list is fenced even when empty; an erasure racing a write wins safely.

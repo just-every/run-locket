@@ -1,4 +1,5 @@
 import { pdfOcrCommands } from './pdf-renditions'
+import { dismissHeldEmail, emailIntakeResponse } from './email-intake'
 import { questionHandlers, readRepositoryQuestion } from './repository-questions'
 import { playbookDraftingHandlers } from './playbook-drafting'
 import { followupHandlers } from './execution-followups'
@@ -126,6 +127,7 @@ export const handlers: Record<string, Handler> = {
   'notice.letter': prepareLetter,
   'notice.tracking': trackNotice,
   ...agreementHandlers,
+  'email-intake.dismiss': dismissHeldEmail,
   ...bulkReminderHandlers,
   ...bulkOperationHandlers,
   'family.term': selectFamilyTerm,
@@ -165,6 +167,8 @@ export async function locketResponse(request: Request, env: Bindings): Promise<R
     if(remediationReply)return remediationReply
     const inbound = await inboundExchangeResponse(request,env)
     if(inbound)return inbound
+    const intake = await emailIntakeResponse(request, env)
+    if (intake) return intake
     if (request.method === 'POST') {
       // Same-origin JSON only: a cross-site form cannot carry a session into a command.
       const origin = request.headers.get('origin')

@@ -5,8 +5,8 @@ Generated from CONTRACT.md. These source claims retain every named gap and requi
 | Clauses | Done | Partial | Missing | Total |
 | --- | ---: | ---: | ---: | ---: |
 | Published | 19 | 0 | 0 | 19 |
-| Target and push further | 45 | 38 | 12 | 95 |
-| All | 64 | 38 | 12 | 114 |
+| Target and push further | 45 | 39 | 11 | 95 |
+| All | 64 | 39 | 11 | 114 |
 
 | Clause | Title | Kind | Status | Evidence | Gap |
 | --- | --- | --- | --- | --- | --- |
@@ -30,7 +30,7 @@ Generated from CONTRACT.md. These source claims retain every named gap and requi
 | `PROPOSE-001` | Agents prepare, people approve | published | done | [Source evidence](CONTRACT.md#status) |  |
 | `MOVE-001` | DocuSign archive move-in | published | done | [Source evidence](CONTRACT.md#status) |  |
 | `INTAKE-002` | Configurable request forms and routing | target | done | [Source evidence](CONTRACT.md#status) |  |
-| `INTAKE-003` | Email intake | target | missing | [Source evidence](CONTRACT.md#status) | No inbound email path exists |
+| `INTAKE-003` | Email intake | target | partial | [Source evidence](CONTRACT.md#status) | Live Postmark acceptance and built-in cited detail extraction under INTAKE-007 remain open. |
 | `INTAKE-004` | CRM intake and status writeback: Salesforce, HubSpot and Orbit | target | missing | [Source evidence](CONTRACT.md#status) | No CRM connector exists |
 | `INTAKE-005` | Slack, Microsoft Teams and Nook intake and updates | target | partial | [Source evidence](CONTRACT.md#status) | Teams and Nook intake; Nook status delivery requires its NOOK-063 API; watcher subscriptions and complete lifecycle coverage; chat digest batching. Pending ct approval of owner-only exact identity mapping, complete human audience authorization, authenticated Slack bot exclusion, and withholding when membership or digest delivery is unavailable. |
 | `INTAKE-006` | Request queue, assignment and service levels | target | done | [Source evidence](CONTRACT.md#status) | None for current doors; SIGN-002&#47;003 inherit actual provider void; future creation doors inherit queue snapshots |
