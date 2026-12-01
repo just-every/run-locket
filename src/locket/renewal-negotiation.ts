@@ -1,4 +1,4 @@
-import { agreementAccessSql, may, newAgreementPolicySql, roleSql, visibleSetSql } from './access'
+import { may, newAgreementPolicySql, roleSql } from './access'
 import { agreementHandlers } from './agreements'
 import type { Ctx, Handler } from './commands'
 import { entityById, entityValues, requireEntityScope } from './entities'
@@ -11,7 +11,6 @@ import { notificationWrites } from './notifications'
 import { visibleAgreement, type AgreementRow } from './records'
 import { decisionBrief, reviewBriefSources } from './renewal-briefs'
 import { renewalClauseText, renewalTemplateClauses, type RenewalClause, type RenewalOffer } from './renewal-template'
-import { fullFieldsCheck } from './repository-access'
 
 interface Mandate {
  id: string
@@ -50,28 +49,13 @@ async function context(c:Ctx,p:Record<string,unknown>) {
  const {b,snapshot}=await decisionBrief(c,p.briefId)
  const a=await visibleAgreement(c,b.agreement_id)
  const termEnd=snapshot.current.end as string
- const {sources,checks}=await reviewBriefSources(c,b,snapshot.settingsVersion)
- checks.push(await requireFamilyClear(c,a.id))
  const cycleOpen=sql(`NOT EXISTS(SELECT 1 FROM lk_renewal_rounds r JOIN lk_renewal_mandates m ON m.id=r.mandate_id
   JOIN lk_renewal_briefs b ON b.id=m.brief_id WHERE r.renewal_id=? AND r.status='accepted'
   AND (r.deadline_at=? OR json_extract(b.content,'$.current.end')=?))`,b.renewal_id,b.deadline_at,termEnd)
  if (!(await c.db.prepare(`SELECT (${cycleOpen.sql}) AS open`).bind(...cycleOpen.params).first<{open:number}>())?.open)
   fail('OFFER_ACCEPTED','A renewal amendment already exists for this term.',409)
- checks.push(cycleOpen)
- const maker={...c.actor,id:snapshot.decisionMakerId as string}
- const makerAccess=agreementAccessSql(maker.id)
- const sourceIds=sources.map(s=>s.id)
- const familyChecks=[
-  sql(`EXISTS(SELECT 1 FROM oa_operators WHERE id=? AND status='active') AND ${roleSql} IN ('owner','approver')`,maker.id,maker.id),
-  fullFieldsCheck(maker),
-  visibleSetSql(maker,sourceIds),
-  sql(`NOT EXISTS(SELECT 1 FROM lk_agreements a WHERE a.parent_id=? AND a.relation='amends'
-   AND a.id NOT IN (SELECT value FROM json_each(?)) AND (${makerAccess.sql}))`,a.id,json(sourceIds),...makerAccess.params),
- ]
- const verified=await c.db.batch<{current:number}>(familyChecks.map(check=>c.db.prepare(`SELECT (${check.sql}) AS current`).bind(...check.params)))
- if (verified.some(result=>!result.results[0]?.current))
-  fail('STALE','The decision-maker or accessible family changed. Prepare and review a new brief.',409)
- checks.push(...familyChecks)
+ const {checks}=await reviewBriefSources(c,b,snapshot.settingsVersion)
+ checks.push(await requireFamilyClear(c,a.id),cycleOpen)
  const [renewal,terms,notices,settings]=await Promise.all([
   c.db.prepare('SELECT * FROM lk_renewals WHERE id=? AND agreement_id=?').bind(b.renewal_id,a.id).first<Record<string,any>&{id:string}>(),
   c.db.prepare("SELECT * FROM lk_terms WHERE agreement_id=? AND status='confirmed'").bind(a.id).all<{id:string}>(),
@@ -84,7 +68,7 @@ async function context(c:Ctx,p:Record<string,unknown>) {
  const renewalFields=['deadline_at','term_number','generation_id','decisions','decision','decided_at','termination_date']
  checks.push(sql(`EXISTS(SELECT 1 FROM lk_renewals WHERE id=? AND ${renewalFields.map(field=>field+' IS ?').join(' AND ')})`,renewal.id,...renewalFields.map(field=>renewal[field])))
  checks.push(sql("COALESCE((SELECT version FROM lk_installation_settings WHERE id='installation'),0)=?",settings.version))
- return {a,b,checks,makerId:maker.id}
+ return {a,b,checks,makerId:snapshot.decisionMakerId as string}
 }
 async function templateFor(c:Ctx,id:string,entityId:string|null) {
  const template=await c.db.prepare(`SELECT v.id,v.status,v.body,v.fields,v.clauses,t.type,t.entity_id,w.marks,w.pricing

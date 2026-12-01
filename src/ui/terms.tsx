@@ -1,3 +1,4 @@
+import { useEffect } from 'react'
 import { AccountingAllocation } from './accounting-allocation'
 import { AccountingSchedules } from './accounting-schedules'
 import { RenewalHistory } from './renewal-history'
@@ -68,7 +69,7 @@ function Evidence({ state, agreementId, citation }: { state: LocketState; agreem
  </a>
 }
 
-export function Terms({ state, a, locket }: { state: LocketState; a: Row; locket: Locket }) {
+export function Terms({ state, a, locket, reviewId }: { state: LocketState; a: Row; locket: Locket; reviewId: string }) {
   const { run, busy, setNotice } = locket
   const effective = ['executed', 'imported'].includes(a.status)
   const terms = state.terms.filter(t => t.agreement_id === a.id)
@@ -85,6 +86,12 @@ export function Terms({ state, a, locket }: { state: LocketState; a: Row; locket
     && parse(current.fields)?.enterpriseImport?.source === 'search-export'
     && !state.artifacts.some(f => f.version_id === current.id && ['original', 'signed'].includes(f.role))
   const hasEvidence = !metadataOnly && (a.status !== 'imported' || !!a.current_version_id)
+  useEffect(() => {
+    if (!reviewId) return
+    const record = document.getElementById(`claim-${reviewId}`)
+    record?.focus({ preventScroll: true })
+    record?.scrollIntoView({ block: 'start' })
+  }, [reviewId])
   if (!effective) return <Empty>Terms and obligations are confirmed against the executed agreement. This one is not executed yet.</Empty>
   return (
     <div className="lk-tab-page">

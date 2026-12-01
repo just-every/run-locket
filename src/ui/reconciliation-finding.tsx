@@ -9,7 +9,7 @@ export function ReconciliationFinding({state,f,locket}:{state:ReconciliationStat
  const stale=b.sources.some((source:any)=>state.agreements.find(a=>a.id===source.id)?.version!==source.version)||s?.version!==scan?.settings_version||interpretation?.id!==scan?.interpretation_id||state.accountingLinks.find(l=>l.agreement_id===f.agreement_id)?.version!==scan?.link_version
  const actor=state.actor.id,base={findingId:f.id,findingVersion:f.version},editable=!dispatch&&f.status!=='rejected'&&!stale
  const outcomes:Record<string,string>={queued:'Queued; not sent',sending:'Send claimed; provider outcome unconfirmed. No automatic resend.',accepted:'Mail provider accepted; mailbox delivery and credit recovery unconfirmed.',suppressed:'Suppressed locally; no email sent.',rejected:'Provider rejected the email; no delivery confirmed.',uncertain:'Provider outcome uncertain; no automatic resend.',rate_limited:'Provider rate limited the request; no delivery confirmed.',cancelled:'Send cancelled because authority or evidence changed.'}
- return <article className="lk-card" aria-label={`Invoice finding ${b.bill.id}`}>
+ return <article id={`claim-${f.id}`} tabIndex={-1} className="lk-card" aria-label={`Invoice finding ${b.bill.id}`}>
   <h4>Potential overcharge: {usd(b.atStakeCents)}</h4><Badge value={f.status}/>
   <p>Bill {b.bill.id}: {usd(b.bill.totalCents)} · {b.bill.date}. Baseline bill {b.baseline.id}: {usd(b.baseline.totalCents)} · {b.baseline.date}.</p>
   <p>Observed increase {Number(b.observedIncreasePercent.toFixed(4))}% · signed cap {b.capBps/100}% · maximum comparable annual bill {usd(b.allowedCents)}.</p>

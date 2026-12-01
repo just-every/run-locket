@@ -396,6 +396,8 @@ before any request is saved. Choose **Review current deal** to continue.
 
 Renewal brief history includes observed native request service-level intervals with start, due and closure instants and outcome, plus completed obligation evidence. These appear as readable history in the screen/PDF, use the snapshot’s recorded zone, and never invent a service interval for imported history.
 
+Renewal brief snapshots include accessible retained invoice findings and service credit claims in `content.findings`. Each item carries its record and agreement IDs, signed clause citation, retained evidence summary, USD cents, review and email status, and claim deadline where applicable. The PDF links back to the same review records. The API checks all included agreement sources when serving the snapshot, either copy of its PDF, or replaying a completed brief command. Changed findings or claim status require a refreshed brief before opening the one renewal request for that deadline.
+
 ### Governing family analysis
 
 `family.analysis.prepare {agreementId,mode:"recorded_notice"}` lets an owner or counsel prepare a local review of differing, confirmed notice periods with their current source citations. It creates a pending analysis with no recommended choice or provider request. Counsel submits the ordinary resolve command to apply one cited period to the parent. A changed source or family relation blocks derived actions again and requires re-preparation and a fresh choice. If a previously reviewed family is left with one cited notice period, counsel can confirm that period in a fresh review.

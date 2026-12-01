@@ -113,10 +113,20 @@ async function command(root, args, executable) {
     code = await p.done;
   assert.equal(code, 0, clean(p.output()).slice(-5000));
 }
+async function setup(root, options, port) {
+  const args = ['setup', ...options, '--port', String(port), '--non-interactive', '--no-queue'];
+  try {
+    await command(root, args);
+  } catch (error) {
+    // Resume the same installation if the first owner was claimed before teardown failed.
+    if (!error.message.includes('Your application is running locally failed (Error).')) throw error;
+    await command(root, args);
+  }
+}
 async function setupSaltmarsh(root, p) {
   const answers = '.env.setup-answers.json'
   await writeFile(join(root, answers), JSON.stringify({ ...saltmarshBranding, OWNER_EMAIL: ownerEmail }), { mode: 0o600 })
-  await command(root, ['setup', '--answers', answers, '--port', String(p), '--non-interactive', '--no-queue'])
+  await setup(root, ['--answers', answers], p)
 }
 async function port() {
   const server = createServer();
@@ -260,7 +270,7 @@ try {
   const publicContract = await readFile(join(source, 'dist/site/contract.html'), 'utf8')
   assert.match(publicContract, /<title>[^<]*Locket[^<]*<\/title>/)
   assert.ok(!publicContract.includes(escapeHtml(branding.name)), 'the public contract page keeps the seed identity')
-  await command(source, ['setup', '--owner-email', 'owner@example.test', '--port', String(p), '--non-interactive', '--no-queue'])
+  await setup(source, ['--owner-email', ownerEmail], p)
   const sourceRelay = await relayFor(source, p)
   assert.deepEqual(JSON.parse(await readFile(join(source, 'src/branding.json'), 'utf8')), branding, 'setup preserves custom branding copy')
   const orbitCredential = randomUUID()

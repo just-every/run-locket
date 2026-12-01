@@ -20,6 +20,7 @@ import { authorizeChannelResult } from './approval-channel-requests'
 import { authorizeOutcomeReportResult } from './outcome-report'
 import { dispatchOutcomeReports } from './outcome-report-dispatch'
 import { authorizeReconciliationResult } from './reconciliation-records'
+import { authorizeRenewalBriefResult } from './renewal-briefs'
 import { authorizeRemediationResult } from './remediation'
 import { dispatchRemediation } from './remediation-mail'
 import { dispatchReconciliation } from './reconciliation-mail'
@@ -171,6 +172,11 @@ export async function runCommand(env: Bindings, actor: Actor, body: unknown, han
     if(/^playbook\.(recommend$|recommendation\.)/.test(type)) requireRole(c.actor,['counsel'],'read measured playbook recommendation outcomes')
     if(type.startsWith('reconciliation.')) await authorizeReconciliationResult(c,type,payload,result)
     if(type==='reconciliation.email') await dispatchReconciliation(c)
+    if(type==='renewal.brief.prepare')await authorizeRenewalBriefResult(c,(result as {id:string}).id)
+    if(type==='renewal.workflow.open'){
+      const opened=result as {id:string;briefId:string}
+      await authorizeRenewalBriefResult(c,opened.briefId,opened.id)
+    }
     if(type==='exchange.send'){
       await exchangeResult(c,result)
       const tokens=await exchangeTokens(c)
