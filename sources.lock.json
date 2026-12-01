@@ -116,7 +116,7 @@
       "executable": false
     },
     "ACCEPTANCE.md": {
-      "sha256": "fdb05c4586748658662d2fd70ef4efb930ff675749d7eb3c6fc304e9a0c7f619",
+      "sha256": "9be818f6366008f66f3e11da2fa21f19b3d3c4c041b2208ba06d35b7dfb724b9",
       "executable": false
     },
     "agent-surface.json": {
@@ -144,7 +144,7 @@
       "executable": false
     },
     "CONTRACT.md": {
-      "sha256": "569d718cb276b2923b6855e629046afe3423ae8919fa8f840d7a4f3f60ae01ec",
+      "sha256": "7c72c2a997dcd27462487dc80a88066cd21a0327d389e48e7005221793cf1129",
       "executable": false
     },
     "DEMO.md": {
@@ -6185,6 +6185,10 @@
     },
     "tests/browser/obligation-evidence.spec.ts": {
       "sha256": "da61c8dacc006d59f94c4c7848318afff6b6608fc140cd578d04df87e0713b34",
+      "executable": false
+    },
+    "tests/browser/orbit-intake.spec.ts": {
+      "sha256": "f9ff5419c13f76dea0db9f6ee2bd981fcd2a423d6e5106fe9e83d80917d4b75b",
       "executable": false
     },
     "tests/browser/outcome-report.spec.ts": {
