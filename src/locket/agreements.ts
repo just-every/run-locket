@@ -215,6 +215,7 @@ const createRequest: Handler = async (c, p) => {
   return {
     allowed: may.intake,
     result: { id, reference, versionId: version?.id ?? null },
+    events: [{ type: 'request.created', agreementId: id }],
     writes,
     checks: entity ? [...checks, sql('EXISTS(SELECT 1 FROM lk_entities WHERE id=?)', entity.id)] : [...checks, sql('NOT EXISTS(SELECT 1 FROM lk_entities)')],
     audit: [...(p.chatLaunch?[{action:'request.chat',agreementId:id,summary:'Created through a signed Slack launch as the current mapped Locket person; native form and route checks applied.'}]:[]),{ action: 'request.create', agreementId: id, summary: `Requested ${title} with ${party.name}${entity ? ` for ${entity.legal_name}` : ''}; ${amountWords(value)}; ${zone}` }],
@@ -301,6 +302,7 @@ function versionOutcome(c: Ctx, a: AgreementRow, p: Record<string, unknown>, v: 
   return {
     allowed: may.intake,
     result: { versionId: v.id, number: v.number, digest: v.digest },
+    events: [{ type: 'version.changed', agreementId: a.id, versionId: v.id }],
     writes: [...v.writes, bump(c, a, 'current_version_id=?, status=?', v.id, status), invalidateApprovals(c, a.id, `Version ${v.number} replaced the approved document`)],
     checks: [...agreementGuards(c, a, p),...(v.checks??[])],
     audit: [{ action: 'version.add', agreementId: a.id, summary }],
@@ -340,6 +342,7 @@ const attachRendition: Handler = async (c, p) => {
   return {
     allowed: may.intake,
     result: { versionId: v.id, digest },
+    events: [{ type: 'version.changed', agreementId: a.id, versionId: v.id }],
     writes: [...artifact.writes, sql('UPDATE lk_versions SET digest=? WHERE id=?', digest, v.id), bump(c, a, 'status=?', statusAfterChange(a)), invalidateApprovals(c, a.id, 'Signing PDF added to the version')],
     checks: agreementGuards(c, a, p),
     audit: [{ action: 'version.rendition', agreementId: a.id, summary: `Attached signing PDF to version ${v.number}` }],

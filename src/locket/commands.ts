@@ -1,5 +1,6 @@
 import { completeQuestionCommand } from './repository-questions'
 import { actorLabel, agentCommandWrites } from './agent-provenance'
+import { agreementEventWrites, type AgreementEvent } from './agreement-events'
 import { completePlaybookDraft } from './playbook-drafting'
 import { visibleAgreement } from './records'
 import { runExecutionFollowups } from './execution-followups'
@@ -65,6 +66,7 @@ export interface Outcome {
   writes: Sql[]
   checks?: Sql[]
   audit: AuditEntry[]
+  events?: AgreementEvent[]
 }
 export type Handler = (c: Ctx, payload: Record<string, unknown>) => Promise<Outcome>
 
@@ -191,6 +193,7 @@ export async function runCommand(env: Bindings, actor: Actor, body: unknown, han
     await commit(c, out.allowed, out.checks ?? [], [
       ...out.writes,
       ...agentCommandWrites(c),
+      ...agreementEventWrites(c, out.events),
       ...workflow,
       ...notifications,
       sql('INSERT INTO lk_commands VALUES(?,?,?,?,?,?)', commandId, type, actor.id, digest, json(out.result), c.now),
