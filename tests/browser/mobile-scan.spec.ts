@@ -61,8 +61,12 @@ test('MOBILE-001 / MOBILE-002 scans, reorders and retakes signed pages with stal
     await expect.poll(widths).toEqual([900, 2200])
     await page.getByRole('button', { name: 'Move earlier, page 2', exact: true }).click()
     await expect.poll(widths).toEqual([2200, 900])
+    await capture('Retake page 2', { name: 'invalid.png', mimeType: 'image/png', buffer: Buffer.from('Not a photo') })
+    await expect(page.getByRole('alert')).toContainText('This photo could not be opened')
+    await expect.poll(widths).toEqual([2200, 900])
     await capture('Retake page 2', await photo(page, 'retaken.png', 1000, 1400, '#1d4ed8'))
     await expect.poll(widths).toEqual([2200, 1000])
+    await expect(page.getByRole('alert')).toHaveCount(0)
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true)
 
     const expectedImages = await previews.evaluateAll(async images => Promise.all(images.map(async image =>
@@ -99,7 +103,10 @@ test('MOBILE-001 / MOBILE-002 scans, reorders and retakes signed pages with stal
     expect(body.result.checks.find((check: any) => check.check === 'text').comparison.signedPages).toBe(2)
     expect((await agreement()).status).toBe('out_for_signature')
 
-    const link = page.getByRole('link', { name: 'Signed PDF', exact: true })
+    const evidence = page.getByRole('article').filter({ has: page.getByRole('link', { name: 'Signed PDF', exact: true }) })
+    await expect(evidence).toBeFocused()
+    await expect(evidence).toBeInViewport()
+    const link = evidence.getByRole('link', { name: 'Signed PDF', exact: true })
     const downloadEvent = page.waitForEvent('download')
     await link.click()
     const download = await downloadEvent

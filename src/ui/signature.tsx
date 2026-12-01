@@ -40,8 +40,13 @@ export function Signature({ state, a, locket }: { state: LocketState; a: Row; lo
   </div>
 }
 
+function focusExecutionEvidence(evidence: HTMLElement | null) {
+  evidence?.focus()
+}
+
 export function Execution({ state, a, locket }: { state: LocketState; a: Row; locket: Locket }) {
   const { run, busy } = locket
+  const [recordedScanId, setRecordedScanId] = useState<string | null>(null)
   const sent = state.packages.find(p => p.agreement_id === a.id && p.status === 'sent')
   const retrievals = (state.executionRetrievals ?? []).filter(r => r.agreement_id === a.id)
   const executions = state.executions.filter(e => e.agreement_id === a.id)
@@ -51,7 +56,7 @@ export function Execution({ state, a, locket }: { state: LocketState; a: Row; lo
       <section className="lk-panel">
         <div className="lk-panel-head"><h2>Record the signed agreement</h2></div>
         {a.status !== 'out_for_signature' || !sent ? <p className="lk-muted">{a.status === 'executed' || a.status === 'imported' ? 'Executed evidence is recorded under Execution evidence.' : 'Record the signature handoff first.'}</p> : can(state, 'owner', 'approver', 'requester') ? (
-          <ExecutionForm key={sent.id} agreement={a} sent={sent} locket={locket} />
+          <ExecutionForm key={sent.id} agreement={a} sent={sent} locket={locket} onScanRecorded={setRecordedScanId} />
         ) : <p className="lk-muted">Your role cannot record execution.</p>}
       </section>
       <section className="lk-panel">
@@ -71,7 +76,7 @@ export function Execution({ state, a, locket }: { state: LocketState; a: Row; lo
       <section className="lk-panel">
         <div className="lk-panel-head"><h2>Execution evidence</h2></div>
         {executions.length === 0 ? <Empty>Unsigned. No executed file is recorded.</Empty> : executions.map(e => (
-          <article key={e.id} className="lk-card">
+          <article key={e.id} className="lk-card" tabIndex={-1} ref={e.id === recordedScanId ? focusExecutionEvidence : undefined}>
             <div className="lk-finding-head"><strong>{e.imported ? 'Imported from ' : 'Signed via '}{providerName(e.provider)}</strong><Badge value={e.status} /></div>
             <p>{e.status === 'needs_review' ? 'Returned with stated signing date' : 'Executed'} {day(e.executed_on)} · envelope {e.envelope_id ? <EnvelopeId id={e.envelope_id} /> : '—'}</p>
             <p className="lk-file-links">{file(e.signed_artifact_id) && <a href={`/api/locket/files/${e.signed_artifact_id}`} title={`sha256 ${file(e.signed_artifact_id)!.sha256}`} download><Icon name="file" /> Signed PDF</a>}{e.certificate_artifact_id && <a href={`/api/locket/files/${e.certificate_artifact_id}`} download><Icon name="file" /> Provider certificate</a>}{state.artifacts.filter(f => { const p = parse(f.provenance); return p.providerArchive && p.executionId === e.id }).map(f => <a key={f.id} href={`/api/locket/files/${f.id}`} download><Icon name="file" /> Provider packet ZIP</a>)}</p>

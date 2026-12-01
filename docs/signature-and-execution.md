@@ -11,7 +11,9 @@ Send it through your signing service yourself, then record the **Envelope ID** a
 
 ## Record the signed agreement
 
-When the envelope is complete, open **Execution** and fill in **Record the signed agreement**: the **Signed PDF**, the **Certificate of completion (as issued by the provider)**, the **Executed on** date and the signers. Confirm the document is the one you sent, then **Record execution**.
+After signing, open **Execution**. Use **Upload PDF** to choose the returned file. On a phone, use **Scan paper copy** to photograph each signed page, review the previews, and reorder or retake pages. Locket makes the PDF in your browser when you record execution.
+
+Supply the provider's certificate if you have one, the signing date and the signers. Confirm that the document is the one you sent, then choose **Record execution**. A saved scan opens its evidence card for review. An image-only scan requires reasoned acceptance by the owner or counsel.
 
 Locket checks the envelope ID against the handoff, the signers against the package and that a certificate is present. A clean match marks the agreement **Executed**. A mismatch stays unsigned until the owner or counsel accepts it with a reason. The same signed file or envelope cannot be recorded twice.
 

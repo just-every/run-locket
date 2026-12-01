@@ -61,7 +61,9 @@ function PagePreview({ image, position }: { image: Blob; position: number }) {
   return <img src={url || undefined} alt={`Preview of page ${position}`} />
 }
 
-export function ExecutionForm({ agreement, sent, locket }: { agreement: Row; sent: Row; locket: Locket }) {
+export function ExecutionForm({ agreement, sent, locket, onScanRecorded }: {
+  agreement: Row; sent: Row; locket: Locket; onScanRecorded: (executionId: string) => void
+}) {
   const { busy, run, setError } = locket
   const [scan, setScan] = useState(false)
   const [pages, setPages] = useState<ScannedPage[]>([])
@@ -129,7 +131,10 @@ export function ExecutionForm({ agreement, sent, locket }: { agreement: Row; sen
         executedOn: value(data, 'executedOn'), signers: names, documentConfirmed: data.get('documentConfirmed') === 'on',
         signed: await fileToPayload(signed), certificate: certificate?.size ? await fileToPayload(certificate) : undefined,
       })
-      if (recorded && scan) changePages([])
+      if (recorded && scan) {
+        changePages([])
+        onScanRecorded(recorded.executionId)
+      }
     } catch (cause) {
       setError((cause as Error).message)
     } finally {
