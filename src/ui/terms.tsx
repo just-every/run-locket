@@ -18,7 +18,7 @@ import { RiskLabel } from './counterparty'
 
 const keys = ['effective_date', 'end_date', 'initial_term_months', 'auto_renew', 'renewal_type', 'renewal_term_months', 'renewals_allowed', 'notice_days', 'governing_law', 'payment_terms', 'value']
 const unread = (c: any) => (c.signedText === 'unreadable' ? ' (the signed PDF has no readable text; not checked against it)' : '')
-const cite = (c: any) => (c.source === 'family-governing' ? `Counsel-confirmed family source: “${c.quote}”${c.page ? ` (page ${c.page})` : ''}` : c.source === 'custom-field-passage' ? `Document v${c.versionNumber}: “${c.quote}” (characters ${c.start}–${c.end})` : c.source === 'import-manifest' ? `Import ${c.recordId ? `Ironclad record ${c.recordId}` : `manifest row ${c.row}`} (not yet checked against the signed PDF)`
+const cite = (c: any) => (c.source === 'family-governing' && !c.quote ? 'Counsel confirmed in family review.' : c.source === 'family-governing' ? `Counsel-confirmed family source: “${c.quote}”${c.page ? ` (page ${c.page})` : ''}` : c.source === 'custom-field-passage' ? `Document v${c.versionNumber}: “${c.quote}” (characters ${c.start}–${c.end})` : c.source === 'import-manifest' ? `Import ${c.recordId ? `Ironclad record ${c.recordId}` : `manifest row ${c.row}`} (not yet checked against the signed PDF)`
   : c.source === 'spotdraft-pdf-text' ? `Original PDF page ${c.page}: “${c.quote}”`
   : c.source === 'spotdraft-pdf-page' ? `Original PDF page ${c.page}: “${c.quote}” (page cited by reviewer)`
   : c.source === 'signed-pdf-text' ? `${c.imported ? 'Imported' : 'Signed'} PDF page ${c.page}: “${c.quote}” (found in the PDF text)`

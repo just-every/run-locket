@@ -106,6 +106,78 @@ test('AGENT-005 family differences cite all confirmed notice periods and preview
   assert.equal((await h.request(`/api/locket/families/${f.master.id}`)).status, 401)
 })
 
+test('AGENT-005 local notice review enforces counsel authority, source revisions and visibility', async t => {
+  const h = await installation()
+  t.after(() => h.close())
+  await h.setTime(Date.parse('2026-10-17T16:00:00Z'))
+  const f = await familyConflictFixture(h.owner, { restrictedAmendment: true })
+  const counsel = await h.invite('local-family-counsel@example.test', 'counsel')
+  const viewer = await h.invite('local-family-viewer@example.test', 'viewer')
+  const scopeAgreementId = f.master.id
+  const prepare = () => counsel.command('family.analysis.prepare', { agreementId: scopeAgreementId, mode: 'recorded_notice' })
+  const choice = async (analysis, termId = f.amendment.noticeTermId) => {
+    const row = (await counsel.state()).familyAnalyses.find(a => a.id === analysis.id)
+    const { candidates } = JSON.parse(row.conflicts)[0]
+    return {
+      analysisId: analysis.id, scopeAgreementId, obligations: [],
+      choices: [{ key: 'notice_days', candidate: candidates.findIndex(c => c.termId === termId) }],
+      reason: 'The restricted amendment expressly changes the notice period.',
+    }
+  }
+  const renewal = (await h.owner.state()).renewals.find(r => r.agreement_id === scopeAgreementId)
+  const review = await prepare()
+  const proposed = await choice(review)
+  assert.ok(proposed.choices[0].candidate >= 0)
+  assert.equal(review.status, 'pending')
+  await h.owner.command('family.analysis.run', { analysisId: review.id, sourceDigest: review.sourceDigest, consent: true }, { error: 'STATUS' })
+  await h.owner.command('family.analysis.resolve', proposed, { error: 'FORBIDDEN' })
+  await h.owner.command('renewal.decide', { renewalId: renewal.id, decision: 'renew' }, { error: 'FAMILY_BLOCKED' })
+
+  const amendment = await find(h.owner, f.amendment.id)
+  await h.owner.command('family.link', { agreementId: amendment.id, version: amendment.version, parentId: scopeAgreementId, relation: 'supersedes' })
+  await counsel.command('family.analysis.resolve', proposed, { error: 'STALE' })
+  assert.equal((await h.owner.state()).renewals.find(r => r.id === renewal.id).notice_days, 60)
+  const fresh = await prepare()
+  await counsel.command('family.analysis.resolve', await choice(fresh))
+
+  const archive = await (await h.owner.request('/api/locket/export')).json()
+  const retained = archive.records.lk_family_analyses.find(row => row.id === fresh.id)
+  assert.equal(retained.mode, 'recorded_notice')
+  assert.equal(retained.status, 'resolved')
+  assert.equal(retained.reason, proposed.reason)
+  assert.equal(JSON.parse(retained.choices).terms[0].candidate.quote, f.amendment.quote)
+  const visible = await viewer.state()
+  assert.equal(visible.renewals.find(r => r.id === renewal.id).deadline_date, '2026-11-30')
+  assert.ok(!visible.familyBlocks.includes(scopeAgreementId))
+  assert.ok(!visible.familyAnalyses.some(a => a.root_id === scopeAgreementId))
+  assert.ok(!JSON.stringify(visible).includes(f.amendment.quote))
+  assert.ok(!JSON.stringify(visible).includes(proposed.reason))
+  const viewerFamily = await viewer.request(`/api/locket/families/${scopeAgreementId}`)
+  assert.equal(viewerFamily.status, 200)
+  assert.ok(!(await viewerFamily.text()).includes(f.amendment.quote))
+
+  // Moving conflicting sources can eliminate the dispute. An intervening model
+  // snapshot still leaves counsel a way to confirm the remaining cited value.
+  const addendum = await f.create('Northwind addendum without recorded terms', 120)
+  const moveSource = async (source, parentId) => {
+    const { version } = await find(h.owner, source.id)
+    await h.owner.command('family.link', { agreementId: source.id, version, parentId, relation: 'amends' })
+  }
+  await moveSource(f.order, f.amendment.id)
+  const separate = await h.owner.command('request.create', { title: 'Another framework', type: 'other', party: { name: 'Another Inc.', kind: 'other' } })
+  await moveSource(f.amendment, separate.id)
+  await moveSource(addendum, scopeAgreementId)
+  const corrected = await counsel.state()
+  assert.ok(corrected.familyAnalyses.find(a => a.id === fresh.id).stale)
+  assert.ok(corrected.familyBlocks.includes(scopeAgreementId))
+  await h.owner.command('family.analysis.prepare', { agreementId: scopeAgreementId })
+  const agreed = await prepare()
+  await counsel.command('family.analysis.resolve', await choice(agreed, f.master.noticeTermId))
+  const completed = await counsel.state()
+  assert.equal(completed.renewals.find(r => r.id === renewal.id).deadline_date, '2026-12-30')
+  assert.ok(!completed.familyBlocks.includes(scopeAgreementId))
+})
+
 test('AGENT-005 keeps prepared family sources and derived actions blocked until a passing live provider evaluation', async t => {
  const {familyModelBindings,familyModelFake,familyAnalysisFixture}=await import('./family-analysis-fixture.mjs')
  const prohibitedCalls=[]

@@ -3,6 +3,11 @@ import { familyConflicts } from './family-conflicts'
 type Row = { id: string; [key: string]: any }
 type Workspace = { now: number; agreements: Row[]; terms: Row[]; familyTerms: Row[]; renewals: Row[]; notices: Row[]; settings: { rollNoticeDeadlines: boolean } }
 
+export function hasCurrentTermCitation(term: Row, source: Row) {
+  const evidence = parse<{ quote?: string; versionId?: string }>(term.citation)
+  return Boolean(evidence.quote && evidence.versionId && evidence.versionId === source.current_version_id)
+}
+
 /** Work only on already permission-scoped records; an inaccessible parent is
  * never traversed or described. */
 export function family(workspace: Workspace, id: string) {
@@ -23,7 +28,7 @@ export function family(workspace: Workspace, id: string) {
     const date = (r: Row) => r.start_date ?? new Date(r.created_at).toISOString().slice(0, 10)
     return date(a).localeCompare(date(b)) || a.created_at - b.created_at || a.id.localeCompare(b.id)
   })
-  const candidates = workspace.terms.filter(t => ids.has(t.agreement_id) && t.status === 'confirmed')
+  const candidates = workspace.terms.filter(t => ids.has(t.agreement_id) && t.status === 'confirmed' && hasCurrentTermCitation(t, byId.get(t.agreement_id)!))
   const governing = workspace.familyTerms.filter(t => t.root_id === root.id).flatMap(choice => {
     const term = workspace.terms.find(t => t.id === choice.term_id)
     const source = term && byId.get(term.agreement_id)

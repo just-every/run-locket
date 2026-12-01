@@ -6,6 +6,7 @@ import { appendFile, mkdtemp, cp, rm, readFile } from "node:fs/promises";
 import { pdf, docx, file, zip } from "./api/files.mjs";
 import { endClause, renewalPdf } from "./api/renewal-pdf-fixture.mjs";
 import { nativePdfImport, scannedPdf } from "./api/pdf-rendition-fixture.mjs";
+import { familyConflictFixture } from "./api/family-conflict-fixture.mjs";
 import { structuralWordReviewFixture, uploadedWordReview } from "./api/word-review-fixture.mjs";
 import { resolve, join } from "node:path";
 import { tmpdir } from "node:os";
@@ -369,6 +370,8 @@ try {
   const calendar = new URL((await subscription.json()).url)
   const calendarPath = calendar.pathname + calendar.search
   assert.equal((await running.request(calendarPath, 'GET', undefined, '')).status, 200)
+  const family = await familyConflictFixture({ command: running.cmd, state })
+  const review = await running.cmd('family.analysis.prepare', { agreementId: family.master.id, mode: 'recorded_notice' })
   const before = await (await running.request('/api/locket/export')).json()
   assert.equal(before.records.lk_repository_questions.find(row => row.id === localQuestion.id).provider, 'local')
   const [signerChange] = JSON.parse(before.records.lk_packages.find(p => p.id === pkg.packageId).signer_corrections)
@@ -393,7 +396,6 @@ try {
   assert.equal(emailDraft.status, 'attached')
   assert.equal(emailDraft.needs_details, 1)
   assert.equal(before.records.lk_email_intake_messages.filter(message => message.status === 'held').length, 1)
-  assert.equal(before.records.lk_renewals.length, 1)
   assert.equal(before.records.lk_proposals.find(p => p.id === reviewFinding('liability').id).decision_reason, 'Retain the reviewer’s wording.')
   assert.ok(before.records.lk_renewal_mandates.some(record => record.id === mandate.id))
   assert.ok(before.records.lk_renewal_rounds.some(record => record.id === offer.id && record.amendment_id === amendment.id && record.sent_reference))
@@ -409,6 +411,10 @@ try {
   assert.ok(before.records.lk_lifecycle_webhook_deliveries.some(d => ['queued', 'retrying'].includes(d.status)), 'INT-002 source has unsent deliveries')
   assert.ok(before.exclusions.lk_lifecycle_webhook)
   assert.equal(before.records.lk_lifecycle_webhook, undefined)
+  assert.ok(before.records.lk_renewals.some(row => row.agreement_id === family.master.id))
+  const archivedReview = before.records.lk_family_analyses.find(row => row.id === review.id)
+  assert.equal(archivedReview.mode, 'recorded_notice')
+  assert.deepEqual(JSON.parse(archivedReview.conflicts)[0].candidates.map(c => c.value).sort(), ['30', '60', '90'])
   const oldSession = running.sessionCookie()
   await running.close()
   running = null
@@ -477,6 +483,9 @@ try {
   assert.equal(freshCalendar.status, 200)
   const freshLink = new URL((await freshCalendar.json()).url)
   assert.equal((await running.request(freshLink.pathname + freshLink.search, 'GET', undefined, '')).status, 200)
+  const restoredFamily = await state()
+  assert.ok(restoredFamily.familyBlocks.includes(family.master.id))
+  assert.equal(restoredFamily.familyAnalyses.find(row => row.id === review.id).stale, false)
   // The restored owner continues work: the move-in journal still undoes, and new terms still compute.
   batch = (await (await running.request('/api/locket/state')).json()).imports.find(b => b.id === dry.batchId)
   await running.cmd('import.undo', { batchId: batch.id, version: batch.version, reason: 'Undo the restored move-in through its retained journal' })
@@ -495,7 +504,7 @@ try {
   assert.ok(!(await state()).renewals.some(r => r.agreement_id === renewalImport.id && r.deadline_at > 0))
   await running.cmd('term.decide', { agreementId: renewalImport.id, termId: type.id, decision: 'confirm' })
   const final = await (await running.request('/api/locket/state')).json()
-  assert.deepEqual(final.agreements.map(agreement => agreement.id).sort(), [a.id, amendment.id, reviewDraft.id, intake.id, scan.id, emailDraft.agreement_id, word.a.id, renewalImport.id].sort())
+  assert.deepEqual(final.agreements.map(agreement => agreement.id).sort(), [a.id, amendment.id, reviewDraft.id, intake.id, scan.id, emailDraft.agreement_id, word.a.id, renewalImport.id, family.master.id, family.amendment.id, family.order.id].sort())
   assert.equal(final.proposals.find(p => p.id === reviewFinding('term').id).status, 'rejected')
   assert.equal(final.renewals.find(r => r.agreement_id === a.id).deadline_date, '2028-07-18')
   assert.equal(final.renewals.find(r => r.agreement_id === renewalImport.id).deadline_date, '2031-11-01')

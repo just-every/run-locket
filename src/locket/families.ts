@@ -1,6 +1,7 @@
 import { requireRole } from './access'
 import type { Handler } from './commands'
-import { fail, parse, sql, text } from './model'
+import { hasCurrentTermCitation } from './family-projection'
+import { fail, sql, text } from './model'
 import { agreementGuards, bump, visibleAgreement } from './records'
 
 type Row = { id: string; [key: string]: any }
@@ -10,8 +11,7 @@ export const selectFamilyTerm: Handler = async (c, p) => {
   const term = await c.db.prepare("SELECT * FROM lk_terms WHERE id=? AND status='confirmed'").bind(text(p, 'termId', 64)).first<Row>()
   if (!term) fail('TERM', 'Select a currently confirmed term.', 409)
   const source = await visibleAgreement(c, term.agreement_id)
-  const evidence=parse<any>(term.citation)
-  if (!evidence.quote || !evidence.versionId || evidence.versionId!==source.current_version_id) fail('SOURCE','Select a cited term from the current source document.',409)
+  if (!hasCurrentTermCitation(term, source)) fail('SOURCE','Select a cited term from the current source document.',409)
   const chain = [source]
   while (chain.at(-1)!.parent_id) {
     const next = await visibleAgreement(c, chain.at(-1)!.parent_id)

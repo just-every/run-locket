@@ -3,7 +3,7 @@ import { file, pdf } from './files.mjs'
 
 // The clause's three conflicting passages, entered through the normal import,
 // citation confirmation and family-link doors. No records are injected into D1.
-export async function familyConflictFixture(client, { withLegalText = false, initialFutureTerm = false } = {}) {
+export async function familyConflictFixture(client, { withLegalText = false, initialFutureTerm = false, restrictedAmendment = false } = {}) {
   const tag = randomUUID().slice(0, 8)
   const create = async (title, days, extra = {}) => {
     const legal=withLegalText ? days===60?' Annual price is USD 100,000. The MSA governs conflicting orders.':days===90?' Annual price is USD 110,000. This amendment overrides inconsistent MSA notice and price provisions.':' Annual price is USD 120,000. This order governs conflicting MSA terms.' : ''
@@ -17,7 +17,7 @@ export async function familyConflictFixture(client, { withLegalText = false, ini
     return t.id
   }
   const master = await create('Northwind MSA', 60)
-  const amendment = await create('Northwind notice amendment', 90)
+  const amendment = await create('Northwind notice amendment', 90, { restricted: restrictedAmendment })
   const order = await create('Northwind hosting order', 30)
   for (const a of [master, amendment, order]) {
     a.noticeTermId = await confirm(a, 'notice_days', a === master ? '60' : a === amendment ? '90' : '30')
