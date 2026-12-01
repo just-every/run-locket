@@ -51,6 +51,11 @@ async function signedDocument(c: Ctx, a: AgreementRow) {
  *  execution and the signed PDF has readable text, the quote must be in that signed text,
  *  so a term or obligation never rests on approved wording the signed document changed. */
 export async function citation(c: Ctx, a: AgreementRow, value: unknown) {
+  if (a.status === 'imported' && await c.db.prepare(`SELECT 1 FROM lk_versions v
+    WHERE v.agreement_id=? AND v.number=1 AND json_type(v.fields,'$.spotdraft')='object'
+    AND NOT EXISTS(SELECT 1 FROM lk_artifacts f WHERE f.agreement_id=v.agreement_id AND f.role IN ('original','signed'))`).bind(a.id).first()) {
+    fail('IMPORT_EVIDENCE', 'This SpotDraft agreement has no original document on file to cite.', 409)
+  }
   const cite = object(value, 'citation')
   const quote = text(cite, 'quote', 4000)
   const page = cite.page === undefined || cite.page === null ? null : integer(cite, 'page', 1, 5000)
@@ -157,7 +162,7 @@ const decideTerm: Handler = async (c, p) => {
   if (decision === 'reject')
     return { allowed: may.confirmTerms, result: { id: term.id, status: 'rejected' }, writes: [sql("UPDATE lk_terms SET status='rejected', confirmed_by=?, confirmed_at=?, reason=? WHERE id=?", c.actor.id, c.now, optionalText(p, 'reason', 1000), term.id), bump(c, a)], checks: [...agreementGuards(c, a), sql("(SELECT status FROM lk_terms WHERE id=?)='proposed'", term.id)], audit: [{ action: 'term.reject', agreementId: a.id, summary: `Rejected proposed ${(termLabel[term.key] ?? term.key.replaceAll('_',' ')).toLowerCase()}` }] }
   if (term.key.startsWith('import:') || term.key.startsWith('custom:') && ['icertis','agiloft'].includes(parse<any>(term.citation).kit)) fail('IMPORT_CONFIRMATION','Use the cited imported-value confirmation door for this metadata.',409)
-  const imported = ['ironclad-records','icertis','agiloft'].includes(parse<any>(term.citation).kit)
+  const imported = ['ironclad-records','icertis','agiloft','spotdraft-report'].includes(parse<any>(term.citation).kit)
   const evidence = imported ? await citation(c, a, p.citation) : null
   const customId=parse<any>(term.citation).kit==='ironclad-records'&&term.key.startsWith('custom:')?term.key.slice(7):null
   const sourceCitation=parse<any>(term.citation)

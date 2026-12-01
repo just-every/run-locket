@@ -38,7 +38,7 @@ type Preview = {
 export function SpotDraftPreview({ locket, batch, preview }: { locket: Locket; batch: Row; preview: Preview }) {
   const { counts } = preview
   return <>
-    <p>{counts.rows} contracts · {counts.import} to import · {counts.duplicate} duplicates · {counts.missing} need correction</p>
+    <p>{plural(counts.rows, 'contract')} · {counts.import} to import · {plural(counts.duplicate, 'duplicate')} · {counts.missing} need correction</p>
     <p className="lk-muted">This CSV creates restricted agreement records. Documents are missing, and dates and values require review against the original agreement.</p>
     {!!preview.retainedColumns.length && <details className="lk-disclosure"><summary>Additional columns kept in the original CSV</summary><p>{preview.retainedColumns.join(', ')}</p></details>}
     <div className="lk-table-wrap"><table className="lk-table">

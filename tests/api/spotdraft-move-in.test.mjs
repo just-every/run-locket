@@ -62,6 +62,10 @@ test('SpotDraft report imports restricted agreements and retains the exact CSV t
   assert.equal(state.renewals.length, 0)
   assert.equal(state.executions.length, 0)
   assert.equal(state.artifacts.length, 0)
+  const endDate = state.terms.find(term => term.agreement_id === hosting.id && term.key === 'end_date')
+  await h.owner.command('term.decide', { agreementId: hosting.id, termId: endDate.id, decision: 'confirm' }, { error: 'IMPORT_EVIDENCE' })
+  const value = state.terms.find(term => term.key === 'import:value' && term.value === '125000')
+  await h.owner.command('import.value.confirm', { agreementId: value.agreement_id, termId: value.id, citation: { quote: '125000 USD', page: 1 } }, { error: 'IMPORT_EVIDENCE' })
   const search = async client => (await (await client.request('/api/locket/search?q=640101')).json()).results
   assert.equal((await search(h.owner)).length, 1)
   assert.equal((await search(viewer)).length, 0)

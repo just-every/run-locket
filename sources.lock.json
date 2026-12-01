@@ -2332,7 +2332,7 @@
       "executable": false
     },
     "src/locket/obligations.ts": {
-      "sha256": "0a2ebddffd69ae9633fc97ba8ada7d1e165638c336dfc4d063666ea5647ff94c",
+      "sha256": "50d1659abf738ded4f36d929634fb2ff278e0e28aefc9fac75f2e05078185057",
       "executable": false
     },
     "src/locket/outcome-report-data.ts": {
@@ -5592,7 +5592,7 @@
       "executable": false
     },
     "src/ui/spotdraft-import.tsx": {
-      "sha256": "16b6f3610f912cb5db523aa3385edbe985a291bcdd3869d5894eb92693b61da3",
+      "sha256": "f3ea8e47a0a3116193323116517ed952d8a271120c16159cdff66261c98cff66",
       "executable": false
     },
     "src/ui/style/bulk-reminders.css": {
@@ -5660,7 +5660,7 @@
       "executable": false
     },
     "src/ui/terms.tsx": {
-      "sha256": "7c3d905b5caacdec021e8ed7e1533575a1d517aa733b96a15e2fa93c650e52f9",
+      "sha256": "8c51c6fae62727414c9f79e55c791ce53ac215d2d037218f2a8ff91183e89f38",
       "executable": false
     },
     "src/ui/tooltip.tsx": {
@@ -6004,7 +6004,7 @@
       "executable": false
     },
     "tests/api/spotdraft-move-in.test.mjs": {
-      "sha256": "3c3a1e05e2532aae766540ec0839d38e857e50297d46bade024d69a0dfc4d56a",
+      "sha256": "bdf768f227718c3cc312f536ae4445726f57a52125e3683194d9e60cfafa989a",
       "executable": false
     },
     "tests/api/us-defaults.test.mjs": {
@@ -6295,6 +6295,10 @@
       "sha256": "5390822ec9ed735dc726062fd74375be9100002a47ae03483bba4e042b1f6f27",
       "executable": false
     },
+    "tests/browser/spotdraft-move-in.spec.ts": {
+      "sha256": "a569559b3028c82f311b8a3d43dd89517df138d32f96c3ae54dccabcbeec5fe8",
+      "executable": false
+    },
     "tests/browser/us-defaults.spec.ts": {
       "sha256": "2628392d6f6c68e6449a76ac5d5993ac7497d2846b54897865776c286a7ca76b",
       "executable": false
@@ -6333,6 +6337,10 @@
     },
     "tests/fixtures/ironclad/README.md": {
       "sha256": "632f2b4ac4cfdc4baeb9811e9dabd783b013f93a08970bcf08f97f1a0dd75c76",
+      "executable": false
+    },
+    "tests/fixtures/spotdraft-report/README.md": {
+      "sha256": "f1c837d95ee4e2088b3a28a444a9154ba380213ba2f2c22f85cbedfc4f7ae264",
       "executable": false
     },
     "tests/fixtures/spotdraft-report/repository-report.csv": {
