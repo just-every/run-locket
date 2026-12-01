@@ -21,6 +21,11 @@ const unread = (c: any) => (c.signedText === 'unreadable' ? ' (the signed PDF ha
 const cite = (c: any) => (c.source === 'family-governing' ? `Counsel-confirmed family source: “${c.quote}”${c.page ? ` (page ${c.page})` : ''}` : c.source === 'custom-field-passage' ? `Document v${c.versionNumber}: “${c.quote}” (characters ${c.start}–${c.end})` : c.source === 'import-manifest' ? `Import ${c.recordId ? `Ironclad record ${c.recordId}` : `manifest row ${c.row}`} (not yet checked against the signed PDF)`
   : c.source === 'signed-pdf-text' ? `Signed PDF page ${c.page}: “${c.quote}” (found in the signed text)`
   : c.source === 'signed-pdf-page' ? `Signed PDF page ${c.page}: “${c.quote}”${unread(c)}` : `Executed text: “${c.quote}”${c.page ? ` (page ${c.page})` : ''}${unread(c)}`)
+function termCitation(c: any) {
+  if (c.kit === 'repository-zip') return `CSV proposal from ${c.manifest} for ${c.path}`
+  if (c.importedSource?.kit === 'repository-zip') return `Original document${c.page ? `, page ${c.page}` : ''}: “${c.quote}”`
+  return cite(c)
+}
 
 export function Terms({ state, a, locket }: { state: LocketState; a: Row; locket: Locket }) {
   const { run, busy } = locket
@@ -41,7 +46,7 @@ export function Terms({ state, a, locket }: { state: LocketState; a: Row; locket
       {a.type==='supplier'&&<ServiceLevels state={state} a={a} locket={locket} />}
       {a.type==='supplier'&&<ServicePerformance state={state} agreement={a} locket={locket} />}
       <section className="lk-panel">
-        <div className="lk-panel-head"><h2>Terms</h2>{renewal && <span className="lk-muted">Notice deadline <span className="lk-nowrap">{deadline(renewal.deadline_at, renewal.timezone)}</span></span>}</div>
+        <div className="lk-panel-head"><h2>Terms</h2>{!!renewal?.deadline_at && <span className="lk-muted">Notice deadline <span className="lk-nowrap">{deadline(renewal.deadline_at, renewal.timezone)}</span></span>}</div>
         <table className="lk-table">
           <thead><tr><th>Term</th><th>Value</th><th>Evidence</th><th>Status</th><th><span className="lk-visually-hidden">Actions</span></th></tr></thead>
           <tbody>
@@ -49,9 +54,9 @@ export function Terms({ state, a, locket }: { state: LocketState; a: Row; locket
               <tr key={t.id} className={['superseded', 'rejected'].includes(t.status) ? 'lk-faded' : undefined}>
                 <td data-label="Term">{metadataTermLabel(state, t.key)}</td>
                 <td data-label="Value">{metadataTermValue(state, t.key, t.value)}</td>
-                <td data-label="Evidence" className="lk-evidence">{cite(parse(t.citation))}<small>{t.confirmed_by ? <>{t.status === 'rejected' ? 'Rejected' : 'Confirmed'} by {personName(state, t.confirmed_by)} <When at={t.confirmed_at} /></> : `Proposed by ${personName(state, t.proposed_by)}`}</small></td>
+                <td data-label="Evidence" className="lk-evidence">{termCitation(parse(t.citation))}<small>{t.confirmed_by ? <>{t.status === 'rejected' ? 'Rejected' : 'Confirmed'} by {personName(state, t.confirmed_by)} <When at={t.confirmed_at} /></> : `Proposed by ${personName(state, t.proposed_by)}`}</small></td>
                 <td data-label="Status"><Badge value={t.status} />{t.proposal_id && <small>agent proposal</small>}</td>
-                <td>{t.status === 'proposed' && t.key !== 'import:currency' && confirmer && <span className="lk-row-actions">{['ironclad-records','icertis','agiloft'].includes(parse<any>(t.citation).kit) ? <details><summary>Confirm with citation</summary><Form busy={busy} submit="Confirm imported term" onSubmit={async data => {await run(t.key.startsWith('import:') || t.key.startsWith('custom:') && parse(t.citation).kit !== 'ironclad-records' ? 'import.value.confirm' : 'term.decide', { agreementId:a.id,termId:t.id,decision:'confirm',citation:{quote:value(data,'quote'),page:Number(value(data,'page'))} })}}><Field label="Words from the original document"><textarea name="quote" required rows={2}/></Field><Field label="Original document page"><input name="page" type="number" min={1} required/></Field></Form></details> : <button type="button" className="lk-small lk-primary" disabled={busy} onClick={() => void run('term.decide', { agreementId: a.id, termId: t.id, decision: 'confirm' })}>Confirm</button>}<button type="button" className="lk-small" disabled={busy} onClick={() => void run('term.decide', { agreementId: a.id, termId: t.id, decision: 'reject', reason: window.prompt('Why reject this value?') ?? undefined })}>Reject</button></span>}</td>
+                <td>{t.status === 'proposed' && t.key !== 'import:currency' && confirmer && <span className="lk-row-actions">{['ironclad-records','icertis','agiloft','repository-zip'].includes(parse<any>(t.citation).kit) ? <ImportedTermConfirmation a={a} term={t} locket={locket}/> : <button type="button" className="lk-small lk-primary" disabled={busy} onClick={() => void run('term.decide', { agreementId: a.id, termId: t.id, decision: 'confirm' })}>Confirm</button>}<button type="button" className="lk-small" disabled={busy} onClick={() => void run('term.decide', { agreementId: a.id, termId: t.id, decision: 'reject', reason: window.prompt('Why reject this value?') ?? undefined })}>Reject</button></span>}</td>
               </tr>
             ))}
           </tbody>
@@ -122,6 +127,23 @@ export function Terms({ state, a, locket }: { state: LocketState; a: Row; locket
       </section>
     </div>
   )
+}
+
+function ImportedTermConfirmation({ a, term, locket }: { a: Row; term: Row; locket: Locket }) {
+  const { kit } = parse(term.citation)
+  const zip = kit === 'repository-zip'
+  const command = term.key.startsWith('import:') || term.key.startsWith('custom:') && kit !== 'ironclad-records' ? 'import.value.confirm' : 'term.decide'
+  return <details><summary>Confirm with citation</summary>
+    <Form busy={locket.busy} submit="Confirm imported term" onSubmit={data => {
+      const page = value(data, 'page')
+      return locket.run(command, { agreementId: a.id, termId: term.id, decision: 'confirm', citation: { quote: value(data, 'quote'), page: page ? Number(page) : undefined } })
+    }}>
+      <Field label="Words from the original document"><textarea name="quote" required rows={2} /></Field>
+      <Field label="Original document page" hint={zip ? 'Required when the document has no searchable text.' : undefined}>
+        <input name="page" type="number" min={1} required={!zip} />
+      </Field>
+    </Form>
+  </details>
 }
 
 const evidenceLabel: Record<string, string> = { none: 'None required', file: 'A file is required', link: 'A link is required', note: 'A note is required' }

@@ -3,7 +3,7 @@
 import { readD1ImportOriginals, applyD1ImportBatches, canonicalJson, createD1ImportJob, planD1Import, sha256 as kitSha256, undoD1Import, type D1ImportContext, type SourceBundle, type TargetEffect } from '../../modules/import-kit/src/d1/index'
 import { authority, may, requireRole } from '../access'
 import { refuseErasedAddress } from '../erasure-addresses'
-import { encodeBase64, PDF } from '../artifacts'
+import { decodeBase64, encodeBase64, PDF } from '../artifacts'
 import type { Ctx, Handler } from '../commands'
 import { agreementReference, fail, integer, json, oneOf, parse, sql, text, type Actor } from '../model'
 import { plural } from '../display'
@@ -16,6 +16,9 @@ import { IRONCLAD, IRONCLAD_MAPPING, readIroncladInput, mappingCatalogue } from 
 import { planIronclad } from './ironclad-plan'
 import type { Sql } from '../model'
 import { fullFieldsCheck } from '../repository-access'
+import { planRepositoryZip, repositoryDigestGuard } from './repository-plan'
+import { REPOSITORY_ZIP, repositoryZipPrivacyInput, type RepositoryZipReport } from './repository-zip'
+import { unzip } from './zip'
 
 const DESTINATION = 'locket'
 
@@ -106,7 +109,8 @@ function plannedEntities(c: Ctx, r: PreviewRow, files: Map<string, Uint8Array>, 
 const previewImport: Handler = async (c, p) => {
   requireRole(c.actor, may.imports, 'move archives in')
   if (p.kit === IRONCLAD) return previewIronclad(c, p)
-  oneOf(p, 'kit', [KIT, IRONCLAD, ...enterpriseKits] as const)
+  if (p.kit === REPOSITORY_ZIP) return previewRepositoryZip(c, p)
+  oneOf(p, 'kit', [KIT, IRONCLAD, REPOSITORY_ZIP, ...enterpriseKits] as const)
   if (enterpriseKits.includes(p.kit as any)) return previewEnterprise(c, p)
   const input = await readKitInput(p)
   // ENTITY-001: one batch moves in for one of our entities once any is recorded.
@@ -175,7 +179,29 @@ async function previewIronclad(c: Ctx, p: Record<string, unknown>) {
     audit: [{ action: 'import.preview', summary: `Ironclad dry run ${input.label}: ${summary.counts.import} to import, ${summary.counts.duplicate} duplicates, ${summary.counts.missing} missing documents; mappings reviewed.` }] }
 }
 
+async function previewRepositoryZip(c: Ctx, p: Record<string, unknown>) {
+  const batchId = crypto.randomUUID()
+  const { label, report, source, planned, checks, files } = await planRepositoryZip(c, p, batchId)
+  c.erasureChecks = await refuseErasedAddress(c, 'import.preview', p, () => repositoryZipPrivacyInput(files))
+  const context = importContext(c, batchId, REPOSITORY_ZIP, checks)
+  const plan = await planD1Import(source, { version: context.mappingVersion, map: record => {
+    const effects = planned.get(record.sourceId)
+    return effects ? { effects } : { effects: [], rejection: 'See the repository dry-run report for this file.' }
+  } }, context)
+  context.reviewedFingerprint = plan.fingerprint
+  const job = await createD1ImportJob(plan, context)
+  const summary = { ...report, reviewedGuards: checks, jobId: job.id }
+  return {
+    allowed: may.imports,
+    result: { batchId, counts: report.counts, fingerprint: plan.fingerprint },
+    checks,
+    writes: [sql('INSERT INTO lk_import_batches VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,1)', batchId, REPOSITORY_ZIP, 'previewed', label, json(summary), plan.fingerprint, job.id, c.actor.id, c.now, null, null, null, null, null)],
+    audit: [{ action: 'import.preview', summary: `Dry run ${label}: ${report.counts.import} to import, ${plural(report.counts.duplicate, 'duplicate')}, ${report.counts.unreadable} unreadable` }],
+  }
+}
+
 function reviewedChecks(batch: any): Sql[] {
+  if (batch.kit === REPOSITORY_ZIP) return parse<{ reviewedGuards: Sql[] }>(batch.preview).reviewedGuards
   if (batch.kit !== IRONCLAD) return []
   const summary = parse<any>(batch.preview)
   if (summary.reviewedGuards) return summary.reviewedGuards
@@ -200,10 +226,21 @@ const applyImport: Handler = async (c, p) => {
   if (batch.status !== 'previewed') fail('STATUS', `This batch is already ${batch.status}.`, 409)
   if (p.fingerprint !== batch.fingerprint) fail('FINGERPRINT', 'Apply exactly the dry run you reviewed (its fingerprint did not match).', 409)
   const checks = reviewedChecks(batch)
-  for(const check of checks)if(!await c.db.prepare(`SELECT 1 WHERE ${check.sql}`).bind(...check.params).first())fail('STALE','Our entity or custom field definitions changed since this dry run. Review a new dry run before applying.',409)
-  const originals=await readD1ImportOriginals(batch.job_id,importContext(c,batch.id,batch.kit,checks))
-  c.erasureChecks=[...await refuseErasedAddress(c,'import.apply',{originals}),sql('EXISTS(SELECT 1 FROM lk_import_batches WHERE id=? AND version=? AND status=?)',batch.id,batch.version,'previewed')]
   const reviewed = parse<any>(batch.preview)
+  if (batch.kit === REPOSITORY_ZIP) {
+    const fresh = repositoryDigestGuard(reviewed, batch.id)
+    if (!await c.db.prepare(`SELECT 1 WHERE ${fresh.sql}`).bind(...fresh.params).first()) {
+      fail('IMPORT_STALE', 'A reviewed file is already in Locket. Run a new dry run to see the duplicate.', 409)
+    }
+    checks.push(fresh)
+  }
+  for(const check of checks)if(!await c.db.prepare(`SELECT 1 WHERE ${check.sql}`).bind(...check.params).first())fail('STALE',batch.kit===REPOSITORY_ZIP?'The entity, installation settings or counterparty changed since this dry run. Review a new dry run before applying.':'Our entity or custom field definitions changed since this dry run. Review a new dry run before applying.',409)
+  const originals=await readD1ImportOriginals(batch.job_id,importContext(c,batch.id,batch.kit,checks))
+  const expanded = batch.kit === REPOSITORY_ZIP ? async () => {
+    const archive = originals.find(source => source.kind === 'artifact' && source.name === (reviewed as RepositoryZipReport).source.filename)
+    return archive?.original.status === 'retained' ? repositoryZipPrivacyInput(await unzip(decodeBase64(archive.original.base64))) : []
+  } : undefined
+  c.erasureChecks=[...await refuseErasedAddress(c,'import.apply',{originals},expanded),sql('EXISTS(SELECT 1 FROM lk_import_batches WHERE id=? AND version=? AND status=?)',batch.id,batch.version,'previewed')]
   if (enterpriseKits.includes(batch.kit)) {
     if (reviewed.unmapped.length) fail('IMPORT_MAPPING','Map or explicitly skip every unmapped field in a new dry run before applying.',409)
     const guards = reviewed.guards as {sql:string;params:unknown[]}[]
@@ -230,7 +267,7 @@ const applyImport: Handler = async (c, p) => {
     result: { batchId: batch.id, status: 'applied', job: { state: job.state, checkpoint: job.checkpoint, total: job.total } },
     writes: [sql("UPDATE lk_import_batches SET status='applied', applied_by=?, applied_at=?, version=version+1 WHERE id=?", c.actor.id, c.now, batch.id)],
     checks: [...checks, sql("EXISTS(SELECT 1 FROM lk_import_batches WHERE id=? AND status='previewed' AND version=?)", batch.id,batch.version)],
-    audit: [{ action: 'import.apply', summary: `Applied ${batch.source_label}: ${plural(summary.counts.import, 'agreement')} imported with original files and ${batch.kit===IRONCLAD?'labelled imported execution history':'certificates'}` },
+    audit: [{ action: 'import.apply', summary: `Applied ${batch.source_label}: ${plural(summary.counts.import, 'agreement')} imported with original files${batch.kit===REPOSITORY_ZIP?'':batch.kit===IRONCLAD?' and labelled imported execution history':' and certificates'}` },
       ...(batch.kit===IRONCLAD?(await c.db.prepare("SELECT DISTINCT agreement_id FROM lk_artifacts WHERE source_system='ironclad' AND json_extract(provenance,'$.batch')=? AND agreement_id IS NOT NULL").bind(batch.id).all<{agreement_id:string}>()).results.map(row=>({action:'import.agreement',agreementId:row.agreement_id,summary:`Imported Ironclad agreement from reviewed batch ${batch.id}; originals retained, signature evidence requires human review.`})):[])],
   }
 }

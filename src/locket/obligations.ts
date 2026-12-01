@@ -25,7 +25,7 @@ import { isReader, readerSql } from './deadline-reminders'
 export const termKeys = ['effective_date', 'end_date', 'initial_term_months', 'auto_renew', 'renewal_type', 'renewal_term_months', 'renewals_allowed', 'notice_days', 'governing_law', 'payment_terms', 'value'] as const
 type TermKey = (typeof termKeys)[number]
 
-function termValue(key: TermKey, p: Record<string, unknown>): string {
+export function termValue(key: TermKey, p: Record<string, unknown>): string {
   if (key === 'value') {
     const cents=money(p,'value')
     if(cents===null)fail('INVALID','Supply the proposed contract value in USD.')
@@ -157,7 +157,7 @@ const decideTerm: Handler = async (c, p) => {
   if (decision === 'reject')
     return { allowed: may.confirmTerms, result: { id: term.id, status: 'rejected' }, writes: [sql("UPDATE lk_terms SET status='rejected', confirmed_by=?, confirmed_at=?, reason=? WHERE id=?", c.actor.id, c.now, optionalText(p, 'reason', 1000), term.id), bump(c, a)], checks: [...agreementGuards(c, a), sql("(SELECT status FROM lk_terms WHERE id=?)='proposed'", term.id)], audit: [{ action: 'term.reject', agreementId: a.id, summary: `Rejected proposed ${(termLabel[term.key] ?? term.key.replaceAll('_',' ')).toLowerCase()}` }] }
   if (term.key.startsWith('import:') || term.key.startsWith('custom:') && ['icertis','agiloft'].includes(parse<any>(term.citation).kit)) fail('IMPORT_CONFIRMATION','Use the cited imported-value confirmation door for this metadata.',409)
-  const imported = ['ironclad-records','icertis','agiloft'].includes(parse<any>(term.citation).kit)
+  const imported = ['ironclad-records','icertis','agiloft','repository-zip'].includes(parse<any>(term.citation).kit)
   const evidence = imported ? await citation(c, a, p.citation) : null
   const customId=parse<any>(term.citation).kit==='ironclad-records'&&term.key.startsWith('custom:')?term.key.slice(7):null
   const sourceCitation=parse<any>(term.citation)
