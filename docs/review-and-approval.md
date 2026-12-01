@@ -4,11 +4,15 @@ Review checks a version against your clause playbook; approval pins the exact ve
 
 Under **Library** the owner or counsel keep **Agreement templates**, with fields and clause wordings, and approve a template version before anyone can use it. A later template version never changes an agreement already made from an earlier one.
 
-The **Clause playbook** holds your rules: preferred wording, allowed alternatives, and who decides an exception (counsel or an approver). One playbook version is active at a time, and every finding records the version it used. Reviews need an active playbook.
+The **Clause playbook** holds your preferred wording, allowed alternatives, prohibited wording, and who decides an exception (counsel or an approver). Every finding records the playbook version it used. In the Library, add a `Prohibited:` line for each passage a rule disallows.
 
 ## Record findings
 
-On an agreement's **Review** tab, record a finding against a playbook rule:
+On an agreement's **Review** tab, select **Run review** to check the current draft against its applicable playbook. The check looks for literal, case-sensitive wording. It cites the exact matching passage and treats prohibited wording as a breach even if accepted wording also appears. If no configured wording matches, counsel sees an inconclusive finding. The check runs within Locket without a model provider.
+
+Counsel or the owner can edit suggested replacement wording before accepting a finding, reject it, or mark an inconclusive finding as reviewed. Only accepted breaches from this check enter the exception approval route. A new draft or a change to the applicable playbook supersedes pending findings. Run review again to get findings for the current draft and playbook.
+
+The same tab also lets you record a manual finding against a playbook rule.
 
 - **Result**: **Rule met**, **Rule breached** or **Cannot determine**.
 - **Exact passage**: the words from the version, checked against its text.

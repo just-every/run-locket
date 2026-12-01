@@ -45,6 +45,7 @@ test('ENTITY-001 our entities scope templates, wordings, rules and signatories, 
   assert.equal(ukAgreement.timezone, 'Europe/London')
   assert.equal(s.versions.find(v => v.id === ukDeal.versionId).text, `Mutual NDA between ${uk.legalName} and Northwind Partners.\nNotices to us: ${uk.noticeAddress}.\nThis agreement is governed by the laws of England and Wales.\nSigned for us by Alex Morgan, Managing Director.`)
   await counsel.command('deviation.add', { agreementId: ukDeal.id, versionId: ukDeal.versionId, clauseKey: 'law', result: 'breached', start: 0, end: 10, quote: 'Mutual NDA', explanation: 'Not New York law.' }, { error: 'ENTITY_SCOPE' })
+  await counsel.command('review.run', { agreementId: ukDeal.id, versionId: ukDeal.versionId, playbookVersionId: playbook.id }, { error: 'NO_RULES' })
   const libraryVariant = (await h.owner.state()).templateVersions.find(v => v.id === usTemplate.versionId)
   await h.owner.command('clause.insert', { agreementId: ukDeal.id, version: ukAgreement.version, versionId: ukDeal.versionId, libraryVersionId: libraryVariant.id, clauseKey: 'law', variantId: 'us', start: 0, end: 0, quote: '' }, { error: 'ENTITY_SCOPE' })
 

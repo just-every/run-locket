@@ -34,7 +34,6 @@ function clausesFrom(textValue: string, entities: Row[]) {
     return { key, title: title || key, notes, ruleKey, variants: lines.filter(l => !/^(Notes:|Rule:|Notes\[|Entity\[)/.test(l)).map(l => { const [id, label, ...rest] = l.split('|').map(s => s.trim()); return { id, label, text: rest.join(' | '), notes: after(`Notes[${id}]:`) ?? '', entityId: entityIdFor(entities, after(`Entity[${id}]:`)) } }) }
   })
 }
-/** Blocks: "key | Title | counsel or approver", "Preferred: …", "Alternative: …", "Guidance: …", optional "Entity: Legal name". */
 function rulesFrom(textValue: string, entities: Row[]) {
   return textValue.split(/\n\s*\n/).map(b => b.trim()).filter(Boolean).map(block => {
     const [head, ...lines] = block.split('\n').map(s => s.trim())
@@ -128,7 +127,7 @@ export function Library({ state, locket }: { state: LocketState; locket: Locket 
             <details className="lk-disclosure">
               <summary>Draft a playbook version</summary>
               <Form busy={busy} submit="Save playbook draft" onSubmit={async (data, form) => { if (await run('playbook.draft', { rules: rulesFrom(value(data, 'rules'), state.entities) })) form.reset() }}>
-                <Field label="Rules" hint="Start each clause with “key | Title | counsel”. Add a Preferred: line and optional Alternative:, Prohibited: and Guidance: lines.">
+                <Field label="Rules" hint="Start each clause with “key | Title | counsel”. Use Preferred:, Alternative:, Prohibited: and Guidance: lines. Enter exact passages for local review.">
                   <textarea name="rules" rows={10} required defaultValue={active ? parse<any[]>(active.rules).map(r => [`${r.key} | ${r.title} | ${r.authority}`, `Preferred: ${r.preferred}`, ...r.alternatives.map((x: string) => `Alternative: ${x}`), ...(r.prohibited ?? []).map((x: string) => `Prohibited: ${x}`), r.guidance ? `Guidance: ${r.guidance}` : '', r.entityId ? `Entity: ${entityName(state, r.entityId)}` : ''].filter(Boolean).join('\n')).join('\n\n') : ''} />
                 </Field>
               </Form>

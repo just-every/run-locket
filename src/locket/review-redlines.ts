@@ -34,7 +34,7 @@ const create:Handler=async(c,p)=>{
   if(wording===d.quote)fail('UNCHANGED','The proposed redline must change the cited passage.',409)
   if(item.external!==undefined&&typeof item.external!=='boolean')fail('INVALID','Choose whether to share this reason externally.')
   const payload=parse<any>(proposal.payload)
-  const provenance={kind:proposal.local_review_key?'accepted_local_review':'accepted_agent_proposal',proposalId:proposal.id,preparedBy:proposal.prepared_by,acceptedBy:proposal.decided_by,acceptedAt:proposal.decided_at,declaredModel:payload.provenance??null,playbookVersionId:d.playbook_version_id,inputVersionId:base.id,inputDigest:base.digest}
+  const provenance={kind:proposal.local_playbook_id?'accepted_local_playbook_finding':'accepted_agent_proposal',proposalId:proposal.id,preparedBy:proposal.prepared_by,acceptedBy:proposal.decided_by,acceptedAt:proposal.decided_at,declaredModel:payload.provenance??null,playbookVersionId:d.playbook_version_id,inputVersionId:base.id,inputDigest:base.digest}
   changes.push({findingId,start:d.start_offset as number,end:d.end_offset as number,quote:d.quote as string,wording,reason,external:item.external===true,provenance})
  }
  changes.sort((a,b)=>a.start-b.start)

@@ -40,7 +40,7 @@ import { diffLines } from './diff'
 import { fail, parse, type Actor } from './model'
 import { bulkReminderOperations } from './bulk-reminder-operations'
 import { bulkReminderSchedules } from './bulk-reminders'
-import { routing, type LocalReviewProposal } from './review'
+import { routing, type LocalReviewPayload } from './review'
 import { savedViews } from './saved-views'
 import { recordReads } from './audit'
 import { approvalReminderState } from './approval-reminders'
@@ -108,8 +108,14 @@ export async function state(env: Bindings, actor: Actor, scheduledReport?: Sched
   const applications=await all(db,'SELECT id,source_playbook_id,scope FROM lk_playbook_applications UNION ALL SELECT id,source_playbook_id,scope FROM lk_playbook_draft_applications')
   const activePlaybook=playbooks.find(p=>p.status==='active')
   const agreementPlaybooks = Object.fromEntries(agreements.map(a => [a.id, selectScopedPlaybook(a, activePlaybook, playbooks, applications)?.id ?? null]))
-  const currentVersions = new Map(agreements.map(a => [a.id, a.current_version_id]))
+  const currentVersionIds = new Map(agreements.map(a => [a.id, a.current_version_id]))
   const versionDigests = new Map(versions.map(v => [v.id, v.digest]))
+  for (const proposal of proposals) {
+    if (!proposal.local_playbook_id || proposal.status !== 'pending') continue
+    const { versionId, versionDigest } = parse<LocalReviewPayload>(proposal.payload)
+    if (currentVersionIds.get(proposal.agreement_id) !== versionId || versionDigests.get(versionId) !== versionDigest || agreementPlaybooks[proposal.agreement_id] !== proposal.local_playbook_id)
+      proposal.status = 'stale'
+  }
   return redactWorkspace({
     pdfRenditions: await pdfRenditions(db,ids),
     questions: await questionWorkspace(env,actor),
@@ -211,12 +217,7 @@ export async function state(env: Bindings, actor: Actor, scheduledReport?: Sched
     noticeEvents: mine(await all(db, 'SELECT * FROM lk_notice_events'), ids),
     noticeTracking: mine(await all(db, 'SELECT * FROM lk_notice_tracking'), ids),
     notices,
-    proposals: proposals.map(p => {
-      if (!p.local_review_key || p.status !== 'pending') return p
-      const source = parse<LocalReviewProposal>(p.payload)
-      const current = currentVersions.get(p.agreement_id) === source.versionId && versionDigests.get(source.versionId) === source.versionDigest && agreementPlaybooks[p.agreement_id] === source.playbookId
-      return current ? p : { ...p, status: 'stale' }
-    }),
+    proposals,
     ironcladReads: actor.role === 'owner' ? await all(db, 'SELECT id,label,status,message,created_at,checked_at,version FROM lk_ironclad_reads ORDER BY created_at DESC') : [],
     imports: actor.role === 'owner' ? await all(db, 'SELECT id, kit, status, source_label, preview, fingerprint, created_by, created_at, applied_by, applied_at, undone_by, undone_at, undo_reason, version FROM lk_import_batches ORDER BY created_at DESC') : [],
     privilegedNotes: fullReaders.includes(actor.role)?mine(await all(db,'SELECT * FROM lk_privileged_notes ORDER BY created_at'),ids):[],

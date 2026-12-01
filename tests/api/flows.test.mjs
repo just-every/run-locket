@@ -148,102 +148,109 @@ test('06 review findings cite exact passages, separate met, breached and cannot-
   assert.equal(s.proposals.find(p => p.id === proposal.id).status, 'approved')
 })
 
-test('REVIEW-002 checks the current draft locally and routes only accepted breaches', async t => {
+test('REVIEW-002 checks the current draft locally and routes only counsel-accepted breaches', async t => {
   const h = await installation(); t.after(() => h.close())
   const tm = await team(h)
   const viewer = await h.invite('review-viewer@example.test', 'viewer')
-  const agent = await h.invite('local-review-agent@example.test', 'agent')
-  const lib = await library(h, tm)
-  const agreementId = await submitted(h, tm, lib, { restricted: true })
-  const rule = (key, preferred, alternatives = [], prohibited = []) => ({ key, title: key, preferred, alternatives, prohibited, authority: 'counsel' })
-  const rules = [
-    rule('payment', 'Invoices are payable in 30 days.', ['Invoices are payable in 45 days.']),
-    rule('currency', 'Prices are in USD.'),
-    rule('liability', 'Liability is capped at twelve months of fees.', [], ['Liability is unlimited (including indirect loss).']),
-    rule('assignment', 'Assignment requires consent.', [], ['Supplier may assign freely.']),
-    rule('law', 'Delaware law applies.'),
-    rule('renewal', 'Renewal requires approval.', [], ['Renewal is automatic.']),
-    rule('priority', 'Priority is 30'),
-    ...['audit', 'privacy', 'indemnity', 'insurance', 'security'].map(key => rule(key, `Approved ${key} clause.`)),
-  ]
-  const playbook = await tm.counsel.command('playbook.draft', { rules })
-  await tm.counsel.command('playbook.activate', { id: playbook.id })
-  const content = [
-    'SUPPLIER AGREEMENT', 'Prices are in USD.', 'Invoices are payable in 45 days.',
-    'Liability is unlimited (including indirect loss).', 'Supplier may assign freely.',
-    'Renewal requires approval.', 'Renewal is automatic.', 'Priority is 300', 'Approved audit clause.',
-  ]
-  const upload = async (name, lines) => {
-    const a = await find(tm.requester, agreementId)
-    return tm.requester.command('version.upload', { agreementId, version: a.version, kind: 'counterparty', file: file(name, docx(lines)) })
+  const terms = {
+    term: 'The agreement runs for one year.',
+    payment: 'Invoices are payable within 45 days.',
+    liability: 'Liability is uncapped.',
+    audit: 'The supplier may audit without notice.',
+    indemnity: 'The customer indemnifies all third parties.',
   }
-  const draft = await upload('supplier-review.docx', content)
-  const a = await find(tm.counsel, agreementId)
-  const run = { agreementId, version: a.version, versionId: draft.versionId, playbookId: playbook.id }
-  await viewer.command('review.run', run, { error: 'FORBIDDEN' })
-  await agent.command('review.run', run, { error: 'FORBIDDEN' })
-  await tm.counsel.command('review.run', { ...run, playbookId: lib.playbookId }, { error: 'STALE' })
-  assert.equal((await tm.counsel.command('review.run', run)).count, 12)
-  await tm.counsel.command('review.run', run)
+  const rule = (key, preferred, alternatives = [], prohibited = []) => ({ key, title: key, authority: 'counsel', preferred, alternatives, prohibited })
+  const rules = [
+    rule('term', terms.term),
+    rule('payment', 'Invoices are payable within 30 days.', [terms.payment]),
+    rule('liability', 'Liability is capped at fees paid.', [], [terms.liability]),
+    rule('audit', 'Audits require 30 days’ notice.', [], [terms.audit]),
+    rule('indemnity', 'Indemnity covers direct claims only.', [], [terms.indemnity]),
+    rule('assignment', 'assignable'),
+    rule('law', 'Delaware law governs this agreement.'),
+  ]
+  const draft = await tm.requester.command('request.create', { title: 'Confidential supply draft', type: 'nda', restricted: true,
+    party: { name: 'Harbour Supplies', kind: 'supplier' }, file: file('draft.docx', docx(['SUPPLY TERMS 📄', ...Object.values(terms), rules[2].preferred, 'These rights are nonassignable.'])) })
+  const review = { agreementId: draft.id, versionId: draft.versionId }
+  await tm.requester.command('review.run', review, { error: 'NO_PLAYBOOK' })
+  await tm.counsel.command('playbook.draft', { rules: [rule('invalid', terms.term, [], [terms.term])] }, { error: 'INVALID' })
+  const book = await tm.counsel.command('playbook.draft', { rules })
+  await tm.counsel.command('playbook.activate', { id: book.id })
+  review.playbookVersionId = book.id
+  await tm.approver.command('review.run', review, { error: 'NOT_FOUND' })
+  await viewer.command('review.run', review, { error: 'FORBIDDEN' })
+
+  assert.deepEqual(await tm.requester.command('review.run', review), { versionId: draft.versionId, playbookVersionId: book.id, findingCount: 7 })
+  await tm.counsel.command('review.run', review)
   let s = await tm.counsel.state()
+  const local = s.proposals.filter(p => p.agreement_id === draft.id && p.local_playbook_id === book.id)
+  assert.equal(local.length, 7)
+  assert.ok(local.every(p => p.status === 'pending' && p.prepared_by === tm.requester.id))
+  assert.ok(!(await tm.approver.state()).proposals.some(p => p.agreement_id === draft.id))
+  assert.deepEqual(s.routes[draft.id].map(step => step.kind), ['commercial'])
+  assert.ok(!s.deviations.some(d => d.agreement_id === draft.id))
   const version = s.versions.find(v => v.id === draft.versionId)
-  const proposals = s.proposals.filter(p => p.agreement_id === agreementId)
-  const findings = Object.fromEntries(proposals.map(p => {
-    const source = JSON.parse(p.payload)
-    assert.equal(p.status, 'pending')
-    assert.equal(source.versionDigest, version.digest)
-    assert.equal(source.playbookId, playbook.id)
-    const [finding] = source.findings
-    if (finding.quote) assert.equal(version.text.slice(finding.start, finding.end), finding.quote)
+  const found = Object.fromEntries(local.map(p => {
+    const { versionId, versionDigest, findings: [finding] } = JSON.parse(p.payload)
+    assert.equal(versionId, version.id)
+    assert.equal(versionDigest, version.digest)
+    if (finding.citation) {
+      const { quote, start, end } = finding.citation
+      assert.equal(quote, version.text.slice(start, end))
+      assert.equal(quote, terms[finding.clauseKey])
+    }
     return [finding.clauseKey, { ...finding, id: p.id }]
   }))
-  assert.equal(proposals.length, 12)
-  assert.equal(findings.payment.result, 'met')
-  assert.equal(findings.payment.quote, content[2])
-  assert.equal(findings.currency.result, 'met')
-  assert.equal(findings.liability.result, 'breached')
-  assert.equal(findings.liability.quote, content[3])
-  assert.equal(findings.liability.proposedWording, rules[2].preferred)
-  assert.equal(findings.renewal.result, 'undetermined')
-  assert.equal(findings.renewal.quote, 'Renewal is automatic.')
-  assert.equal(findings.law.result, 'undetermined')
-  assert.equal(findings.law.quote, undefined)
-  assert.equal(findings.priority.result, 'undetermined')
-  assert.deepEqual(s.routes[agreementId].map(r => r.kind), ['commercial'])
-  assert.equal(s.deviations.some(d => d.agreement_id === agreementId), false)
-  assert.equal((await viewer.state()).proposals.some(p => p.agreement_id === agreementId), false)
-  const decide = (key, decision, finding) => ({ proposalId: findings[key].id, decision, finding })
-  await viewer.command('proposal.decide', decide('liability', 'approve'), { error: 'NOT_FOUND' })
-  await tm.approver.command('proposal.decide', decide('liability', 'approve'), { error: 'FORBIDDEN' })
-  await tm.counsel.command('proposal.decide', decide('liability', 'approve', { quote: 'Made-up quote' }), { error: 'CITATION' })
-  await tm.counsel.command('proposal.decide', decide('assignment', 'reject'))
-  await tm.counsel.command('proposal.decide', decide('payment', 'approve'))
-  await tm.counsel.command('proposal.decide', decide('law', 'approve'))
-  await tm.counsel.command('proposal.decide', decide('renewal', 'approve'))
-  assert.deepEqual((await tm.counsel.state()).routes[agreementId].map(r => r.kind), ['commercial'])
-  const editedWording = 'Liability is capped at six months of fees.'
-  const editedExplanation = 'Counsel confirmed the unlimited liability provision and proposes a six-month cap.'
-  const accepted = await tm.counsel.command('proposal.decide', decide('liability', 'approve', { proposedWording: editedWording, explanation: editedExplanation }))
+  assert.deepEqual(Object.fromEntries(Object.entries(found).map(([key, f]) => [key, f.result])), {
+    term: 'met', payment: 'met', liability: 'breached', audit: 'breached', indemnity: 'breached', assignment: 'undetermined', law: 'undetermined',
+  })
+  assert.equal(found.assignment.citation, null)
+  assert.equal(found.law.citation, null)
+  assert.match(found.law.explanation, /Counsel should check/)
+
+  const decide = (client, key, decision, extra) => client.command('review.decide', { agreementId: draft.id, proposalId: found[key].id, decision, ...extra })
+  await tm.requester.command('review.decide', { agreementId: draft.id, proposalId: found.liability.id, decision: 'accept' }, { error: 'FORBIDDEN' })
+  await tm.counsel.command('proposal.decide', { proposalId: found.liability.id, decision: 'approve' }, { error: 'REVIEW_FINDING' })
+  await decide(tm.counsel, 'term', 'accept')
+  await decide(tm.counsel, 'law', 'accept', { reason: 'Counsel checked governing law separately.' })
+  await decide(tm.counsel, 'audit', 'reject', { reason: 'Remove this finding from the review.' })
+  assert.deepEqual((await tm.counsel.state()).routes[draft.id].map(step => step.kind), ['commercial'])
+  const edited = 'Liability is capped at fees paid in the previous calendar year.'
+  const accepted = await decide(tm.counsel, 'liability', 'accept', { proposedWording: edited, reason: 'Clarified the period.' })
   s = await tm.counsel.state()
-  assert.deepEqual(s.routes[agreementId].map(r => [r.kind, r.deviationId]), [['commercial', null], ['exception', accepted.outcome.id]])
-  assert.equal(s.proposals.find(p => p.id === findings.assignment.id).status, 'rejected')
-  const recorded = s.deviations.find(d => d.id === accepted.outcome.id)
-  assert.equal(recorded.proposed_wording, editedWording)
-  assert.equal(recorded.explanation, editedExplanation)
-  assert.equal(recorded.created_by, tm.counsel.id)
-  assert.equal(recorded.playbook_version_id, playbook.id)
-  const updated = await upload('supplier-review-v2.docx', content.map(line => line === content[3] ? editedWording : line))
-  await tm.counsel.command('proposal.decide', decide('currency', 'approve'), { error: 'STALE' })
-  await tm.counsel.command('proposal.decide', decide('currency', 'reject'), { error: 'STALE' })
+  assert.deepEqual(s.routes[draft.id].filter(step => step.kind === 'exception').map(step => [step.deviationId, step.roles]), [[accepted.deviationId, ['owner', 'counsel']]])
+  assert.deepEqual(s.deviations.filter(d => d.agreement_id === draft.id).map(d => d.clause_key).sort(), ['liability', 'term'])
+  const breach = s.deviations.find(d => d.id === accepted.deviationId)
+  assert.equal(breach.created_by, tm.counsel.id)
+  assert.equal(breach.quote, terms.liability)
+  assert.equal(breach.proposed_wording, edited)
+  assert.equal(s.proposals.find(p => p.id === found.audit.id).status, 'rejected')
+  assert.equal(JSON.parse(s.proposals.find(p => p.id === found.liability.id).payload).findings[0].proposedWording, rules[2].preferred)
+
+  const draftAgreement = s.agreements.find(a => a.id === draft.id)
+  await tm.requester.command('agreement.submit', { agreementId: draft.id, version: draftAgreement.version })
+  const submittedDraft = await find(tm.counsel, draft.id)
+  const approval = await tm.counsel.command('approval.decide', { agreementId: draft.id, version: submittedDraft.version,
+    versionId: draft.versionId, kind: 'exception', deviationId: accepted.deviationId, decision: 'approved' })
+  const current = await find(tm.counsel, draft.id)
+  const replacement = await tm.counsel.command('version.upload', { agreementId: draft.id, version: current.version, kind: 'counterparty',
+    file: file('replacement.docx', docx([terms.term, rules[2].preferred])) })
   s = await tm.counsel.state()
-  assert.equal(s.proposals.find(p => p.id === findings.currency.id).status, 'stale')
-  assert.deepEqual(s.routes[agreementId].map(r => r.kind), ['commercial'])
-  const newer = s.agreements.find(a => a.id === agreementId)
-  await tm.requester.command('review.run', { ...run, versionId: updated.versionId, version: newer.version })
-  const fresh = (await tm.counsel.state()).proposals.filter(p => p.agreement_id === agreementId && p.status === 'pending').map(p => JSON.parse(p.payload))
-  assert.equal(fresh.length, 12)
-  assert.ok(fresh.every(p => p.versionId === updated.versionId))
-  assert.equal(fresh.find(p => p.findings[0].clauseKey === 'liability').findings[0].result, 'undetermined')
+  assert.deepEqual(s.routes[draft.id].map(step => step.kind), ['commercial'])
+  assert.ok(s.approvals.find(row => row.id === approval.id).invalidated_at)
+  assert.equal(s.proposals.find(p => p.id === found.indemnity.id).status, 'stale')
+  for (const decision of ['accept', 'reject']) await tm.counsel.command('review.decide', { agreementId: draft.id, proposalId: found.indemnity.id, decision }, { error: 'NOT_CURRENT' })
+  await tm.counsel.command('review.run', review, { error: 'NOT_CURRENT' })
+  await tm.counsel.command('review.run', { ...review, versionId: replacement.versionId })
+  s = await tm.counsel.state()
+  const updated = s.proposals.filter(p => p.status === 'pending' && JSON.parse(p.payload).versionId === replacement.versionId)
+  const liability = updated.map(p => JSON.parse(p.payload).findings[0]).find(f => f.clauseKey === 'liability')
+  assert.equal(liability.result, 'met')
+  assert.equal(liability.citation.quote, rules[2].preferred)
+  const newBook = await tm.counsel.command('playbook.draft', { rules })
+  await tm.counsel.command('playbook.activate', { id: newBook.id })
+  assert.equal((await tm.counsel.state()).proposals.find(p => p.id === updated[0].id).status, 'stale')
+  await tm.counsel.command('review.decide', { agreementId: draft.id, proposalId: updated[0].id, decision: 'accept' }, { error: 'STALE' })
 })
 
 test('07 approvals route exceptions to the right authority and pin the exact version and context', async t => {
