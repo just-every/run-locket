@@ -23,8 +23,9 @@ unsupported files, and CSV paths without a matching file. Invalid CSV field
 values appear in the file report. It lists unsupported CSV columns and marks
 metadata rows for skipped files. The journal retains the original CSV in full.
 To use metadata from a Locket repository export, add the exact ZIP paths to the
-CSV. Locket's export ZIP manifest is retained as a source file and does not
-restore the original record relationships or permissions through this kit.
+CSV and select one document per agreement. Remove certificates and extra
+versions. The ZIP manifest is retained as a source file. Its document roles,
+record identifiers, relationships and permissions are outside this kit's mapping.
 Use installation export and restore to transfer a complete Locket installation.
 Needs review counts importable files whose
 terms still need checking. The owner can restrict access to the imported
@@ -36,7 +37,9 @@ bytes and provenance. DOCX text and embedded PDF text are searchable through
 the normal repository. The batch creates no execution record. Confirm each
 proposed renewal term against the original through **Terms**. Locket calculates
 deadlines from confirmed terms, including rolling older auto-renewing contracts
-forward. An unused batch can be undone. The owner archive lists the exact
+forward. An unused batch can be undone. If apply stops before completion,
+continue from the journal or choose **Discard dry run** to remove unused
+progress. The owner archive lists the exact
 bytes and digest of the ZIP, optional CSV and each member, including unreadable
 and duplicate files. The originals remain available after undo.
 

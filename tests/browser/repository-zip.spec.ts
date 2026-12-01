@@ -42,6 +42,17 @@ test('REPO-003 owner uses Imports to review a ZIP and confirms its renewal terms
       if (label === 'End date') await expect(page.getByText(/^Notice deadline/)).toHaveCount(0)
     }
     await expect(page.getByText(/^Notice deadline/)).toBeVisible()
+
+    await page.goto(product.origin + '/app#imports')
+    await page.getByLabel('Move-in kit', { exact: true }).selectOption('repository-zip')
+    await page.getByLabel('Batch name', { exact: true }).fill('Unused preview')
+    await page.getByLabel('PDF and Word archive (ZIP)', { exact: true }).setInputFiles({ name: 'contracts.zip', mimeType: 'application/zip', buffer: archive })
+    await page.getByRole('button', { name: 'Run dry run', exact: true }).click()
+    await expect(page.getByRole('heading', { name: 'Unused preview', exact: true })).toBeVisible()
+    page.once('dialog', dialog => dialog.accept('Discard the unused test preview'))
+    await page.getByRole('button', { name: 'Discard dry run', exact: true }).click()
+    await expect(page.getByText(/The journal and original files remain/)).toBeVisible()
+    expect((await product.state()).agreements).toHaveLength(1)
   } finally {
     await product.close()
   }

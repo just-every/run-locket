@@ -179,3 +179,38 @@ test('REPO-003 blocks a previously erased address on the readable page of a mixe
   assert.equal(state.imports.length, 1)
   assert.deepEqual(state.agreements, [])
 })
+
+test('REPO-003 resumes a reviewed ZIP or discards its unused checkpoint after a conflict', async t => {
+  const h = await installation()
+  t.after(() => h.close())
+  const { owner } = h
+  const members = Array.from({ length: 9 }, (_, i) => [`Agreement ${i + 1}.docx`, docx([`Agreement fixture ${i + 1}`])])
+  const archive = file('agreements.zip', zip(members))
+  const preview = (label, source = archive) => owner.command('import.preview', { kit: 'repository-zip', label, archive: source })
+  const apply = async dry => owner.command('import.apply', applyPayload(batch(await owner.state(), dry)))
+  const undo = async dry => owner.command('import.undo', { batchId: dry.batchId, version: batch(await owner.state(), dry).version, reason: 'Test batch unused' })
+
+  const original = await preview('Reviewed first')
+  const progress = await apply(original)
+  assert.deepEqual(progress.job, { state: 'applying', checkpoint: 8, total: 9 })
+  assert.equal((await owner.state()).artifacts.length, 8)
+
+  const other = await preview('Concurrent move-in', file('last.zip', zip([members.at(-1)])))
+  assert.equal((await apply(other)).status, 'applied')
+  await owner.command('import.apply', applyPayload(batch(await owner.state(), original)), { error: 'IMPORT_STALE' })
+  assert.equal((await undo(original)).status, 'undone')
+  const remaining = await owner.state()
+  assert.deepEqual(remaining.artifacts.map(row => row.filename), ['Agreement 9.docx'])
+  assert.equal(remaining.agreements.length, 1)
+  const exported = await (await owner.request('/api/locket/export')).json()
+  const originals = exported.importJournal.find(row => row.batchId === original.batchId).originals
+  assert.deepEqual(originals.filter(row => row.kind === 'artifact').map(row => row.name).sort(),
+    ['agreements.zip', ...members.map(([name]) => name)].sort())
+  assert.equal((await undo(other)).status, 'undone')
+
+  const retry = await preview('Reviewed again')
+  assert.equal(retry.counts.import, members.length)
+  assert.equal((await apply(retry)).status, 'applying')
+  assert.equal((await apply(retry)).status, 'applied')
+  assert.equal((await owner.state()).artifacts.length, members.length)
+})

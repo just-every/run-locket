@@ -154,9 +154,15 @@ function RepositoryZipPreview({ report, batch, locket }: { report: RepositoryZip
       </tr>)}</tbody>
     </table></div>
     <p className="lk-muted">Review renewal terms on each imported agreement’s Terms screen before Locket uses them to calculate deadlines.</p>
-    {batch.status === 'previewed' && <button type="button" className="lk-primary" disabled={locket.busy || counts.import === 0}
-      onClick={() => void runImportOperation(locket, 'import.apply', batch, { fingerprint: batch.fingerprint })}>
-      {report.progress ? `Continue reviewed import (${report.progress.checkpoint}/${report.progress.total})` : `Apply this dry run (${plural(counts.import, 'agreement')})`}
-    </button>}
+    {batch.status === 'previewed' && <>
+      {!report.undoing && <button type="button" className="lk-primary" disabled={locket.busy || counts.import === 0}
+        onClick={() => void runImportOperation(locket, 'import.apply', batch, { fingerprint: batch.fingerprint })}>
+        {report.progress ? `Continue reviewed import (${report.progress.checkpoint}/${report.progress.total})` : `Apply this dry run (${plural(counts.import, 'agreement')})`}
+      </button>}
+      <button type="button" disabled={locket.busy} onClick={() => {
+        const reason = window.prompt('Why discard this dry run? Agreements already imported can be removed while they are unused.')
+        if (reason) void runImportOperation(locket, 'import.undo', batch, { reason })
+      }}>{report.undoing ? 'Continue discarding' : 'Discard dry run'}</button>
+    </>}
   </>
 }

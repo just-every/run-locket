@@ -132,7 +132,7 @@
       "executable": false
     },
     "API.md": {
-      "sha256": "5dfb737e63306dce3de0e5cf14d5f89fee9a2133dfae8502e398473a5ad97661",
+      "sha256": "786756e2b02cdcec393d5b055fc34fa9d172fd12c58efb562d5d0b32098f8ef2",
       "executable": false
     },
     "base-copies.json": {
@@ -144,7 +144,7 @@
       "executable": false
     },
     "CONTRACT.md": {
-      "sha256": "fb9b377d086c7e33b27e858034b69a9c331e9cf33d3271b79baa6a155691b5b7",
+      "sha256": "e55df3e8fc15c92acd0cf55875297c59c70e4eda60eab27297463ed65a247211",
       "executable": false
     },
     "DEMO.md": {
@@ -224,7 +224,7 @@
       "executable": false
     },
     "IMPORT.md": {
-      "sha256": "51c734d49dc6c5e358ae61b0c8f1040c0933e7a8fad0429e0e3933b825af7589",
+      "sha256": "f1358909036d9c0c428766ee3473278571d39da7f33a9d381cb2bf50bf1046ac",
       "executable": false
     },
     "LICENSE": {
@@ -2184,7 +2184,7 @@
       "executable": false
     },
     "src/locket/imports/commands.ts": {
-      "sha256": "80ff31e72e430c279ea8f49db137f5bcc12bdcefe68d63b4accbec94c034bf06",
+      "sha256": "855f84cca9fd64f7d6e7eb70c6bcb50cc5c5245d0ac0f869ced02ad631143a0e",
       "executable": false
     },
     "src/locket/imports/csv.ts": {
@@ -2220,7 +2220,7 @@
       "executable": false
     },
     "src/locket/imports/repository-zip.ts": {
-      "sha256": "7c53203d9129a9a8b3e200ec3583f140bcbcbc2073656b9a448ef82e8065549d",
+      "sha256": "59dc37eb8a4c80d68f5dc2939ecb029975acec341da31599edd8cdd1139371b8",
       "executable": false
     },
     "src/locket/imports/spreadsheet.ts": {
@@ -5384,7 +5384,7 @@
       "executable": false
     },
     "src/ui/imports.tsx": {
-      "sha256": "8c447388609714fbb1890b06c93d6344f442a2dc4f349c56bda92d5844868af7",
+      "sha256": "5f02d0092b41e542ae59b7f0257032c5976f8b6909d40d11a36dd590e65bcfb5",
       "executable": false
     },
     "src/ui/installation.tsx": {
@@ -5960,7 +5960,7 @@
       "executable": false
     },
     "tests/api/repository-zip.test.mjs": {
-      "sha256": "281f65bab47c59e9818792f3e697547862e49523f46d367409e856248b1d7604",
+      "sha256": "22873624a3ab1e3a1b52231d82215a87f1f1c0734692f96e00942580d12b8b4b",
       "executable": false
     },
     "tests/api/review-redlines-fixture.mjs": {
@@ -6260,7 +6260,7 @@
       "executable": false
     },
     "tests/browser/repository-zip.spec.ts": {
-      "sha256": "21256d369ff54891d8ecc87b8477c87b63b80e0b204f357a3e8f4cd3d6514ea4",
+      "sha256": "33e6f9a4360c01b2b6327cf4906e199a0610955771b743d6061f3045b458c01a",
       "executable": false
     },
     "tests/browser/review-redlines.spec.ts": {
@@ -6348,7 +6348,7 @@
       "executable": false
     },
     "tests/portable.mjs": {
-      "sha256": "bc93e06e37099ef98c0064d52c086e1e0d054656a87554c66b7ab42244413504",
+      "sha256": "10628ce14a6e91a7d86a6f3a745b23a57c2272c9b98a4f0f9a7d328340781630",
       "executable": false
     },
     "tests/runtime.mjs": {

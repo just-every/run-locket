@@ -1,6 +1,6 @@
 // Move-in commands: preview (dry run, nothing native written), apply through
 // the import-kit journal, and undo while nothing has used the imported records.
-import { readD1ImportOriginals, applyD1ImportBatches, canonicalJson, createD1ImportJob, planD1Import, sha256 as kitSha256, undoD1Import, type D1ImportContext, type SourceBundle, type TargetEffect } from '../../modules/import-kit/src/d1/index'
+import { readD1ImportOriginals, applyD1ImportBatches, canonicalJson, createD1ImportJob, planD1Import, rollbackD1Import, sha256 as kitSha256, undoD1Import, type D1ImportContext, type SourceBundle, type TargetEffect } from '../../modules/import-kit/src/d1/index'
 import { authority, may, requireRole } from '../access'
 import { refuseErasedAddress } from '../erasure-addresses'
 import { decodeBase64, encodeBase64, PDF } from '../artifacts'
@@ -28,7 +28,7 @@ export function importContext(c: Ctx, batchId: string, kit: string = KIT, checks
     namespace: kit,
     mappingVersion: kit === IRONCLAD ? IRONCLAD_MAPPING : kit === KIT ? MAPPING_VERSION : `${kit}/1`,
     operationKey: `locket:${batchId}`,
-    batchSize: 1,
+    batchSize: kit === REPOSITORY_ZIP ? 8 : 1,
     storage: { database: c.db as any, targets: locketTargets(kit) },
     authorization: {
       // Bound to the owner role, not one operator row, so a restored installation can still undo.
@@ -220,6 +220,13 @@ async function batchOf(c: Ctx, p: Record<string, unknown>) {
 /** The agreement's title from the envelope subject, without DocuSign's "Please DocuSign:" email prefix. */
 const agreementTitle = (subject: string) => subject.replace(/^please docusign:\s*/i, '').trim()
 
+async function repositoryJobState(c: Ctx, batch: { job_id: string; fingerprint: string }) {
+  const job = await c.db.prepare('SELECT state FROM ik_jobs WHERE id=? AND namespace=? AND fingerprint=?')
+    .bind(batch.job_id, REPOSITORY_ZIP, batch.fingerprint).first<{ state: string }>()
+  if (!job) fail('IMPORT_STALE', 'The reviewed import journal is unavailable.', 409)
+  return job.state
+}
+
 const applyImport: Handler = async (c, p) => {
   requireRole(c.actor, may.imports, 'move archives in')
   const batch = await batchOf(c, p)
@@ -228,6 +235,9 @@ const applyImport: Handler = async (c, p) => {
   const checks = reviewedChecks(batch)
   const reviewed = parse<any>(batch.preview)
   if (batch.kit === REPOSITORY_ZIP) {
+    if (!['queued', 'applying', 'failed', 'completed'].includes(await repositoryJobState(c, batch))) {
+      fail('STATUS', 'This import is being discarded. Continue discarding the batch.', 409)
+    }
     const fresh = repositoryDigestGuard(reviewed, batch.id)
     if (!await c.db.prepare(`SELECT 1 WHERE ${fresh.sql}`).bind(...fresh.params).first()) {
       fail('IMPORT_STALE', 'A reviewed file is already in Locket. Run a new dry run to see the duplicate.', 409)
@@ -254,7 +264,7 @@ const applyImport: Handler = async (c, p) => {
     c.erasureChecks.push(fresh)
   }
   const context = { ...importContext(c, batch.id, batch.kit, checks), reviewedFingerprint: batch.fingerprint }
-  const job = await applyD1ImportBatches(batch.job_id, context)
+  const job = await applyD1ImportBatches(batch.job_id, batch.kit === REPOSITORY_ZIP ? { ...context, maxBatches: 1 } : context)
   const summary = parse(batch.preview)
   if(job.state!=='completed'&&batch.kit===KIT)fail('IMPORT_INCOMPLETE',`The import stopped at ${job.checkpoint} of ${job.total}; apply again to resume from the journal.`,409)
   if (job.state !== 'completed') return {
@@ -303,16 +313,19 @@ async function dependents(c: Ctx, batchId: string) {
 const undoImport: Handler = async (c, p) => {
   requireRole(c.actor, may.imports, 'undo a move-in')
   const batch = await batchOf(c, p)
-  if (batch.status !== 'applied') fail('STATUS', `Only an applied batch can be undone; this one is ${batch.status}.`, 409)
+  const discarding = batch.kit === REPOSITORY_ZIP && batch.status === 'previewed'
+  if (!discarding && batch.status !== 'applied') fail('STATUS', `Only an applied batch can be undone; this one is ${batch.status}.`, 409)
   const reason = text(p, 'reason', 1000)
   const used = await dependents(c, batch.id)
   if (used.length) fail('IMPORT_DEPENDENCY', `Imported agreements are in use and keep their history: ${used.map(u => `${u.reference} (${u.reasons.join(', ')})`).join('; ')}. Undo is refused; correct those records instead.`, 409, { used })
-  c.erasureChecks=[sql('EXISTS(SELECT 1 FROM lk_import_batches WHERE id=? AND version=? AND status=?)',batch.id,batch.version,'applied')]
-  const job = await undoD1Import(batch.job_id, importContext(c, batch.id, batch.kit))
+  const unchanged = sql('EXISTS(SELECT 1 FROM lk_import_batches WHERE id=? AND version=? AND status=?)', batch.id, batch.version, batch.status)
+  c.erasureChecks = [unchanged]
+  const context = importContext(c, batch.id, batch.kit)
+  const job = discarding ? await rollbackD1Import(batch.job_id, context) : await undoD1Import(batch.job_id, context)
   if(job.state!=='undone'&&batch.kit===KIT)fail('IMPORT_INCOMPLETE','Undo stopped before finishing; run it again to resume from the journal.',409)
-  if (job.state !== 'undone') return {
+  if (job.state !== (discarding ? 'rolled_back' : 'undone')) return {
     allowed:may.imports,result:{batchId:batch.id,status:'undoing',version:batch.version+1},
-    checks:[sql("EXISTS(SELECT 1 FROM lk_import_batches WHERE id=? AND status='applied' AND version=?)",batch.id,batch.version)],
+    checks:[unchanged],
     writes:[sql('UPDATE lk_import_batches SET preview=?,version=version+1 WHERE id=?',json({...parse<any>(batch.preview),undoing:true}),batch.id)],
     audit:[{action:'import.progress',summary:`${batch.source_label}: undo is in progress; continue to resume the retained journal.`}],
   }
@@ -320,8 +333,8 @@ const undoImport: Handler = async (c, p) => {
     allowed: may.imports,
     result: { batchId: batch.id, status: 'undone' },
     writes: [sql("UPDATE lk_import_batches SET status='undone', undone_by=?, undone_at=?, undo_reason=?, version=version+1 WHERE id=?", c.actor.id, c.now, reason, batch.id)],
-    checks: [sql("EXISTS(SELECT 1 FROM lk_import_batches WHERE id=? AND status='applied' AND version=?)", batch.id,batch.version)],
-    audit: [{ action: 'import.undo', summary: `Undid ${batch.source_label}: ${reason}` }],
+    checks: [unchanged],
+    audit: [{ action: 'import.undo', summary: `${discarding ? 'Discarded' : 'Undid'} ${batch.source_label}: ${reason}` }],
   }
 }
 

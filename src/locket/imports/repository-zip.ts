@@ -36,6 +36,7 @@ export interface RepositoryZipReport {
   unmatchedPaths: string[]
   unmappedColumns?: string[]
   progress?: { checkpoint: number; total: number }
+  undoing?: boolean
 }
 
 export function repositoryMetadata(bytes: Uint8Array) {
