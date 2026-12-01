@@ -100,11 +100,17 @@ export function playbookRules(p: Record<string, unknown>) {
     const r = object(value, `rules[${i}]`)
     const key = text(r, 'key', 40)
     if (!clauseKey.test(key)) fail('INVALID', `Clause keys use lower case letters, digits, dashes and underscores (${key}).`)
+    const preferred = text(r, 'preferred', 20_000)
+    const alternatives = list(r, 'alternatives', 10).map(a => (typeof a === 'string' && a.trim() ? a.trim() : fail('INVALID', `Alternatives for ${key} must be text.`)))
+    const prohibited = list(r, 'prohibited', 10).map(wording => text({ wording }, 'wording', 20_000))
+    if (prohibited.some(wording => wording === preferred || alternatives.includes(wording)))
+      fail('INVALID', `Rule ${key} lists the same wording as accepted and prohibited.`)
     return {
       key,
       title: text(r, 'title', 120),
-      preferred: text(r, 'preferred', 20_000),
-      alternatives: list(r, 'alternatives', 10).map(a => (typeof a === 'string' && a.trim() ? a.trim() : fail('INVALID', `Alternatives for ${key} must be text.`))),
+      preferred,
+      alternatives,
+      ...(prohibited.length ? { prohibited } : {}),
       authority: oneOf(r, 'authority', authorities),
       guidance: typeof r.guidance === 'string' ? r.guidance.slice(0, 4000) : '',
       entityId: optionalText(r, 'entityId', 100),

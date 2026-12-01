@@ -40,7 +40,7 @@ import { diffLines } from './diff'
 import { fail, parse, type Actor } from './model'
 import { bulkReminderOperations } from './bulk-reminder-operations'
 import { bulkReminderSchedules } from './bulk-reminders'
-import { routing } from './review'
+import { routing, type LocalReviewPayload } from './review'
 import { savedViews } from './saved-views'
 import { recordReads } from './audit'
 import { approvalReminderState } from './approval-reminders'
@@ -107,6 +107,15 @@ export async function state(env: Bindings, actor: Actor, scheduledReport?: Sched
   const playbooks=await all(db,'SELECT * FROM lk_playbook_versions ORDER BY number')
   const applications=await all(db,'SELECT id,source_playbook_id,scope FROM lk_playbook_applications UNION ALL SELECT id,source_playbook_id,scope FROM lk_playbook_draft_applications')
   const activePlaybook=playbooks.find(p=>p.status==='active')
+  const agreementPlaybooks = Object.fromEntries(agreements.map(a => [a.id, selectScopedPlaybook(a, activePlaybook, playbooks, applications)?.id ?? null]))
+  const currentVersionIds = new Map(agreements.map(a => [a.id, a.current_version_id]))
+  const versionDigests = new Map(versions.map(v => [v.id, v.digest]))
+  for (const proposal of proposals) {
+    if (!proposal.local_playbook_id || proposal.status !== 'pending') continue
+    const { versionId, versionDigest } = parse<LocalReviewPayload>(proposal.payload)
+    if (currentVersionIds.get(proposal.agreement_id) !== versionId || versionDigests.get(versionId) !== versionDigest || agreementPlaybooks[proposal.agreement_id] !== proposal.local_playbook_id)
+      proposal.status = 'stale'
+  }
   return redactWorkspace({
     pdfRenditions: await pdfRenditions(db,ids),
     questions: await questionWorkspace(env,actor),
@@ -125,7 +134,7 @@ export async function state(env: Bindings, actor: Actor, scheduledReport?: Sched
     executionRetrievals:mine(await all(db,'SELECT id,agreement_id,package_id,status,attempts,next_attempt_at,last_error,execution_id,created_at,updated_at,outcomes FROM lk_execution_retrievals'),ids),
     ...await renewalLifecycleState(db,ids),...await renewalCalendarState(db,actor,ids),
     playbookRecommendations: await playbookRecommendationState({db,actor}),
-    agreementPlaybooks: Object.fromEntries(agreements.map(a=>[a.id,selectScopedPlaybook(a,activePlaybook,playbooks,applications)?.id??null])),
+    agreementPlaybooks,
     ...await reconciliationState(env,actor),
     serviceLevels:await serviceLevelState(env,actor),
     ...await familyAnalysisState(env,agreements,terms),

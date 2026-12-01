@@ -10,14 +10,59 @@ import { Badge, Empty, Field, Form, value } from './controls'
 import { can, currentVersion, parse, personName, roleLabel, versionsOf, when } from './format'
 import { decisionLine } from './notes'
 import { liveApprovals } from './summary'
+import type { LocalReviewPayload, PlaybookRule } from '../locket/review'
 
 const resultLabel: Record<string, string> = { met: 'Rule met', breached: 'Rule breached', undetermined: 'Cannot determine' }
+
+function LocalFindings({ state, a, version, playbook, rules, findings, canRun, locket }: {
+  state: LocketState; a: Row; version: Row | null; playbook: Row | undefined; rules: PlaybookRule[]; findings: Row[]; canRun: boolean; locket: Locket
+}) {
+  const { run, busy } = locket
+  const proposals = state.proposals.filter(p => p.agreement_id === a.id && p.local_playbook_id)
+  const reviewed = proposals.some(p => p.local_playbook_id === playbook?.id && parse<LocalReviewPayload>(p.payload).versionId === version?.id && p.status !== 'stale')
+  const recorded = new Set(findings.map(f => f.proposal_id))
+  const canDecide = canRun && can(state, 'owner', 'counsel')
+  return <section className="lk-panel">
+    <div className="lk-panel-head"><h2>Local playbook review</h2>
+      {reviewed ? <span className="lk-muted">Draft v{version?.number} reviewed</span> : canRun && playbook && version?.text?.trim() && rules.length > 0 &&
+        <button type="button" className="lk-primary" disabled={busy} onClick={() => void run('review.run', { agreementId: a.id, versionId: version.id, playbookVersionId: playbook.id })}>Run review</button>}
+    </div>
+    {canRun && (!playbook ? <Empty>Activate a clause playbook in the Library to run review.</Empty> : !version?.text?.trim() ? <Empty>The current draft needs readable text.</Empty> : !rules.length ? <Empty>The playbook has no rules for this agreement’s entity.</Empty> : !reviewed && <p>Check draft v{version.number} for exact wording in playbook v{playbook.number}. Findings go to counsel for review.</p>)}
+    <ul className="lk-findings">
+      {proposals.filter(p => !recorded.has(p.id)).map(p => {
+        const { versionId, findings: [f] } = parse<LocalReviewPayload>(p.payload)
+        const source = state.versions.find(v => v.id === versionId)
+        const book = state.playbooks.find(b => b.id === p.local_playbook_id)
+        const rule = book && parse<PlaybookRule[]>(book.rules).find(r => r.key === f.clauseKey)
+        return <li key={p.id} className={p.status === 'stale' ? 'lk-faded' : undefined}>
+          <div className="lk-finding-head"><strong>{rule?.title ?? f.clauseKey}</strong><Badge value={f.result} label={resultLabel[f.result]} />
+            <Badge value={p.status} label={p.status === 'pending' ? 'Needs counsel review' : p.status === 'stale' ? 'Superseded' : p.status === 'approved' ? 'Reviewed' : 'Rejected'} />
+            <span className="lk-muted">Draft v{source?.number} · playbook v{book?.number}</span>
+          </div>
+          {f.citation && <><blockquote>{f.citation.quote}</blockquote>{source && <a href={`#agreement/${a.id}/versions/${source.number}/${f.citation.start}/${f.citation.end}`}>See cited passage</a>}</>}
+          <p>{f.explanation}</p>
+          {p.status === 'pending' && canDecide ? <Form busy={busy} submit="Record finding decision" onSubmit={async data => {
+            const decision = value(data, 'decision')
+            await run('review.decide', { agreementId: a.id, proposalId: p.id, decision, reason: value(data, 'reason') || undefined, ...(decision === 'accept' && f.proposedWording ? { proposedWording: value(data, 'proposedWording') || null } : {}) })
+          }}>
+            {f.proposedWording && <Field label="Proposed wording"><textarea name="proposedWording" defaultValue={f.proposedWording} rows={2} maxLength={20000} /></Field>}
+            <div className="lk-segmented"><label><input type="radio" name="decision" value="accept" required /> {f.result === 'undetermined' ? 'Mark reviewed' : 'Accept'}</label><label><input type="radio" name="decision" value="reject" required /> Reject</label></div>
+            <Field label="Decision note (optional)"><textarea name="reason" rows={2} maxLength={2000} /></Field>
+          </Form> : <>
+            {f.proposedWording && <p className="lk-proposed"><strong>Suggested wording</strong> {f.proposedWording}</p>}
+            {p.decided_by && <small>{personName(state, p.decided_by)} · {when(p.decided_at)}{p.decision_reason && ` · ${p.decision_reason}`}</small>}
+          </>}
+        </li>
+      })}
+    </ul>
+  </section>
+}
 
 export function Review({ state, a, locket }: { state: LocketState; a: Row; locket: Locket }) {
   const { run, busy } = locket
   const v = currentVersion(state, a)
   const playbook = state.playbooks.find(p => p.id===state.agreementPlaybooks[a.id])
-  const rules: any[] = playbook ? parse(playbook.rules) : []
+  const rules = playbook ? parse<PlaybookRule[]>(playbook.rules).filter(r => !r.entityId || r.entityId === a.entity_id) : []
   const versions = versionsOf(state, a.id)
   // Newest version first; on each, what needs a decision before what is met, then in the order of the text.
   const findings = state.deviations.filter(d => d.agreement_id === a.id).sort((x, y) => y.created_at - x.created_at || Number(x.result === 'met') - Number(y.result === 'met') || x.start_offset - y.start_offset)
@@ -26,6 +71,7 @@ export function Review({ state, a, locket }: { state: LocketState; a: Row; locke
   const decisionOn = (d: Row) => liveApprovals(state, a).find(x => x.kind === 'exception' && x.deviation_id === d.id)
   return (
     <div className="lk-tab-page">
+      <LocalFindings state={state} a={a} version={v} playbook={playbook} rules={rules} findings={findings} canRun={canReview} locket={locket} />
       <ApprovalMail state={state} a={a} locket={locket} />
       <ApprovalChannelRequest state={state} a={a} locket={locket}/>
       <ReviewRedlines key={v?.id} state={state} a={a} locket={locket} />
@@ -35,7 +81,7 @@ export function Review({ state, a, locket }: { state: LocketState; a: Row; locke
           <ul className="lk-findings">
             {findings.map(d => (
               <li key={d.id} className={d.version_id === v?.id ? undefined : 'lk-faded'}>
-                <div className="lk-finding-head"><strong>{parse<any[]>(state.playbooks.find(book=>book.id===d.playbook_version_id)?.rules??'[]').find(rule=>rule.key===d.clause_key)?.title??d.clause_key}</strong><Badge value={d.result} label={resultLabel[d.result]} />{decisionOn(d) && <Badge value={decisionOn(d)!.decision} tone={decisionOn(d)!.decision === 'approved' ? 'neutral' : 'bad'} label={decisionOn(d)!.decision === 'approved' ? 'Accepted ✓' : 'Rejected'} />}<span className="lk-muted">v{versions.find(x => x.id === d.version_id)?.number} · characters {d.start_offset}–{d.end_offset} · playbook v{state.playbooks.find(book=>book.id===d.playbook_version_id)?.number}{d.proposal_id ? ' · prepared by agent' : ''}</span></div>
+                <div className="lk-finding-head"><strong>{parse<any[]>(state.playbooks.find(book=>book.id===d.playbook_version_id)?.rules??'[]').find(rule=>rule.key===d.clause_key)?.title??d.clause_key}</strong><Badge value={d.result} label={resultLabel[d.result]} />{decisionOn(d) && <Badge value={decisionOn(d)!.decision} tone={decisionOn(d)!.decision === 'approved' ? 'neutral' : 'bad'} label={decisionOn(d)!.decision === 'approved' ? 'Accepted ✓' : 'Rejected'} />}<span className="lk-muted">v{versions.find(x => x.id === d.version_id)?.number} · characters {d.start_offset}–{d.end_offset} · playbook v{state.playbooks.find(book=>book.id===d.playbook_version_id)?.number}{d.proposal_id ? state.proposals.some(p => p.id === d.proposal_id && p.local_playbook_id) ? ' · local review' : ' · prepared by agent' : ''}</span></div>
                 <blockquote>{d.quote}</blockquote>
                 <p>{d.explanation}</p>
                 {d.proposed_wording && <p className="lk-proposed"><strong>Proposed wording:</strong> {d.proposed_wording}</p>}
@@ -48,7 +94,7 @@ export function Review({ state, a, locket }: { state: LocketState; a: Row; locke
       </section>
       <section className="lk-panel">
         <div className="lk-panel-head"><h2>Record a finding on v{v?.number ?? '–'}</h2></div>
-        {!playbook ? <Empty>Activate a clause playbook in the Library first.</Empty> : !v?.text ? <Empty>The current version has no text to cite.</Empty> : canReview ? (
+        {!playbook ? <Empty>Activate a clause playbook in the Library first.</Empty> : !rules.length ? <Empty>The playbook has no rules for this agreement’s entity.</Empty> : !v?.text ? <Empty>The current version has no text to cite.</Empty> : canReview ? (
           <Form busy={busy} submit="Record finding" onSubmit={async (data, form) => {
             const quote = value(data, 'quote')
             const start = v.text.indexOf(quote)
@@ -67,7 +113,7 @@ export function Review({ state, a, locket }: { state: LocketState; a: Row; locke
         {rules.length > 0 && (
           <details className="lk-disclosure">
             <summary>Playbook v{playbook!.number} rules ({rules.length})</summary>
-            <ul className="lk-rules">{rules.map(r => <li key={r.key}><strong>{r.title}</strong><p>{r.preferred}</p>{r.alternatives.length > 0 && <small>Allowed alternatives: {r.alternatives.join(' / ')}</small>}<small>Exception authority: {r.authority}</small></li>)}</ul>
+            <ul className="lk-rules">{rules.map(r => <li key={r.key}><strong>{r.title}</strong><p>{r.preferred}</p>{r.alternatives.length > 0 && <small>Allowed alternatives: {r.alternatives.join(' / ')}</small>}{r.prohibited && <small>Prohibited wording: {r.prohibited.join(' / ')}</small>}<small>Exception authority: {r.authority}</small></li>)}</ul>
           </details>
         )}
       </section>
