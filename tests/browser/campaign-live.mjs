@@ -1,9 +1,8 @@
 // A fresh native Start installation; stop only the foreground process we own.
-import { mkdtemp,mkdir,rm,writeFile } from 'node:fs/promises'
-import { randomUUID } from 'node:crypto'
+import { mkdtemp,mkdir,rm } from 'node:fs/promises'
 import { join,resolve } from 'node:path'
 import { tmpdir,userInfo } from 'node:os'
-import { freshCopy,child,command,freePort,redact } from './runtime.mjs'
+import { freshCopy,child,command,freePort,redact,setupBrowser } from './runtime.mjs'
 const workspace=process.cwd(),specs=process.argv.slice(2)
 if(!specs.length)throw Error('Name the clause browser specs to run.')
 const parent=await mkdtemp(join(tmpdir(),'locket-campaign-live-')),root=join(parent,'installation'),evidence=resolve(process.env.LOCKET_BROWSER_OUTPUT||join(tmpdir(),'locket-campaign-live-evidence')),screenshots=join(evidence,'screenshots')
@@ -13,11 +12,7 @@ let runtime,failure
 try{
  await freshCopy(workspace,root)
  const port=await freePort()
- // The customer-site acceptance door needs the same ephemeral key in the
- // installation and its fixture website. Configure it through public setup.
- const clickwrapKey='synthetic-locket-'+randomUUID(),answers=join(root,'.acceptance-answers.json')
- await writeFile(answers,JSON.stringify({OWNER_EMAIL:'owner@example.test',CLICKWRAP_SIGNING_KEY:clickwrapKey}),{mode:0o600,flag:'wx'})
- try{await command(join(root,'node_modules/.bin/rer'),['setup','--answers','.acceptance-answers.json','--non-interactive','--port',String(port),'--no-queue'],root)}finally{await rm(answers,{force:true})}
+ const clickwrapKey=await setupBrowser(root,port)
  runtime=child(join(root,'node_modules/.bin/rer'),['dev','--foreground','--json','--port',String(port),'--no-queue'],root)
  let ready
  const deadline=Date.now()+600000

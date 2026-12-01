@@ -2,7 +2,7 @@ import { mkdtemp, mkdir, rm } from 'node:fs/promises'
 import { resolve, join } from 'node:path'
 import { tmpdir } from 'node:os'
 import { fileURLToPath } from 'node:url'
-import { freshCopy, freePort, command, startDev, stopDev, redact } from './runtime.mjs'
+import { child, freshCopy, freePort, setupBrowser, startDev, stopDev, redact } from './runtime.mjs'
 
 const workspace = resolve(fileURLToPath(new URL('../..', import.meta.url)))
 const evidence = resolve(process.env.LOCKET_BROWSER_OUTPUT || join(tmpdir(), 'locket-browser-evidence'))
@@ -17,10 +17,21 @@ try {
   await freshCopy(workspace, root)
   prepared = true
   const port = await freePort()
-  await command(join(root, 'node_modules/.bin/rer'), ['setup', '--owner-email', 'owner@example.test', '--non-interactive', '--port', String(port), '--no-queue'], root)
+  const clickwrapKey = await setupBrowser(root, port)
   runtime = await startDev(root, port)
-  const output = await command(join(workspace, 'node_modules/.bin/playwright'), ['test', '--config', join(workspace, 'tests/browser/playwright.config.ts'), '--workers=1'], workspace, { LOCKET_BASE_URL: runtime.origin, LOCKET_OPEN: runtime.entry, LOCKET_SCREENSHOTS: screenshots, LOCKET_BROWSER_OUTPUT: evidence })
-  console.log(redact(output))
+  const tests = child(join(workspace, 'node_modules/.bin/playwright'), [
+    'test', '--config', join(workspace, 'tests/browser/playwright.config.ts'), '--workers=1', ...process.argv.slice(2),
+  ], workspace, {
+    LOCKET_BASE_URL: runtime.origin,
+    LOCKET_OPEN: runtime.entry,
+    LOCKET_NOTICE_LIVE: '1',
+    CLICKWRAP_SIGNING_KEY: clickwrapKey,
+    LOCKET_SCREENSHOTS: screenshots,
+    LOCKET_BROWSER_OUTPUT: evidence,
+  })
+  const code = await tests.done
+  console.log(redact(tests.output()))
+  if (code !== 0) throw new Error(`Browser tests exited with status ${code}.`)
   console.log(`Real setup/dev and desktop/mobile UI journeys passed. Screenshots: ${screenshots}`)
 } catch (error) { failure = error } finally {
   try { if (prepared) await stopDev(root, runtime) } catch (error) { stopped = false; failure ||= error }

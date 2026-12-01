@@ -1,5 +1,6 @@
 import { spawn } from 'node:child_process'
-import { cp, mkdir } from 'node:fs/promises'
+import { randomUUID } from 'node:crypto'
+import { cp, mkdir, rm, writeFile } from 'node:fs/promises'
 import { execFileSync } from 'node:child_process'
 import { dirname, join } from 'node:path'
 import { createServer } from 'node:net'
@@ -27,6 +28,24 @@ export async function freePort() {
   const port = listener.address().port
   await new Promise((resolve, reject) => listener.close(error => error ? reject(error) : resolve()))
   return port
+}
+
+export async function setupBrowser(root, port) {
+  // The fixture customer website signs assertions with the installation's key.
+  const clickwrapKey = 'synthetic-locket-' + randomUUID()
+  const answers = join(root, '.acceptance-answers.json')
+  await writeFile(answers, JSON.stringify({
+    OWNER_EMAIL: 'owner@example.test',
+    CLICKWRAP_SIGNING_KEY: clickwrapKey,
+  }), { mode: 0o600, flag: 'wx' })
+  try {
+    await command(join(root, 'node_modules/.bin/rer'), [
+      'setup', '--answers', '.acceptance-answers.json', '--non-interactive', '--port', String(port), '--no-queue',
+    ], root)
+  } finally {
+    await rm(answers, { force: true })
+  }
+  return clickwrapKey
 }
 
 export function child(command, args, cwd, env = {}) {

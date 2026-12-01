@@ -6288,7 +6288,7 @@
       "executable": false
     },
     "tests/browser/campaign-live.mjs": {
-      "sha256": "bf1c49898d7af0687424175864c4a42c7e0244b5d2be56a2fab9d72284506ba4",
+      "sha256": "22185608909b6a453226535d0a3ba9c953f35a01acd342f8fb9fff9650fa9a05",
       "executable": false
     },
     "tests/browser/clause-library.spec.ts": {
@@ -6520,11 +6520,11 @@
       "executable": false
     },
     "tests/browser/run.mjs": {
-      "sha256": "f29297f3e49612395510b7add8045f5d6e2b9ae695cf08b418750591fc2522d8",
+      "sha256": "dc225c893799ef783128bfd702c5cea208b037dca7e012a93d6e6611f16896d7",
       "executable": false
     },
     "tests/browser/runtime.mjs": {
-      "sha256": "f0929574326d24f0758366a891e021aff20eebb0cd7967e0514fe2b229725b9c",
+      "sha256": "bc4d729c960ebd31e9b6a45dc9f6f6af31cc7c1df7f93855c48e952ab8f7f0de",
       "executable": false
     },
     "tests/browser/saved-views.spec.ts": {
