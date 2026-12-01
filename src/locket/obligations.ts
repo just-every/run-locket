@@ -204,9 +204,18 @@ type SignedObligationSource = { id: string; sha256: string; imported: number; ex
 /** The recorded return, or an original explicitly identified as signed on import. */
 async function signedObligationSource(c: Ctx, a: AgreementRow) {
   const imported = a.status === 'imported'
+  // The Ironclad archive uses the first document for imported history. For
+  // extraction, require that the reviewed row names it as the sole executed copy.
   const recorded = await c.db.prepare(`SELECT f.id, f.sha256, f.imported, e.id AS execution_id
     FROM lk_executions e JOIN lk_artifacts f ON f.id=e.signed_artifact_id AND f.agreement_id=e.agreement_id
     WHERE e.agreement_id=? AND e.imported=? AND (e.imported=1 OR e.status IN ('reconciled','accepted'))
+      AND (e.imported=0 OR e.provider<>'ironclad' OR EXISTS(
+        SELECT 1 FROM lk_import_batches b, json_each(b.preview, '$.rows') r
+        WHERE b.id=json_extract(f.provenance, '$.batch') AND b.kit='ironclad-records'
+          AND json_extract(r.value, '$.recordId')=f.source_id
+          AND lower(json_extract(r.value, '$.status')) IN ('signed','executed')
+          AND json_extract(r.value, '$.document.sha256')=f.sha256
+          AND json_array_length(r.value, '$.schedules')=0))
     ORDER BY e.recorded_at DESC, e.id DESC LIMIT 1`).bind(a.id, Number(imported)).first<SignedObligationSource>()
   if (recorded || !imported) return recorded
   return c.db.prepare(`SELECT id, sha256, imported, NULL AS execution_id FROM lk_artifacts

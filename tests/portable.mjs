@@ -8,6 +8,7 @@ import { resolve, join } from "node:path";
 import { tmpdir } from "node:os";
 import { createServer } from "node:net";
 import { randomUUID } from "node:crypto";
+import { PDFDocument } from "pdf-lib";
 const workspace = resolve("."),
   parent = await mkdtemp(join(tmpdir(), "locket-portable-")),
   children = new Set();
@@ -172,14 +173,22 @@ try {
   await running.cmd('template.decide', { versionId: tpl.versionId, decision: 'approve' })
   const created = await running.cmd('request.create', { title: 'Portable NDA', type: 'nda', party: { name: 'Portable Co', kind: 'partner' }, value: '1000', templateVersionId: tpl.versionId })
   const agreement = async () => (await state()).agreements.find(a => a.id === created.id)
+  const report = 'Supplier shall submit a monthly availability report by August 31, 2027.'
+  const insurance = 'Supplier must provide a certificate of insurance by 2027-08-31.'
+  const pages = [['NDA with Portable Co.', 'Obligations last 3 years.'], [report, insurance]]
+  const rendition = await PDFDocument.create()
+  for (const lines of pages) {
+    const page = rendition.addPage()
+    lines.forEach((line, index) => page.drawText(line, { x: 36, y: 780 - index * 20, size: 10 }))
+  }
   let a = await agreement()
-  await running.cmd('version.upload', { agreementId: a.id, version: a.version, kind: 'counterparty', file: file('markup.docx', docx(['NDA with Portable Co.', 'Obligations last 3 years.'])) })
+  await running.cmd('version.upload', { agreementId: a.id, version: a.version, kind: 'counterparty', file: file('markup.docx', docx(pages.flat())) })
   a = await agreement()
   await running.cmd('agreement.submit', { agreementId: a.id, version: a.version })
   a = await agreement()
   await running.cmd('approval.decide', { agreementId: a.id, version: a.version, versionId: a.current_version_id, kind: 'commercial', decision: 'approved' })
   a = await agreement()
-  await running.cmd('version.rendition', { agreementId: a.id, version: a.version, versionId: a.current_version_id, file: file('markup.pdf', pdf('NDA with Portable Co. Obligations last 3 years.')) })
+  await running.cmd('version.rendition', { agreementId: a.id, version: a.version, versionId: a.current_version_id, file: file('markup.pdf', await rendition.save()) })
   a = await agreement()
   await running.cmd('approval.decide', { agreementId: a.id, version: a.version, versionId: a.current_version_id, kind: 'commercial', decision: 'approved' })
   a = await agreement()
@@ -191,6 +200,13 @@ try {
   const execution = await running.cmd('execution.record', { agreementId: a.id, version: a.version, envelopeId: 'ENV-PORTABLE', executedOn: '2026-08-01', documentConfirmed: true, signers: [{ name: 'Pat', email: 'pat@portable.example' }], signed: file('signed.pdf', returned), certificate: file('Summary.pdf', pdf('Certificate')) })
   assert.equal(execution.status, 'reconciled', 'AGENT-006 clean text-PDF execution precedes archive export')
   assert.equal(execution.checks.find(check => check.check === 'text').ok, true)
+  const { ids: extractedIds } = await running.cmd('obligation.extract', { agreementId: a.id, version: (await agreement()).version })
+  const extracted = (await state()).obligations.filter(o => extractedIds.includes(o.id))
+  assert.equal(extracted.length, 2)
+  const reportId = extracted.find(o => o.description === report).id
+  const insuranceId = extracted.find(o => o.description === insurance).id
+  const ownerId = (await state()).actor.id
+  await running.cmd('obligation.update', { agreementId: a.id, obligationId: reportId, action: 'confirm', ownerId })
   for (const [key, value, quote] of [['end_date', '2028-08-01', 'Obligations last 3 years.'], ['notice_days', '45', 'NDA with Portable Co.']]) {
     const term = await running.cmd('term.propose', { agreementId: a.id, key, value, citation: { quote } })
     await running.cmd('term.decide', { agreementId: a.id, termId: term.id, decision: 'confirm' })
@@ -208,6 +224,11 @@ try {
   assert.ok(before.records.lk_notification_deliveries.some(n => n.status === 'suppressed'), 'NOTIFY-001 retains honest local suppression')
   assert.equal(before.records.lk_agreements.length, 2)
   assert.equal(before.records.lk_renewals.length, 1)
+  const portableReport = before.records.lk_obligations.find(o => o.id === reportId)
+  assert.deepEqual([portableReport.owner_id, portableReport.due_date, portableReport.recurrence, portableReport.status], [ownerId, '2027-08-31', 'monthly', 'confirmed'])
+  assert.deepEqual([JSON.parse(portableReport.citation).page, JSON.parse(portableReport.citation).quote], [2, report])
+  const portableInsurance = before.records.lk_obligations.find(o => o.id === insuranceId)
+  assert.deepEqual([portableInsurance.owner_id, portableInsurance.evidence, portableInsurance.status], ['', 'file', 'proposed'])
   const oldSession = running.sessionCookie()
   await running.close()
   running = null
@@ -222,6 +243,12 @@ try {
   const ids = rows => [...rows].sort((x, y) => String(x.id ?? x.operator_id ?? x.agreement_id).localeCompare(String(y.id ?? y.operator_id ?? y.agreement_id)))
   for (const table of Object.keys(before.records)) assert.deepEqual(ids(after.records[table]), ids(before.records[table]), `${table.startsWith('lk_notification') || table === 'lk_person_preferences' ? 'NOTIFY-001 ' : ''}${table} restored exactly`)
   assert.deepEqual(after.files.map(f => [f.id, f.sha256, f.base64]).sort(), before.files.map(f => [f.id, f.sha256, f.base64]).sort(), 'every file restored byte for byte')
+  const restored = await state()
+  assert.deepEqual(restored.ownerObligations.map(o => o.id), [reportId])
+  const restoredSource = JSON.parse(restored.obligations.find(o => o.id === insuranceId).citation)
+  const sourceFile = await running.request('/api/locket/files/' + restoredSource.artifactId)
+  assert.equal(sourceFile.headers.get('x-locket-sha256'), restoredSource.sourceSha256)
+  assert.deepEqual(Buffer.from(await sourceFile.arrayBuffer()), returned)
   // The restored owner continues work: the move-in journal still undoes, and new terms still compute.
   batch = (await (await running.request('/api/locket/state')).json()).imports.find(b => b.id === dry.batchId)
   await running.cmd('import.undo', { batchId: batch.id, version: batch.version, reason: 'Undo the restored move-in through its retained journal' })

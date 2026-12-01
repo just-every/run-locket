@@ -2,7 +2,8 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { PDFDocument } from 'pdf-lib'
 import { installation } from './harness.mjs'
-import { file, find, library, outForSignature, pdf, team } from './setup.mjs'
+import { docx, file, find, library, outForSignature, pdf, team } from './setup.mjs'
+import { entity } from '../fixtures/ironclad/archive.mjs'
 
 async function pagedPdf(pages) {
   const document = await PDFDocument.create()
@@ -31,7 +32,7 @@ test('OBL-001 extracts signed passages locally and schedules only the obligation
   const insurance = 'Supplier must provide a certificate of insurance by 2026-01-31.'
   const report = 'Supplier shall submit a performance report every 3 months, first due January 31, 2026.'
   const rejected = 'Supplier shall deliver the data inventory by 2026-01-31.'
-  const pending = 'Supplier must complete security training by January 31, 2026.'
+  const pending = 'Security training must be completed by January 31, 2026.'
   const signed = await pagedPdf([
     [delivery, insurance, 'Supplier may submit a catalog by January 31, 2026.'],
     [],
@@ -58,6 +59,12 @@ test('OBL-001 extracts signed passages locally and schedules only the obligation
   assert.equal(extracted.ids.length, 5)
   assert.deepEqual(await requester.command('obligation.extract', sourceInput, { commandId }), extracted)
   await requester.command('obligation.extract', sourceInput, { error: 'STALE' })
+  await owner.command('access.set', { ...await extractionInput(), operatorId: stranger.id, grant: 'grant' })
+  const sharedInput = await extractionInput()
+  const sharedCommandId = crypto.randomUUID()
+  assert.deepEqual(await stranger.command('obligation.extract', sharedInput, { commandId: sharedCommandId }), { ids: [], alreadyProposed: 5 })
+  await owner.command('access.set', { ...await extractionInput(), operatorId: stranger.id, grant: 'revoke' })
+  await stranger.command('obligation.extract', sharedInput, { commandId: sharedCommandId, error: 'NOT_FOUND' })
 
   const state = await owner.state()
   const rows = state.obligations.filter(o => o.agreement_id === id)
@@ -121,10 +128,10 @@ test('OBL-001 extracts signed passages locally and schedules only the obligation
 test('OBL-001 reads explicitly signed imports and leaves unreadable and unsigned files without proposals', async t => {
   const h = await installation()
   t.after(() => h.close())
-  async function importFile(sourceId, bytes, signed) {
+  async function importFile(sourceId, bytes, signed, filename = 'agreement.pdf') {
     const { id } = await h.owner.command('legacy.import', {
       title: sourceId, sourceSystem: 'Paper archive', sourceId, type: 'supplier', party: { name: 'Fixture Supplier', kind: 'supplier' },
-      signed, file: file('agreement.pdf', bytes),
+      signed, file: file(filename, bytes),
       text: 'Supplier shall deliver a different package by 2027-03-31.',
     })
     return { agreementId: id, version: (await find(h.owner, id)).version }
@@ -139,7 +146,46 @@ test('OBL-001 reads explicitly signed imports and leaves unreadable and unsigned
 
   const unsigned = await importFile('Unsigned archive', pdf('Supplier shall deliver equipment by 2027-02-28.'), false)
   await h.owner.command('obligation.extract', unsigned, { error: 'SIGNED_PDF' })
+  const nonPdf = await importFile('Signed Word archive', docx(['Supplier shall deliver equipment by 2027-02-28.']), true, 'agreement.docx')
+  await h.owner.command('obligation.extract', nonPdf, { error: 'SIGNED_PDF' })
   const unreadable = await importFile('Scanned archive', await pagedPdf([[]]), true)
   await h.owner.command('obligation.extract', unreadable, { error: 'UNREADABLE_PDF' })
   assert.deepEqual((await h.owner.state()).obligations.map(o => o.id), ids)
+})
+
+test('OBL-001 refuses ambiguous Ironclad originals and keeps signed proposals in their own installation', async t => {
+  const h = await installation()
+  t.after(() => h.close())
+  const other = await installation()
+  t.after(() => other.close())
+  const entityId = (await h.owner.command('entity.save', entity)).id
+  const records = [
+    { id: 'explicit', name: 'Explicit', status: 'signed' },
+    { id: 'archived', name: 'Archived', status: 'archived' },
+    { id: 'multiple', name: 'Multiple', status: 'executed' },
+  ].map(record => ({ ...record, recordType: 'Supplier agreement' }))
+  const files = ['explicit/one.pdf', 'archived/one.pdf', 'multiple/one.pdf', 'multiple/two.pdf'].map((path, index) => ({
+    path, base64: pdf(`Supplier shall deliver package ${index + 1} by 2027-03-31.`).toString('base64'),
+  }))
+  const { batchId, fingerprint } = await h.owner.command('import.preview', {
+    kit: 'ironclad-records', label: 'Supplier archive', manifest: file('records.json', JSON.stringify(records)), files, entityId,
+    mapping: { types: { 'Supplier agreement': 'supplier' }, properties: {} },
+  })
+  const batch = (await h.owner.state()).imports.find(row => row.id === batchId)
+  await h.owner.command('import.apply', { batchId, fingerprint, version: batch.version })
+  const input = async title => {
+    const agreement = (await h.owner.state()).agreements.find(row => row.title === title)
+    return { agreementId: agreement.id, version: agreement.version }
+  }
+  for (const title of ['Archived', 'Multiple']) await h.owner.command('obligation.extract', await input(title), { error: 'SIGNED_PDF' })
+  const explicit = await input('Explicit')
+  const { ids } = await h.owner.command('obligation.extract', explicit)
+  assert.equal(ids.length, 1)
+  const proposal = (await h.owner.state()).obligations.find(row => row.id === ids[0])
+  const source = JSON.parse(proposal.citation)
+  assert.equal(source.imported, true)
+  assert.equal(source.page, 1)
+  await other.owner.command('obligation.extract', explicit, { error: 'NOT_FOUND' })
+  assert.equal((await other.owner.request('/api/locket/files/' + source.artifactId)).status, 404)
+  assert.deepEqual((await other.owner.state()).obligations, [])
 })
