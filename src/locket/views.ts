@@ -16,7 +16,7 @@ import { outcomeReportState, outcomeArchiveTables } from './outcome-report'
 import { familyEvaluationApproved } from './family-evaluations'
 import { remediationState,remediationArchiveTables } from './remediation-records'
 import { renewalLifecycleState } from './renewal-lifecycle'
-import { renewalCalendarState } from './renewal-calendar'
+import { personalCalendarEvents, personalCalendarText, renewalCalendarState, verifiedSubscription } from './renewal-calendar'
 import { playbookRecommendationState } from './playbook-recommendations'
 import { selectScopedPlaybook } from './playbook-recommendation-analysis'
 import { reconciliationState } from './reconciliation-records'
@@ -24,7 +24,7 @@ import { canReadServiceSources,serviceLevelState } from './service-level-records
 import { familyAnalysisState } from './family-analysis-state'
 import { canReadBrief } from './renewal-briefs'
 import { ruleDraft } from './approval-rules'
-import { hiddenFields, repositoryPolicy, redactWorkspace, requireFullFields } from './repository-access'
+import { fullFieldsCheck, hiddenFields, repositoryPolicy, redactWorkspace, requireFullFields } from './repository-access'
 import { requestQueue } from './request-queue'
 import { intakeForms } from './intake-forms'
 import { intakeAudiences } from './intake-audiences'
@@ -34,7 +34,7 @@ import { reports } from './reports'
 // Read endpoints. Every read starts from the current session and filters
 // restricted agreements (and everything hanging off them) before returning.
 import type { Bindings } from '../auth.server'
-import { canSee, fullReaders, grantsFor, may, requireRole } from './access'
+import { activeOperatorSql, agreementAccessSql, canSee, fullReaders, grantsFor, may, requireRole } from './access'
 import { encodeBase64, readArtifactBytes } from './artifacts'
 import { diffLines } from './diff'
 import { fail, parse, type Actor } from './model'
@@ -51,8 +51,51 @@ import { obligationWorkspace } from './owner-obligations'
 import { counterpartySummaries } from './counterparty-summary'
 import { customFields } from './custom-fields'
 import { roleRevision } from './people'
+import { familyClearExpression } from './family-analysis-guard'
 
 const all = async <T = any>(db: D1Database, query: string, ...params: unknown[]) => (await db.prepare(query).bind(...params).all<T>()).results
+
+/** One snapshot binds the live subscription, access policy and source data. */
+export async function personalCalendarFeed(env: Bindings, key: string) {
+  const id = await verifiedSubscription(env, key)
+  const unavailable = () => fail('NOT_FOUND', 'This calendar subscription is unavailable.', 404)
+  if (!id) return unavailable()
+  const subscriber = await env.DB.prepare('SELECT operator_id AS id FROM lk_personal_calendars WHERE id=?').bind(id).first<{id: string}>()
+  if (!subscriber) return unavailable()
+  const access = agreementAccessSql(subscriber.id)
+  const fields = fullFieldsCheck(subscriber)
+  const entries = await all(env.DB, `WITH subscription AS (
+      SELECT 1 FROM lk_personal_calendars s JOIN oa_operators o ON o.id=s.operator_id
+      WHERE s.id=? AND o.id=? AND ${activeOperatorSql} AND ${fields.sql}
+    ), visible AS (
+      SELECT a.id, a.status, a.timezone, a.created_at FROM lk_agreements a
+      WHERE EXISTS(SELECT 1 FROM subscription) AND ${access.sql}
+    ), claim_sources AS (
+      SELECT obligation_id, sources FROM lk_service_level_claims
+      UNION ALL SELECT obligation_id, sources FROM lk_service_performance_claims
+    )
+    SELECT a.*,
+      (SELECT roll_notice_deadlines FROM lk_installation_settings WHERE id='installation') AS roll,
+      (SELECT json_group_array(json_object('id', t.id, 'agreement_id', t.agreement_id, 'key', t.key, 'value', t.value, 'status', t.status))
+        FROM lk_terms t WHERE t.agreement_id=a.id AND t.status='confirmed') AS terms,
+      (SELECT json_group_array(json_object('id', r.id, 'agreement_id', r.agreement_id, 'decisions', r.decisions, 'decision', r.decision,
+        'decided_by', r.decided_by, 'decided_at', r.decided_at, 'term_number', r.term_number, 'generation_id', r.generation_id,
+        'termination_date', r.termination_date, 'evergreen_lead_days', r.evergreen_lead_days))
+        FROM lk_renewals r WHERE r.agreement_id=a.id) AS renewals,
+      (SELECT json_group_array(json_object('id', n.id, 'renewal_id', n.renewal_id, 'status', n.status, 'term_number', n.term_number,
+        'generation_id', n.generation_id, 'sent_at', n.sent_at)) FROM lk_notices n WHERE n.agreement_id=a.id AND n.status='sent') AS notices,
+      (SELECT json_group_array(json_object('id', b.id, 'due_date', b.due_date))
+        FROM lk_obligations b WHERE b.agreement_id=a.id AND b.status='confirmed' AND b.due_date IS NOT NULL
+        AND NOT EXISTS(SELECT 1 FROM claim_sources claim, json_each(claim.sources) source
+          WHERE claim.obligation_id=b.id AND NOT EXISTS(SELECT 1 FROM visible WHERE id=json_extract(source.value,'$.id')))) AS obligations
+    FROM subscription LEFT JOIN visible a ON a.status IN ('executed','imported') AND ${familyClearExpression('a.id')}`,
+    id, subscriber.id, ...fields.params, ...access.params)
+  if (!entries.length) return unavailable()
+  const now = Date.now()
+  const events = entries.filter(row => row.id).flatMap(row => personalCalendarEvents(row,
+    JSON.parse(row.terms), JSON.parse(row.renewals), JSON.parse(row.notices), JSON.parse(row.obligations), now, row.roll === 1))
+  return personalCalendarText(events, env.AUTH_ORIGIN, now)
+}
 
 async function visibleIds(env: Bindings, actor: Actor) {
   const grants = await grantsFor(env, actor)

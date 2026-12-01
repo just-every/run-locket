@@ -3,7 +3,7 @@ import { fail, sql, type Sql } from './model'
 
 /** SQL form is shared by user commands and background dispatch claims. A new
  * family member, moved source or corrected confirmed term invalidates consent. */
-function familyClearExpression(agreementExpression:string):string {
+export function familyClearExpression(agreementExpression:string):string {
  return `NOT EXISTS (
   SELECT 1 FROM lk_family_analyses fa
   WHERE NOT EXISTS(SELECT 1 FROM lk_family_analyses newer WHERE newer.root_id=fa.root_id AND newer.revision>fa.revision)

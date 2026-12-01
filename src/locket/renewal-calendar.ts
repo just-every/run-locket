@@ -1,15 +1,15 @@
-// Real provider adapters. Tokens never join permission-scoped state; responses
-// are retained only after the provider acknowledges the exact current event.
+// Personal subscriptions and provider adapters share the current term projection.
+// Subscription links and provider tokens stay out of workspace state.
 import { observeOperation } from './connection-observations'
 import type { Bindings } from '../auth.server'
 import { agreementAccessSql, may, requireRole } from './access'
 import { guardSql, type Ctx, type Handler } from './commands'
 import { familyClear } from './family-analysis-guard'
 import { installationSettings } from './installation'
-import { lifecycle, endInstant } from './lifecycle'
+import { lifecycle, endInstant, type Lifecycle } from './lifecycle'
 import { fail, oneOf, sha256, sql, text, type Actor } from './model'
 import { notificationBatch, notificationCheck } from './notifications'
-import { hiddenFields } from './repository-access'
+import { fullFieldsCheck, hiddenFields, requireFullFields } from './repository-access'
 type Row={id:string;[key:string]:any}
 const rows=async(db:D1Database,query:string,...args:unknown[])=>(await db.prepare(query).bind(...args).all<Row>()).results
 const connect:Handler=async(c,p)=>{
@@ -19,21 +19,98 @@ const connect:Handler=async(c,p)=>{
  const prior=await c.db.prepare('SELECT id FROM lk_calendar_connections WHERE operator_id=? AND provider=? AND calendar_id=?').bind(c.actor.id,provider,calendar).first<{id:string}>(),id=prior?.id??crypto.randomUUID()
  return {allowed:['owner'],result:{id,provider,calendarId:calendar,status:'connected_not_synchronized'},writes:[sql('INSERT INTO lk_calendar_connections(id,operator_id,provider,calendar_id,token,last_error,created_at) VALUES(?,?,?,?,?,NULL,?) ON CONFLICT(operator_id,provider,calendar_id) DO UPDATE SET token=excluded.token,last_error=NULL,version=version+1',id,c.actor.id,provider,calendar,token,c.now),sql('DELETE FROM lk_connection_health WHERE id=?','calendar:'+id)],audit:[{action:'calendar.connect',summary:`Approved ${provider} calendar ${calendar} for deadlines from all agreements the owner can currently access.`}]}
 }
-export const renewalCalendarHandlers:Record<string,Handler>={'calendar.connect':connect}
+function signedInCalendarManagement(c: Ctx) {
+ if (!c.request || c.request.headers.has('authorization') || c.actor.agentAdmission)
+  fail('FORBIDDEN', 'Manage your calendar subscription from your signed-in workspace.', 403)
+}
+const enableSubscription: Handler = async c => {
+ signedInCalendarManagement(c)
+ await requireFullFields(c.db, c.actor)
+ return {
+  allowed: may.read, result: {},
+  checks: [fullFieldsCheck(c.actor)],
+  writes: [sql('INSERT INTO lk_personal_calendars(operator_id,id) VALUES(?,?) ON CONFLICT(operator_id) DO NOTHING', c.actor.id, crypto.randomUUID())],
+  audit: [{action: 'calendar.subscription.enable', summary: 'Enabled a personal deadline calendar.'}],
+ }
+}
+const revokeSubscription: Handler = async c => {
+ signedInCalendarManagement(c)
+ return {
+  allowed: may.read, result: {},
+  writes: [sql('DELETE FROM lk_personal_calendars WHERE operator_id=?', c.actor.id)],
+  audit: [{action: 'calendar.subscription.revoke', summary: 'Revoked a personal deadline calendar.'}],
+ }
+}
+export const renewalCalendarHandlers:Record<string,Handler>={
+ 'calendar.connect': connect,
+ 'preferences.calendar.enable': enableSubscription,
+ 'preferences.calendar.revoke': revokeSubscription,
+}
+export const personalCalendar = (db: D1Database, operatorId: string) =>
+ db.prepare('SELECT id FROM lk_personal_calendars WHERE operator_id=?').bind(operatorId).first<{id: string}>()
+
+async function calendarKey(env: Bindings) {
+ return crypto.subtle.importKey('raw', new TextEncoder().encode(env.SESSION_SECRET), {name: 'HMAC', hash: 'SHA-256'}, false, ['sign', 'verify'])
+}
+const calendarIdentity = (id: string) => new TextEncoder().encode('locket-personal-calendar:' + id)
+
+export async function calendarSubscriptionLink(env: Bindings, id: string) {
+ const signature = new Uint8Array(await crypto.subtle.sign('HMAC', await calendarKey(env), calendarIdentity(id)))
+ const proof = Array.from(signature, byte => byte.toString(16).padStart(2, '0')).join('')
+ const link = new URL('/api/locket/calendar/deadlines.ics', env.AUTH_ORIGIN)
+ link.searchParams.set('key', id + '.' + proof)
+ return link.href
+}
+export async function verifiedSubscription(env: Bindings, key: string) {
+ const match = /^([a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12})\.([a-f0-9]{64})$/.exec(key)
+ if (!match) return null
+ const [, id, proof] = match
+ const signature = Uint8Array.from(proof.match(/../g)!, pair => parseInt(pair, 16))
+ return await crypto.subtle.verify('HMAC', await calendarKey(env), signature, calendarIdentity(id)) ? id : null
+}
+
 export async function renewalCalendarState(db:D1Database,actor:Actor,ids:Set<string>) {
  const connections=await rows(db,'SELECT id,provider,calendar_id,last_error,created_at,token IS NOT NULL AS configured FROM lk_calendar_connections WHERE operator_id=?',actor.id)
  const events=(await rows(db,'SELECT e.* FROM lk_calendar_events e JOIN lk_calendar_connections c ON c.id=e.connection_id WHERE c.operator_id=?',actor.id)).filter(e=>ids.has(e.agreement_id))
- return {calendarConnections:connections,calendarEvents:events}
+ return {calendarConnections:connections,calendarEvents:events,personalCalendarEnabled:!!await personalCalendar(db,actor.id)}
 }
 interface Event {key:string;agreementId:string;at:number;zone:string;kind:string}
 export function currentCalendarEvents(a:Row,terms:Row[],renewals:Row[],notices:Row[],now:number,roll:boolean):Event[] {
- const c=lifecycle(a,terms,renewals,notices,now,roll)
+ return termCalendarEvents(a, lifecycle(a,terms,renewals,notices,now,roll))
+}
+function termCalendarEvents(a: Row, c: Lifecycle): Event[] {
  if(['expired','terminated','not_executed','terms_unconfirmed'].includes(c.status))return []
  const events:Event[]=[]
  if(c.deadline)events.push({key:`${a.id}:notice`,agreementId:a.id,at:c.deadline.at,zone:a.timezone,kind:'Notice deadline'})
  if(c.end)events.push({key:`${a.id}:end`,agreementId:a.id,at:endInstant(c.end,a.timezone),zone:a.timezone,kind:'Agreement end'})
  if(c.review)events.push({key:`${a.id}:review`,agreementId:a.id,at:c.review.dueAt,zone:a.timezone,kind:'Evergreen review'})
  return events
+}
+
+export function personalCalendarEvents(a: Row, terms: Row[], renewals: Row[], notices: Row[], obligations: {id: string; due_date: string}[], now: number, roll: boolean) {
+ const current = lifecycle(a, terms, renewals, notices, now, roll)
+ if (['expired', 'terminated', 'not_executed'].includes(current.status)) return []
+ const decided = current.chain.at(-1)?.decision
+ const events = termCalendarEvents(a, current).filter(event =>
+  event.kind === 'Agreement end' || (event.kind === 'Notice deadline' && !decided))
+ for (const obligation of obligations) {
+  events.push({key: `obligation:${obligation.id}`, agreementId: a.id, at: endInstant(obligation.due_date, a.timezone), zone: a.timezone, kind: 'Obligation due'})
+ }
+ return events
+}
+
+const icalTime = (at: number) => new Date(at).toISOString().slice(0, 19).replace(/[-:]/g, '') + 'Z'
+export function personalCalendarText(events: Event[], origin: string, now: number) {
+ const lines = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Locket//Personal Deadline Calendar//EN', 'X-WR-CALNAME:Locket deadlines']
+ const stamp = icalTime(now)
+ for (const event of events.sort((a, b) => a.at - b.at || a.key.localeCompare(b.key))) {
+  const link = new URL(`/app#agreement/${encodeURIComponent(event.agreementId)}/terms`, origin).href
+  lines.push('BEGIN:VEVENT', `UID:${encodeURIComponent(event.key)}@locket`, `DTSTAMP:${stamp}`, `DTSTART:${icalTime(event.at)}`,
+   `DTEND:${icalTime(event.at + 60000)}`, `SUMMARY:${event.kind}`, `URL:${link}`, 'END:VEVENT')
+ }
+ lines.push('END:VCALENDAR')
+ // These lines are ASCII (URLs and identifiers are percent-encoded).
+ return lines.map(line => line.slice(0, 75) + (line.slice(75).match(/.{1,74}/g) ?? []).map(chunk => '\r\n ' + chunk).join('')).join('\r\n') + '\r\n'
 }
 function base(c:Row) {
  return c.provider==='google' ? `https://www.googleapis.com/calendar/v3/calendars/${encodeURIComponent(c.calendar_id)}/events` : `https://graph.microsoft.com/v1.0/me/calendars/${encodeURIComponent(c.calendar_id)}/events`

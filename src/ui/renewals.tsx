@@ -1,4 +1,4 @@
-import { RenewalCalendars, RenewalHistory } from './renewal-history'
+import { PersonalDeadlineCalendar, RenewalCalendars, RenewalHistory } from './renewal-history'
 import { FamilyBlock } from './family-analysis'
 import { RenewalBrief } from './renewal-brief'
 import { NoticeAgentSource } from './notice-agent'
@@ -24,6 +24,7 @@ export function Renewals({ state, locket }: { state: LocketState; locket: Locket
       <div className="lk-titlebar"><div><h1>Renewals</h1><a href="#obligations">My obligations</a><p className="lk-muted">Notice deadlines from confirmed terms, decisions, and notices approved and sent. A prepared or approved notice is not a sent notice.</p></div></div>
       <DeadlineReminderSettings state={state} locket={locket} />
       <BulkReminders state={state} locket={locket} />
+      <PersonalDeadlineCalendar state={state} locket={locket} />
       <RenewalCalendars state={state} locket={locket} />
       {state.agreements.filter(a=>state.portfolio.lifecycle[a.id]?.renewalType==='evergreen').map(a=><RenewalHistory key={a.id} state={state} a={a} locket={locket}/>)}
       {renewals.length === 0 ? <section className="lk-panel"><Empty>No renewals yet. Confirm an end date and notice period on an executed agreement.</Empty></section> : (

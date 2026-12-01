@@ -21,6 +21,9 @@ export async function currentActor(request: Request, env: Bindings): Promise<Act
 /** The role SQL computes for an operator id: the native owner is always owner. */
 export const roleSql = `(SELECT CASE WHEN o.role='owner' THEN 'owner' ELSE COALESCE((SELECT r.role FROM lk_roles r WHERE r.operator_id=o.id),'viewer') END FROM oa_operators o WHERE o.id=?)`
 
+/** Current operator authority independent of a particular signed-in session. Uses alias o. */
+export const activeOperatorSql = `o.status='active' AND (o.role='owner' OR NOT EXISTS(SELECT 1 FROM lk_workforce_users WHERE id=o.id) OR EXISTS(SELECT 1 FROM lk_workforce_settings w JOIN oa_operators owner ON owner.id=w.approved_by WHERE w.enabled=1 AND owner.status='active' AND owner.role='owner' AND owner.version=w.owner_version))`
+
 /** Scalar SQL: the actor's session is still current and their current role is allowed. */
 export function authority(actor: Actor, allowed: readonly Role[]): Sql {
   if (actor.agentAdmission) {
@@ -37,7 +40,7 @@ export function authority(actor: Actor, allowed: readonly Role[]): Sql {
       actor.id, actor.operatorVersion, admission.envelope, actor.id, ...allowed, admission.envelope, admission.localRevision, Date.now(), admission.consent, admission.agent.id, admission.agent.id, actor.id)
   }
   return sql(
-    `EXISTS(SELECT 1 FROM oa_sessions s JOIN oa_operators o ON o.id=s.operator_id WHERE s.id=? AND o.id=? AND o.status='active' AND s.operator_version=o.version AND s.revoked_at IS NULL AND s.expires_at>? AND (o.role='owner' OR NOT EXISTS(SELECT 1 FROM lk_workforce_users WHERE id=o.id) OR EXISTS(SELECT 1 FROM lk_workforce_settings w JOIN oa_operators owner ON owner.id=w.approved_by WHERE w.enabled=1 AND owner.status='active' AND owner.role='owner' AND owner.version=w.owner_version))) AND ${roleSql} IN (${allowed.map(() => '?').join(',')})`,
+    `EXISTS(SELECT 1 FROM oa_sessions s JOIN oa_operators o ON o.id=s.operator_id WHERE s.id=? AND o.id=? AND ${activeOperatorSql} AND s.operator_version=o.version AND s.revoked_at IS NULL AND s.expires_at>?) AND ${roleSql} IN (${allowed.map(() => '?').join(',')})`,
     actor.sessionId,
     actor.id,
     Date.now(),
