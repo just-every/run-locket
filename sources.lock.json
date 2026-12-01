@@ -6004,7 +6004,7 @@
       "executable": false
     },
     "tests/api/family-conflict-fixture.mjs": {
-      "sha256": "d7c8eb1d220430b58b971e27df1f6329bd8ddf398d42e538a1fb8ecb14acd1fb",
+      "sha256": "45d472af93a875d7c84354a1bbeb62a85823eed506c7860cd4e3a12c04829216",
       "executable": false
     },
     "tests/api/family-fixture.mjs": {
@@ -6628,7 +6628,7 @@
       "executable": false
     },
     "tests/portable.mjs": {
-      "sha256": "85f588094bec79cef5cb4617fbc7a0735124ff8b6d0c3445a81c492c41a5fda9",
+      "sha256": "02631f1bab4eed370b9f7dac742d77274dd9dc259f554b4ca0d7678f74c603f2",
       "executable": false
     },
     "tests/runtime.mjs": {

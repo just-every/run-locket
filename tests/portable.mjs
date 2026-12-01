@@ -205,9 +205,9 @@ async function start(root, p) {
     throw error;
   }
 }
-async function addSaltmarshRequest(runtime, fieldId, templateVersionId, title, value, lane) {
+async function addSaltmarshRequest(runtime, { fieldId, templateVersionId, entityId }, title, value, lane) {
   return runtime.cmd('request.create', {
-    title, type: 'supplier', value, templateVersionId,
+    title, type: 'supplier', value, templateVersionId, entityId,
     party: { name: 'Maine Gear Supply', kind: 'supplier' },
     customValues: { [fieldId]: lane },
   })
@@ -394,6 +394,18 @@ try {
   const reviewFinding = key => reviewFindings.find(p => JSON.parse(p.payload).findings[0].clauseKey === key)
   const accepted = await running.cmd('review.decide', { agreementId: reviewDraft.id, proposalId: reviewFinding('liability').id,
     decision: 'accept', proposedWording: 'Liability is capped at fees paid.', reason: 'Retain the reviewer’s wording.' })
+  // Email can open a draft before the installation requires an entity choice.
+  const forwarded = {
+    from: 'owner@example.test', senderVerified: true, messageId: '<forwarded@portable.example.test>',
+    subject: 'Portable contract', text: 'Retain the proposal and both original files.',
+    attachments: [file('original.docx', docx(['Forwarded contract'])), file('schedule.pdf', pdf('Forwarded schedule'))],
+  }
+  await sourceRelay(forwarded)
+  await sourceRelay({
+    from: 'unknown@portable.example.test', senderVerified: true, messageId: '<unknown@portable.example.test>',
+    subject: 'Portable held email', text: 'Retain the queue entry and original file.',
+    attachments: [file('held.pdf', pdf('Held request'))],
+  })
   const { id: entityId } = await running.cmd('entity.save', entity)
   const draftBytes = supplierDocx()
   const draftFile = file('supplier.docx', draftBytes)
@@ -425,17 +437,6 @@ try {
   const corrected = await running.cmd('pdf.ocr.correct', {
     ...binding, revision: reading.revision, line: 0, previous: machine, text: 'Aurora escrow', reason: 'Checked the scan.',
   })
-  const forwarded = {
-    from: 'owner@example.test', senderVerified: true, messageId: '<forwarded@portable.example.test>',
-    subject: 'Portable contract', text: 'Retain the proposal and both original files.',
-    attachments: [file('original.docx', docx(['Forwarded contract'])), file('schedule.pdf', pdf('Forwarded schedule'))],
-  }
-  await sourceRelay(forwarded)
-  await sourceRelay({
-    from: 'unknown@portable.example.test', senderVerified: true, messageId: '<unknown@portable.example.test>',
-    subject: 'Portable held email', text: 'Retain the queue entry and original file.',
-    attachments: [file('held.pdf', pdf('Held request'))],
-  })
   await running.cmd('preferences.calendar.enable', {})
   const subscriptionPath = '/api/locket/calendar/subscription'
   const subscription = await running.request(subscriptionPath)
@@ -443,7 +444,7 @@ try {
   const calendar = new URL((await subscription.json()).url)
   const calendarPath = calendar.pathname + calendar.search
   assert.equal((await running.request(calendarPath, 'GET', undefined, '')).status, 200)
-  const family = await familyConflictFixture({ command: running.cmd, state })
+  const family = await familyConflictFixture({ command: running.cmd, state }, { entityId })
   const review = await running.cmd('family.analysis.prepare', { agreementId: family.master.id, mode: 'recorded_notice' })
   const field = await running.cmd('field.save', await exampleJson('delivery-route.json'))
   const definition = await exampleJson('wholesale-form.json')
@@ -455,7 +456,7 @@ try {
   const title = 'Kauri Street Café agreement'
   const route = 'North Shore'
   const bakery = await running.cmd('request.create', {
-    title, type: 'customer', party: { name: 'Kauri Street Café', kind: 'customer' },
+    title, type: 'customer', entityId, party: { name: 'Kauri Street Café', kind: 'customer' },
     formVersionId: published.versionId, customValues: { [field.id]: route },
   })
   const column = `custom:${field.id}`
@@ -465,20 +466,21 @@ try {
   })
   const { id: fieldId } = await running.cmd('field.save', saltmarsh.field)
   const { versionId: templateVersionId } = await running.cmd('template.create', saltmarsh.template)
+  const saltmarshRequest = { fieldId, templateVersionId, entityId }
   await running.cmd('template.decide', { versionId: templateVersionId, decision: 'approve' })
   await running.cmd('request.create', {
-    title: 'Missing lane', type: 'supplier', templateVersionId,
+    title: 'Missing lane', type: 'supplier', templateVersionId, entityId,
     party: { name: 'Maine Gear Supply', kind: 'supplier' },
   }, 'FIELDS')
-  const { id: oldId } = await addSaltmarshRequest(running, fieldId, templateVersionId, 'Previous purchase', '25000', 'Standard cartons')
+  const { id: oldId } = await addSaltmarshRequest(running, saltmarshRequest, 'Previous purchase', '25000', 'Standard cartons')
   const { version: policyVersion } = await running.cmd('approval.rules.save', { version: 0, rules: [{ ...saltmarsh.approvalRule, approverId: ownerId }] })
   for (const [value, matches] of [['24999.99', 0], ['25000', 1]]) {
     const { steps } = await running.cmd('approval.rules.preview', { version: policyVersion, sample: { type: 'supplier', value, risk: 'unknown', dataProcessing: false, findingKeys: [] } })
     assert.equal(steps.length, matches)
   }
   await running.cmd('approval.rules.publish', { version: policyVersion })
-  const { id: belowId } = await addSaltmarshRequest(running, fieldId, templateVersionId, 'Tent restock', '24999.99', 'Standard cartons')
-  const { id: matchingId } = await addSaltmarshRequest(running, fieldId, templateVersionId, 'Paddle restock', '25000', 'Oversize freight')
+  const { id: belowId } = await addSaltmarshRequest(running, saltmarshRequest, 'Tent restock', '24999.99', 'Standard cartons')
+  const { id: matchingId } = await addSaltmarshRequest(running, saltmarshRequest, 'Paddle restock', '25000', 'Oversize freight')
   const fieldKey = `custom:${fieldId}`
   const { id: viewId } = await running.cmd('view.save', {
     name: 'Dock appointments', sharedRoles: [],
@@ -646,7 +648,7 @@ try {
   })
   checkAppArchive(beforeUpgrade, upgraded)
   await checkSaltmarsh(running, adapted)
-  const { id: restoredRequest } = await addSaltmarshRequest(running, fieldId, templateVersionId, 'New purchase after restore', '25000', 'Direct to customer')
+  const { id: restoredRequest } = await addSaltmarshRequest(running, saltmarshRequest, 'New purchase after restore', '25000', 'Direct to customer')
   assert.equal((await state()).routes[restoredRequest][0].label, saltmarsh.approvalRule.name, 'New requests use the restored publication')
   // The restored owner continues work: the move-in journal still undoes, and new terms still compute.
   batch = (await (await running.request('/api/locket/state')).json()).imports.find(b => b.id === dry.batchId)
