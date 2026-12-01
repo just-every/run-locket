@@ -109,7 +109,8 @@ export async function executeApproval(rt: Runtime, id: string, saved: SavedAppro
   if (result.outcome === 'done') result.receipt = { id: crypto.randomUUID(), decision_id: saved.decision_id, approval_id: id, prepared_by: preparedBy(saved.principal), approved_by: by }
   result.execution_id = row.id
   const state = result.outcome === 'done' ? 'executed' : 'refused'
-  const stored = await retire(rt.options.db, result)
+  // Resource retries always reread native content under current authority.
+  const stored = await retire(rt.options.db, saved.tool === 'resources/read' ? { ...result, result: undefined } : result)
   // Keep the recorded outcome durable before attempting the final audit write.
   await rt.options.db.batch([
     rt.options.db.prepare(`UPDATE agent_door_approvals SET state=?,result=${stored.sql} WHERE id=? AND json_extract(saved,'$.tombstone') IS NULL`).bind(state, stored.value, id),

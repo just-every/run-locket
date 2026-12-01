@@ -54,6 +54,14 @@ export async function agreementResourceJourney({ mcpAsOwner, mcpAsViewer, owner,
   assert.equal(created.result?.isError, false)
   const uri = agreementLink(created.result)
   const { id, reference } = created.result.structuredContent
+  const { id: unrelatedId } = await owner.command('request.create', {
+    title: 'Unrelated restricted request', type: 'supplier', party: { name: 'Other Supplier', kind: 'supplier' }, restricted: true,
+  })
+  const restrictedViews = async agreementId => {
+    const response = await owner.request(`/api/locket/audit?agreement=${agreementId}&action=agreement.view`)
+    assert.equal(response.status, 200)
+    return (await response.json()).rows
+  }
   const read = async (mcp, uri) => {
     const { status, body } = await mcp('resources/read', { uri })
     assert.equal(status, 200)
@@ -64,7 +72,15 @@ export async function agreementResourceJourney({ mcpAsOwner, mcpAsViewer, owner,
     assert.equal(content.mimeType, 'application/json')
     return { record: JSON.parse(content.text), meta: content._meta }
   }
+  const unrelatedBefore = await restrictedViews(unrelatedId)
+  const targetBefore = await restrictedViews(id)
   const readback = (await read(mcpAsOwner, uri)).record
+  const missingAsOwner = await mcpAsOwner('resources/read', { uri: `locket://agreements/${randomUUID()}` })
+  assert.equal(missingAsOwner.body.error?.data?.code, 'resource_unavailable')
+  assert.deepEqual(await restrictedViews(unrelatedId), unrelatedBefore)
+  const targetReads = await restrictedViews(id)
+  assert.equal(targetReads.length, targetBefore.length + 1)
+  assert.ok(targetReads.some(row => row.summary === 'Read restricted agreement through an agent resource.' && row.actor_name.includes(' for ')))
   const ownerAgreement = (await owner.state()).agreements.find(row => row.id === id)
   assert.deepEqual(readback, ownerAgreement)
   assert.deepEqual([readback.id, readback.reference, readback.title, readback.status], [id, reference, title, 'draft'])
@@ -107,4 +123,12 @@ export async function agreementResourceJourney({ mcpAsOwner, mcpAsViewer, owner,
   const masked = (await read(mcpAsViewer, versionUri)).record
   assert.equal(masked.text, null)
   assert.deepEqual(masked, viewerState.versions.find(row => row.id === versionId))
+
+  const auditResponse = await owner.request('/agents/api/audit')
+  assert.equal(auditResponse.status, 200)
+  const { rows } = await auditResponse.json()
+  assert.ok(rows.some(row => row.tool === 'resources/read' && row.resource === versionUri && row.sponsor.id === viewer.id && row.outcome === 'done'))
+  assert.ok(rows.some(row => row.tool === 'resources/read' && row.resource === versionUri && row.sponsor.id === viewer.id && row.code === 'resource_unavailable'))
+  assert.ok(!JSON.stringify(rows).includes(text))
+  return { id, uri }
 }

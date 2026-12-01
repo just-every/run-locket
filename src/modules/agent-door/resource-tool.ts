@@ -46,6 +46,7 @@ export function resourceTool(rt: Runtime, uri: string): ToolDefinition | undefin
       await consentFence(ctx)
       if (!contents) throw new ToolRefusal('resource_unavailable')
       if (current?.snapshot !== snapshot) throw new ToolRefusal('resource_changed')
+      await record?.recordRead?.()
       return { result: { contents } }
     },
   }

@@ -1,5 +1,6 @@
 import type { Bindings } from '../auth.server'
-import { state } from '../locket/views'
+import { recordReads } from '../locket/audit'
+import { agreementResource } from '../locket/views'
 import { ToolRefusal, type ResourceDefinition } from '../modules/agent-door/index.ts'
 import { agentActor, nativeCall } from './native'
 import { classification } from './records'
@@ -21,9 +22,15 @@ export function resources(env: Bindings): ResourceDefinition[] {
         if (!id || /[/?#]/.test(id)) return null
         try {
           const actor = await agentActor(env, { ...ctx, operationId: ctx.operationId ?? crypto.randomUUID(), approvers: [] })
-          const workspace = await nativeCall(() => state(env, actor))
-          const row = workspace[kind].find(row => row.id === id)
-          return row ? { json: row, untrusted: true } : null
+          const row = await nativeCall(() => agreementResource(env, actor, kind, id))
+          if (!row) return null
+          const agreementId = row.restrictedAgreementId
+          return {
+            json: row.json, untrusted: true,
+            ...(agreementId ? { recordRead: () => nativeCall(() => recordReads(env, actor, [{
+              action: 'agreement.view', agreementId, summary: 'Read restricted agreement through an agent resource.',
+            }])) } : {}),
+          }
         } catch (error) {
           if (error instanceof ToolRefusal) return null
           throw error

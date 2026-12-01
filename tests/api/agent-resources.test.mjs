@@ -32,19 +32,65 @@ test('BASE-AGENT-003 follows agreement links with the current sponsor’s record
   const { policy } = await policyEnvelope(context, autonomousPolicy())
   assert.equal((await h.request('/api/rer/agent-policy', { method: 'POST', body: { policy } })).status, 200)
 
-  async function agent(person, scope) {
-    const bearer = await accessToken({ ...context, person, agentId: randomUUID(), consent: randomUUID() }, { scope })
+  async function agent(person, claims, version = '2025-11-25') {
+    const bearer = await accessToken({ ...context, person, agentId: randomUUID(), consent: randomUUID() }, claims)
     return async (method, params = {}) => {
-      const response = await h.request('/mcp', { method: 'POST', headers: {
-        Authorization: `Bearer ${bearer}`, 'MCP-Protocol-Version': '2025-11-25',
-      }, body: { jsonrpc: '2.0', id: 1, method, params } })
+      const headers = { Authorization: `Bearer ${bearer}`, 'MCP-Protocol-Version': version }
+      const body = { jsonrpc: '2.0', id: 1, method, params }
+      if (version === '2026-07-28') {
+        headers['Mcp-Method'] = method
+        if (method === 'resources/read') headers['Mcp-Name'] = params.uri
+        body.params = { ...params, _meta: { 'io.modelcontextprotocol/protocolVersion': version } }
+      }
+      const response = await h.request('/mcp', { method: 'POST', headers, body })
       return { status: response.status, body: await response.json() }
     }
   }
 
-  await agreementResourceJourney({
-    mcpAsOwner: await agent(owner, 'locket:read locket:write'),
-    mcpAsViewer: await agent(colleague, 'locket:read'),
+  const mcpAsViewer = await agent(colleague, { scope: 'locket:read' }, '2026-07-28')
+  const { id, uri } = await agreementResourceJourney({
+    mcpAsOwner: await agent(owner, { scope: 'locket:read locket:write' }),
+    mcpAsViewer,
     owner: h.owner, viewer,
   })
+
+  const foreign = await agent(owner, { aud: 'https://other-installation.example.test/mcp', scope: 'locket:read' })
+  assert.equal((await foreign('resources/read', { uri })).status, 401)
+  const writeOnly = await agent(owner, { scope: 'locket:write' })
+  assert.equal((await writeOnly('resources/read', { uri })).status, 403)
+
+  const held = autonomousPolicy()
+  held.rules.push(
+    { id: 'standard', class: 'standard', do: 'approval', approver: ['sponsor'], wait: 'PT1H' },
+    { id: 'sensitive', class: 'sensitive', do: 'approval', approver: ['role:owner'], wait: 'PT1H' },
+  )
+  const { policy: approvalPolicy } = await policyEnvelope(context, held, { revision: 2, seq: 2 })
+  assert.equal((await h.request('/api/rer/agent-policy', { method: 'POST', body: { policy: approvalPolicy } })).status, 200)
+  const { body: pending } = await mcpAsViewer('resources/read', { uri })
+  assert.equal(pending.error?.data?.code, 'approval_required')
+  const { approval, requestState } = pending.error.data
+  const approvalPath = `/agents/api/approvals/${approval.id}`
+  const review = await viewerSession.request(approvalPath)
+  assert.equal(review.status, 200)
+  const { revision, summary_sha256 } = (await review.json()).approval
+  const approved = await viewerSession.request(`${approvalPath}/approve`, { method: 'POST', body: { revision, summary_sha256 } })
+  assert.equal(approved.status, 200)
+  assert.equal((await approved.json()).approval.state, 'executed')
+  const stored = await h.db.prepare('SELECT result FROM agent_door_approvals WHERE id=?').bind(approval.id).first()
+  assert.equal(JSON.parse(stored.result).result, undefined)
+  const { body: allowed } = await mcpAsViewer('resources/read', { uri, requestState })
+  assert.equal(JSON.parse(allowed.result.contents[0].text).id, id)
+
+  const record = (await h.owner.state()).agreements.find(row => row.id === id)
+  const sensitiveTitle = 'Supplier case 12-3456789'
+  await h.owner.command('request.update', { agreementId: id, version: record.version, title: sensitiveTitle })
+  const { body: changed } = await mcpAsViewer('resources/read', { uri, requestState })
+  assert.equal(changed.error?.data?.code, 'approval_evidence_changed')
+  assert.equal(changed.result, undefined)
+  assert.ok(!JSON.stringify(changed).includes(sensitiveTitle))
+
+  await h.owner.command('access.set', { agreementId: id, operatorId: viewer.id, grant: 'revoke' })
+  const revoked = await mcpAsViewer('resources/read', { uri, requestState })
+  const missing = await mcpAsViewer('resources/read', { uri: `locket://agreements/${randomUUID()}` })
+  assert.deepEqual(revoked, missing)
 })

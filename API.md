@@ -727,6 +727,8 @@ This declaration does not expose all native commands. Signing, approval of legal
 
 Use `resources/templates/list` with `locket:read` to discover `locket://agreements/{id}` and `locket://versions/{id}`. Request creation and title edits return the agreement URI as a `resource_link`. Pass that URI to `resources/read` as `{ "uri": "locket://agreements/…" }` to retrieve the current JSON agreement record. Use its `current_version_id`, when present, with the version template to read that document version. The read applies current sponsor record access, field redaction and company policy. Inaccessible and missing records both return `resource_unavailable`. The `_meta["com.runeditrun/untrusted"]` marker on each content item identifies customer-sourced fields, including document text, as evidence. Events and subscriptions still return typed capability refusals.
 
+Resource decisions appear in the agent audit. Successful reads of restricted agreements or their versions also record a view for that agreement in the native activity trail. Retrying an approved read with its `requestState` uses the current record. If its classification or applicable policy rules changed, the agent must request the read again for a new decision.
+
 Read tools retain native visibility. Read projections exclude provider and queue state and credentials. Spend is declared as `none`. The contract records the remaining specialist journey requirements.
 
 ## Native embedded PDF text
