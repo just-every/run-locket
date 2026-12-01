@@ -273,6 +273,7 @@ export async function exportArchive(env: Bindings, actor: Actor) {
   records.lk_execution_followups=(records.lk_execution_followups as any[]).map(row=>({...row,actor:JSON.stringify({...JSON.parse(row.actor),sessionId:''}),status:row.status==='waiting'?'cancelled':row.status}))
   records.lk_execution_retrievals=(records.lk_execution_retrievals as any[]).map(row=>({...row,actor:JSON.stringify({...JSON.parse(row.actor),sessionId:''}),status:['waiting','retrying','retrieving'].includes(row.status)?'cancelled':row.status,lease_until:null}))
   records.lk_calendar_connections=await all(db,'SELECT id,operator_id,provider,calendar_id,last_error,created_at,version FROM lk_calendar_connections')
+  records.lk_lifecycle_webhook_deliveries=await all(db,'SELECT * FROM lk_lifecycle_webhook_deliveries')
   const files = []
   for (const a of await all(db, 'SELECT * FROM lk_artifacts ORDER BY uploaded_at')) files.push({ ...a, base64: encodeBase64(await readArtifactBytes(db, a.id)) })
   // Original source exports, orphan files and API responses are custody too,
@@ -282,5 +283,6 @@ export async function exportArchive(env: Bindings, actor: Actor) {
     const originals = await readD1ImportOriginals(batch.job_id, importContext({env,db,actor,now:Date.now(),commandId:crypto.randomUUID()}, batch.id, batch.kit))
     importJournal.push({batchId:batch.id,kit:batch.kit,jobId:batch.job_id,originals})
   }
-  return { format: 'locket-archive/1', exportedAt: new Date().toISOString(), records, files, importJournal }
+  return { format: 'locket-archive/1', exportedAt: new Date().toISOString(), records, files, importJournal,
+    exclusions: { lk_lifecycle_webhook: 'Installation-local destination and consent. Authorize a new endpoint after restore.' } }
 }

@@ -213,6 +213,9 @@ try {
   const webhooks = (await state()).lifecycleWebhooks
   assert.equal(webhooks.endpoint, endpoint)
   assert.ok(webhooks.deliveries.length > 0, 'INT-002 creates deliveries in the source installation')
+  assert.ok(before.records.lk_lifecycle_webhook_deliveries.some(d => ['queued', 'retrying'].includes(d.status)), 'INT-002 source has unsent deliveries')
+  assert.ok(before.exclusions.lk_lifecycle_webhook)
+  assert.equal(before.records.lk_lifecycle_webhook, undefined)
   const oldSession = running.sessionCookie()
   await running.close()
   running = null
@@ -225,11 +228,14 @@ try {
   assert.equal((await running.request('/api/locket/state', 'GET', undefined, oldSession)).status, 401, 'restored operator evidence does not restore the source session')
   const restoredWebhooks = (await state()).lifecycleWebhooks
   assert.equal(restoredWebhooks.endpoint, null, 'INT-002 requires fresh webhook consent after restore')
-  assert.deepEqual(restoredWebhooks.deliveries, [], 'INT-002 does not restore outbound deliveries')
+  assert.deepEqual(restoredWebhooks.deliveries.map(d => d.id).sort(), webhooks.deliveries.map(d => d.id).sort(), 'INT-002 retains delivery history')
+  assert.ok(restoredWebhooks.deliveries.every(d => !['queued', 'retrying', 'sending'].includes(d.status)), 'INT-002 restored history cannot dispatch')
   const after = await (await running.request('/api/locket/export')).json()
   const ids = rows => [...rows].sort((x, y) => String(x.id ?? x.operator_id ?? x.agreement_id).localeCompare(String(y.id ?? y.operator_id ?? y.agreement_id)))
   for (const table of Object.keys(before.records)) assert.deepEqual(ids(after.records[table]), ids(before.records[table]), `${table.startsWith('lk_notification') || table === 'lk_person_preferences' ? 'NOTIFY-001 ' : ''}${table} restored exactly`)
   assert.deepEqual(after.files.map(f => [f.id, f.sha256, f.base64]).sort(), before.files.map(f => [f.id, f.sha256, f.base64]).sort(), 'every file restored byte for byte')
+  await running.cmd('connection.lifecycle-webhook', { endpoint, enabled: true, revision: restoredWebhooks.revision, consent: true })
+  assert.ok((await state()).lifecycleWebhooks.deliveries.every(d => !['queued', 'retrying', 'sending'].includes(d.status)), 'INT-002 fresh consent does not revive source deliveries')
   // The restored owner continues work: the move-in journal still undoes, and new terms still compute.
   batch = (await (await running.request('/api/locket/state')).json()).imports.find(b => b.id === dry.batchId)
   await running.cmd('import.undo', { batchId: batch.id, version: batch.version, reason: 'Undo the restored move-in through its retained journal' })

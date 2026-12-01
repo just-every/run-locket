@@ -48,7 +48,7 @@ function LifecycleWebhooks({config,locket}:{config:NonNullable<LocketState['life
    <p><strong>{event.kind}</strong> · {words(event.status)} · {when(event.occurred_at)}</p>
    <p>Event ID <code>{event.id}</code> · <a href={'#agreement/'+event.agreement_id}>View agreement</a></p>
    {event.next_attempt_at&&event.status==='retrying'&&<p>Next attempt {when(event.next_attempt_at)}</p>}
-   {event.cancellation&&<p>{event.cancellation==='access_changed'?'Agreement access changed.':'Webhook configuration changed.'}</p>}
+   {event.cancellation&&<p>{event.cancellation==='access_changed'?'Agreement access changed.':event.cancellation==='restored_without_consent'?'Delivery ended when the installation was restored.':'Webhook configuration changed.'}</p>}
    {event.history.length>0&&<ol>{event.history.map((attempt,index)=><li key={index}>
     {when(attempt.at)} · {words(attempt.outcome)}{attempt.httpStatus&&` (HTTP ${attempt.httpStatus})`}
    </li>)}</ol>}

@@ -67,7 +67,7 @@ const configure: Handler = async (c, p) => {
           key_id=excluded.key_id,key_digest=excluded.key_digest,configured_by=excluded.configured_by`,
         revision + 1, endpoint, c.commandId, keyDigest, c.actor.id),
       sql(`UPDATE lk_lifecycle_webhook_deliveries SET status='cancelled',next_attempt_at=NULL,lease_until=NULL,
-        cancellation='configuration_changed' WHERE ${pending}`),
+        cancellation=? WHERE ${pending}`, revision === 0 ? 'restored_without_consent' : 'configuration_changed'),
     ],
     audit: [{ action: 'connection.lifecycle-webhook', summary: endpoint ? 'Owner configured a signed lifecycle webhook.' : 'Owner disabled lifecycle webhooks.' }],
   }
@@ -134,7 +134,12 @@ export async function lifecycleWebhookView(env: Bindings) {
     endpoint: current?.endpoint ?? null,
     needsKey: Boolean(current?.endpoint && await sha256(await signingKey(env, current.key_id)) !== current.key_digest),
     policyEnabled: Boolean(policy?.enabled),
-    deliveries: rows.map(row => ({ ...row, history: JSON.parse(row.history) as LifecycleWebhookAttempt[] })),
+    deliveries: rows.map(row => ({
+      ...row,
+      ...(!current && ['queued','retrying','sending'].includes(row.status)
+        ? { status: 'cancelled', next_attempt_at: null, cancellation: 'restored_without_consent' } : {}),
+      history: JSON.parse(row.history) as LifecycleWebhookAttempt[],
+    })),
   }
 }
 
