@@ -137,3 +137,18 @@ test('Ironclad Dashboard review resolves ambiguous columns and confirms terms on
   const applied = await batch(owner, preview.batchId)
   await owner.command('import.undo', { batchId: applied.id, version: applied.version, reason: 'Test' }, { error: 'IMPORT_DEPENDENCY' })
 })
+
+test('Ironclad Dashboard CSV reviews, applies and undoes the documented 250-row batch', async t => {
+  const app = await installation()
+  t.after(() => app.close())
+  const { owner } = app
+  const rows = Array.from({ length: 250 }, (_, i) => `record-${i},NDA,Agreement ${i},Scale Test Ltd,2026-01-01`)
+  const csv = ['Record Id,Record Type,Record Name,Counterparty Name,Agreement Date', ...rows].join('\r\n')
+  const source = { kit: 'ironclad-records', metadataOnly: true, label: '250 records at cutover', manifest: file(filename, csv) }
+  const preview = await owner.command('import.preview', source)
+  assert.equal(preview.counts.import, 250)
+  assert.equal(await finish(owner, 'import.apply', preview.batchId), 'applied')
+  assert.equal((await owner.state()).agreements.length, 250)
+  assert.equal(await finish(owner, 'import.undo', preview.batchId), 'undone')
+  assert.equal((await owner.state()).agreements.length, 0)
+})

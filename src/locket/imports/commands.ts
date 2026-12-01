@@ -242,20 +242,28 @@ const applyImport: Handler = async (c, p) => {
 async function dependents(c: Ctx, batchId: string) {
   // A bounded reversal can remove a file before its agreement. The retained
   // target journal, rather than the remaining files, owns batch membership.
-  const ids = (await c.db.prepare("SELECT DISTINCT a.id FROM lk_import_batches b JOIN ik_provenance p ON p.job_id=b.job_id AND p.target_kind='agreement' JOIN lk_agreements a ON a.id=p.target_id WHERE b.id=?").bind(batchId).all<{ id: string }>()).results.map(r => r.id)
+  const dependencies = [
+    ["SELECT 1 FROM lk_terms WHERE agreement_id=a.id AND status<>'proposed'", 'terms confirmed'],
+    ['SELECT 1 FROM lk_obligations WHERE agreement_id=a.id', 'obligations recorded'],
+    ['SELECT 1 FROM lk_notices WHERE agreement_id=a.id', 'notices prepared'],
+    ['SELECT 1 FROM lk_renewals WHERE agreement_id=a.id', 'renewal queued'],
+    ['SELECT 1 FROM lk_comments WHERE agreement_id=a.id', 'comments'],
+    ['SELECT 1 FROM lk_access WHERE agreement_id=a.id', 'access grants'],
+    ['SELECT 1 FROM lk_agreements child WHERE child.parent_id=a.id AND child.id NOT IN (SELECT id FROM imported)', 'linked as a parent'],
+  ]
+  const imported = (await c.db.prepare(`WITH imported AS (
+    SELECT DISTINCT a.id,a.reference,a.version FROM lk_import_batches b
+    JOIN ik_provenance p ON p.job_id=b.job_id AND p.target_kind='agreement'
+    JOIN lk_agreements a ON a.id=p.target_id WHERE b.id=?
+  )
+  SELECT a.reference,a.version,json_array(${dependencies.map(([query]) => `EXISTS(${query})`).join(',')}) AS usage
+  FROM imported a`).bind(batchId).all<{ reference: string; version: number; usage: string }>()).results
   const used: { reference: string; reasons: string[] }[] = []
-  const importedReferences = new Set<string>()
-  for (const id of ids) {
-    const a = await c.db.prepare('SELECT reference, version FROM lk_agreements WHERE id=?').bind(id).first<{ reference: string; version: number }>()
-    if (!a) continue
-    importedReferences.add(a.reference)
-    const reasons: string[] = []
-    if (a.version !== 1) reasons.push('edited in Locket')
-    for (const [table, label] of [['lk_terms WHERE status!=\'proposed\' AND', 'terms confirmed'], ['lk_obligations WHERE', 'obligations recorded'], ['lk_notices WHERE', 'notices prepared'], ['lk_renewals WHERE', 'renewal queued'], ['lk_comments WHERE', 'comments'], ['lk_access WHERE', 'access grants']] as const) {
-      const hit = await c.db.prepare(`SELECT 1 AS x FROM ${table} agreement_id=? LIMIT 1`).bind(id).first()
-      if (hit) reasons.push(label)
-    }
-    if (await c.db.prepare('SELECT 1 AS x FROM lk_agreements WHERE parent_id=? AND id NOT IN (SELECT value FROM json_each(?)) LIMIT 1').bind(id, json(ids)).first()) reasons.push('linked as a parent')
+  const importedReferences = new Set(imported.map(a => a.reference))
+  for (const a of imported) {
+    const usage = parse<number[]>(a.usage)
+    const reasons = a.version !== 1 ? ['edited in Locket'] : []
+    reasons.push(...dependencies.filter((_, i) => usage[i]).map(([, label]) => label))
     if (reasons.length) used.push({ reference: a.reference, reasons })
   }
   // A counterparty this batch created that another agreement now names stays, so undo would break that agreement.
