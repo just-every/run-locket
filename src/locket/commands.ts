@@ -119,8 +119,8 @@ export async function runCommand(env: Bindings, actor: Actor, body: unknown, han
   const c: Ctx = { env, db: env.DB, actor, now: Date.now(), commandId, request }
   const integrationChecks=await integrationCommandChecks(c,type)
   const completed = async (result: unknown) => {
-    if (type === 'obligation.extract') {
-      requireRole(c.actor, may.review, 'read obligation extraction outcomes')
+    if (type === 'obligation.extract' || type === 'term.suggest-renewal') {
+      requireRole(c.actor, may.review, 'read extraction outcomes')
       await visibleAgreement(c, payload.agreementId)
     }
     result=await completeQuestionCommand(c,type,result)

@@ -21,7 +21,7 @@ const unread = (c: any) => (c.signedText === 'unreadable' ? ' (the signed PDF ha
 const cite = (c: any) => (c.source === 'family-governing' ? `Counsel-confirmed family source: “${c.quote}”${c.page ? ` (page ${c.page})` : ''}` : c.source === 'custom-field-passage' ? `Document v${c.versionNumber}: “${c.quote}” (characters ${c.start}–${c.end})` : c.source === 'import-manifest' ? `Import ${c.recordId ? `Ironclad record ${c.recordId}` : `manifest row ${c.row}`} (not yet checked against the signed PDF)`
   : c.source === 'spotdraft-pdf-text' ? `Original PDF page ${c.page}: “${c.quote}”`
   : c.source === 'spotdraft-pdf-page' ? `Original PDF page ${c.page}: “${c.quote}” (page cited by reviewer)`
-  : c.source === 'signed-pdf-text' ? `Signed PDF page ${c.page}: “${c.quote}” (found in the signed text)`
+  : c.source === 'signed-pdf-text' ? `${c.imported ? 'Imported' : 'Signed'} PDF page ${c.page}: “${c.quote}” (found in the PDF text)`
   : c.source === 'signed-pdf-page' ? `Signed PDF page ${c.page}: “${c.quote}”${unread(c)}` : `Executed text: “${c.quote}”${c.page ? ` (page ${c.page})` : ''}${unread(c)}`)
 function termCitation(c: any) {
   if (c.kit === 'repository-zip') return `CSV proposal from ${c.manifest} for ${c.path}`
@@ -96,7 +96,7 @@ export function Terms({ state, a, locket }: { state: LocketState; a: Row; locket
       {a.type==='supplier'&&<ServiceLevels state={state} a={a} locket={locket} />}
       {a.type==='supplier'&&<ServicePerformance state={state} agreement={a} locket={locket} />}
       <section className="lk-panel">
-        <div className="lk-panel-head"><h2>Terms</h2>{!!renewal?.deadline_at && <span className="lk-muted">Notice deadline <span className="lk-nowrap">{deadline(renewal.deadline_at, renewal.timezone)}</span></span>}</div>
+        <div className="lk-panel-head"><h2>Terms</h2>{renewal && renewal.deadline_at > 0 && <span className="lk-muted">Notice deadline <span className="lk-nowrap">{deadline(renewal.deadline_at, renewal.timezone)}</span></span>}</div>
         {!hasEvidence && !metadataOnly && <p><a href={`#agreement/${a.id}/versions`}>Attach the original document</a> before confirming terms.</p>}
         {metadataOnly && <p className="lk-muted">This Icertis CSV import has no original document. Its terms are proposals.</p>}
         {spotDraftNeedsDocument && <p className="lk-muted">SpotDraft report terms need the original agreement on file before confirmation.</p>}
@@ -126,6 +126,18 @@ export function Terms({ state, a, locket }: { state: LocketState; a: Row; locket
           </tbody>
         </table>
         {terms.length === 0 && <Empty>No terms yet. Propose them with the clause they come from.</Empty>}
+        {hasEvidence && !spotDraftNeedsDocument && canPropose && (
+          <div className="lk-row-actions">
+            <button type="button" className="lk-small" disabled={busy} onClick={async () => {
+              const result = await run('term.suggest-renewal', { agreementId: a.id, version: a.version })
+              if (!result) return
+              if (result.status === 'no_signed_pdf') locket.setNotice('This agreement needs a single recorded signed PDF to suggest terms.')
+              else if (result.status === 'unreadable') locket.setNotice('The signed PDF does not have readable text on every page. You can propose terms manually.')
+              else if (!result.count) locket.setNotice('No new explicit renewal terms found. Review the signed PDF to add any missing values.')
+              else locket.setNotice(`${result.count} renewal term ${result.count === 1 ? 'suggestion is' : 'suggestions are'} ready for review.`)
+            }}>Suggest renewal terms from signed PDF</button>
+          </div>
+        )}
         {hasEvidence && !spotDraftNeedsDocument && canPropose && (
           <details className="lk-disclosure">
             <summary>Propose or correct a term</summary>

@@ -1,6 +1,7 @@
 import { noticeDeadlineFor } from './business-days'
 import { addDays, zonedInstant } from './dates'
 import { daysUntil } from './display'
+import { parse } from './model'
 type Row = { id: string; [key: string]: any }
 export interface DerivedTerm {
   term: number; start: string | null; end: string; deadline: { date: string; at: number } | null
@@ -25,7 +26,8 @@ export function addMonths(date: string, months: number): string {
 export function endInstant(end: string, zone: string) { return zonedInstant(end, '23:59:59', zone) }
 /** One deterministic calculation for both operational writes and every read consumer. */
 export function lifecycle(a: Row, terms: Row[], renewals: Row[], notices: Row[], now: number, roll = false): Lifecycle {
-  const confirmed = new Map(terms.filter(t => t.agreement_id === a.id && t.status === 'confirmed').map(t => [t.key, String(t.value)]))
+  const sources = terms.filter(t => t.agreement_id === a.id && t.status === 'confirmed')
+  const confirmed = new Map(sources.map(t => [t.key, String(t.value)]))
   const get = (key: string) => confirmed.get(key)
   const type = get('renewal_type') ?? (get('auto_renew') === 'yes' ? 'auto_renew' : 'fixed')
   const needed = ['effective_date', 'notice_days', 'governing_law', 'payment_terms']
@@ -39,6 +41,12 @@ export function lifecycle(a: Row, terms: Row[], renewals: Row[], notices: Row[],
   const r = renewals.find(row => row.agreement_id === a.id), zone = a.timezone, today = localDate(now, zone)
   const result: Lifecycle = { status: 'terms_unconfirmed', start, end, term: 1, deadline: null, missing, terminationUnsent: false, renewalType: type, remaining: limit, review: null, chain: [] }
   if (!['executed', 'imported'].includes(a.status)) return { ...result, status: 'not_executed' }
+  // Keep the fixed-term fallback for existing manual/imported dates. A
+  // suggested deadline needs a confirmed type, and a suggested roll-forward
+  // needs the confirmed start of the original term.
+  const suggested = sources.some(t => ['end_date', 'notice_days', 'renewal_type', 'renewal_term_months'].includes(t.key) &&
+    t.citation && parse<{ method?: string }>(t.citation)?.method === 'renewal-suggestion')
+  if (suggested && (!get('renewal_type') && !get('auto_renew') || ['auto_renew', 'optional'].includes(type) && !start)) return result
   const terminationDate = r?.termination_date as string | undefined
   if (type === 'evergreen') {
     if (!start) return result

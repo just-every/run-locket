@@ -4,6 +4,7 @@ import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { appendFile, mkdtemp, cp, rm, readFile } from "node:fs/promises";
 import { pdf, docx, file, zip } from "./api/files.mjs";
+import { endClause, renewalPdf } from "./api/renewal-pdf-fixture.mjs";
 import { nativePdfImport, scannedPdf } from "./api/pdf-rendition-fixture.mjs";
 import { structuralWordReviewFixture, uploadedWordReview } from "./api/word-review-fixture.mjs";
 import { resolve, join } from "node:path";
@@ -265,6 +266,15 @@ try {
   assert.ok(wordBefore[0].changes.some(change => change.kind === 'tableRowDeletion'))
   assert.deepEqual(wordBefore[1].changes, [])
   assert.equal(wordBefore[1].baseVersionId, word.uploaded.versionId)
+  const renewalPdfBytes = await renewalPdf([endClause], ['Renewal type: fixed term.', 'Notice period: 60 calendar days.'])
+  const renewalImport = await running.cmd('legacy.import', nativePdfImport(renewalPdfBytes, 'Portable renewal'))
+  assert.deepEqual(await running.cmd('term.suggest-renewal', { agreementId: renewalImport.id, version: 1 }), { status: 'proposed', count: 3 })
+  const suggested = (await state()).terms.filter(t => t.agreement_id === renewalImport.id)
+  const type = suggested.find(t => t.key === 'renewal_type')
+  for (const term of suggested.filter(t => t.id !== type.id)) {
+    await running.cmd('term.decide', { agreementId: renewalImport.id, termId: term.id, decision: 'confirm' })
+  }
+  assert.ok(!(await state()).renewals.some(r => r.agreement_id === renewalImport.id && r.deadline_at > 0))
   const MSA = '3F2A9C10-5B7E-4D21-9A6B-1C2D3E4F5A60'
   const dry = await running.cmd('import.preview', { kit: 'docusign-archive', label: 'Portable move-in', dateFormat: 'dmy', manifest: file('envelopes.csv', await readFile('tests/fixtures/docusign-archive/envelopes.csv')), files: [{ path: `${MSA}/MSA.pdf`, base64: pdf('Signed MSA', 2).toString('base64') }, { path: `${MSA}/Summary.pdf`, base64: pdf('MSA certificate').toString('base64') }] })
   let batch = (await state()).imports.find(b => b.id === dry.batchId)
@@ -449,10 +459,13 @@ try {
   assert.equal((await running.cmd('import.undo', { batchId: batch.id, version: batch.version, reason: 'Undo the restored repository ZIP' })).status, 'undone')
   const fix = await running.cmd('term.propose', { agreementId: a.id, key: 'end_date', value: '2028-09-01', reason: 'Correction after restore', citation: { quote: 'Obligations last 3 years.' } })
   await running.cmd('term.decide', { agreementId: a.id, termId: fix.id, decision: 'confirm' })
+  assert.ok(!(await state()).renewals.some(r => r.agreement_id === renewalImport.id && r.deadline_at > 0))
+  await running.cmd('term.decide', { agreementId: renewalImport.id, termId: type.id, decision: 'confirm' })
   const final = await (await running.request('/api/locket/state')).json()
-  assert.deepEqual(final.agreements.map(agreement => agreement.id).sort(), [a.id, amendment.id, reviewDraft.id, intake.id, scan.id, emailDraft.agreement_id, word.a.id].sort())
+  assert.deepEqual(final.agreements.map(agreement => agreement.id).sort(), [a.id, amendment.id, reviewDraft.id, intake.id, scan.id, emailDraft.agreement_id, word.a.id, renewalImport.id].sort())
   assert.equal(final.proposals.find(p => p.id === reviewFinding('term').id).status, 'rejected')
   assert.equal(final.renewals.find(r => r.agreement_id === a.id).deadline_date, '2028-07-18')
+  assert.equal(final.renewals.find(r => r.agreement_id === renewalImport.id).deadline_date, '2031-11-01')
   await running.close()
   running = null
   console.log('PORT-001 and NOTIFY-001: fresh rer export/import restored records and original bytes; a new owner session undid both restored move-ins and corrected a term.')

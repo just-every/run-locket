@@ -31,7 +31,9 @@ export async function reconcileRenewalWrites(c: Ctx, a: AgreementRow, supplied?:
   // Legacy notices belong to the first source generation, never a corrected one.
   if (!previous) for (const n of notices) if (!n.generation_id) n.generation_id = generation
   const current = lifecycle(a,terms,[r],notices,c.now,settings.rollNoticeDeadlines)
-  if (!current.chain.length && current.renewalType !== 'evergreen') return { writes:[] as Sql[], checks:[] as Sql[], current }
+  // Retire any existing deadline and decision when a correction makes the
+  // inputs incomplete. Keep the row and generation history for earlier notices.
+  if (!old && !current.chain.length && current.renewalType !== 'evergreen') return { writes:[] as Sql[], checks:[] as Sql[], current }
   const writes: Sql[] = []
   const checks = [sql('(SELECT version FROM lk_agreements WHERE id=?)=?',a.id,a.version),...(supplied ? [] : [familyClear(a.id)]),
     previous ? sql('(SELECT id FROM lk_renewal_generations WHERE agreement_id=? AND superseded_at IS NULL)=?',a.id,previous.id) : sql('NOT EXISTS(SELECT 1 FROM lk_renewal_generations WHERE agreement_id=? AND superseded_at IS NULL)',a.id)]

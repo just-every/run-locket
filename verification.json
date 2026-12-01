@@ -6,7 +6,7 @@
       "hosted": true,
       "commands": [
         "node .github/scripts/verify.mjs core-app",
-        "pnpm exec playwright test --config tests/browser/playwright.config.ts intake-draft.spec.ts --workers=1"
+        "pnpm exec playwright test --config tests/browser/playwright.config.ts intake-draft.spec.ts renewal-suggestions.spec.ts --workers=1"
       ]
     },
     {
