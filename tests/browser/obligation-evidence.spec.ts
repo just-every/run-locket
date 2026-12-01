@@ -6,6 +6,36 @@ import { file, pdf } from '../api/files.mjs'
 
 test.use({ ignoreHTTPSErrors: true, locale: 'en-US', timezoneId: 'America/New_York' })
 const quote = 'The supplier keeps insurance in force and reports on security every quarter.'
+
+test('OBL-001 extracts a signed clause and requires an owner before confirmation', async ({ page }) => {
+  const p = await productPage(page, { width: 390 })
+  try {
+    const report = 'Supplier shall submit a monthly availability report, first due January 31, 2027.'
+    const { id } = await p.command('legacy.import', {
+      title: 'Availability agreement', type: 'supplier', party: { name: 'Fixture Supplier', kind: 'supplier' },
+      sourceSystem: 'Shared drive', sourceId: 'contracts/availability.pdf', signed: true, file: file('availability.pdf', pdf(report)),
+    })
+    const owner = (await p.state()).actor.id
+    await page.goto(`${p.origin}/app#agreement/${id}/terms`)
+    await page.getByRole('button', { name: 'Extract obligations from signed PDF' }).click()
+    const proposal = page.locator('.lk-obligations li').filter({ hasText: report })
+    await expect(proposal.getByRole('link', { name: 'Imported signed PDF, page 1' })).toBeVisible()
+    await expect(proposal).toContainText('Unassigned')
+    const select = proposal.getByLabel('Obligation owner')
+    await expect(select).toHaveValue('')
+    await select.selectOption(owner)
+    await proposal.getByRole('button', { name: 'Confirm', exact: true }).click()
+    await expect(select).toHaveCount(0)
+    await page.getByRole('link', { name: 'My obligations', exact: true }).click()
+    const list = page.getByRole('region', { name: 'My obligation list' })
+    await expect(list).toContainText(report)
+    await expect(list).toContainText('Jan 31, 2027')
+    await expect(list).toContainText('Monthly')
+  } finally {
+    await p.close()
+  }
+})
+
 test(`OBL-002 refuses an insurance obligation done without its certificate, emails and escalates an overdue one and shows the raised risk on the counterparty page at 1440px/390px`, async ({ page }) => {
   for (const width of [1440, 390]) {
     const p = await productPage(page, { width })

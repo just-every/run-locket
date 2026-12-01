@@ -105,6 +105,7 @@ export const actionLabel: Record<string, string> = {
   'term.confirm': 'Term confirmed',
   'term.reject': 'Term rejected',
   'obligation.add': 'Obligation proposed',
+  'obligation.extract': 'Obligations extracted from signed PDF',
   'obligation.confirm': 'Obligation confirmed',
   'obligation.reject': 'Obligation rejected',
   'obligation.done': 'Obligation done',

@@ -10,7 +10,7 @@ import { notificationWrites } from './notifications'
 // proposes drives a deadline until a person confirms it against the signed text.
 // Preparing or approving a notice is never evidence that it was sent.
 import { may, requireRole } from './access'
-import { fileInput, PDF, readArtifactBytes, storeArtifact } from './artifacts'
+import { fileInput, isPdf, PDF, readArtifactBytes, storeArtifact } from './artifacts'
 import { originalPdfTextPages, quotedPage, readablePages } from './execution-comparison'
 import type { Ctx, Handler } from './commands'
 import { frozenLetter } from './notice-letters'
@@ -23,6 +23,8 @@ import { advanceObligation } from './owner-obligations'
 import { customValueWrites } from './custom-values'
 import { isReader, readerSql } from './deadline-reminders'
 import { SPOTDRAFT, spotDraftCitation } from './imports/spotdraft-document'
+import { extractObligationCandidates } from './obligation-extraction'
+import { fullFieldsCheck, hiddenFields } from './repository-access'
 
 export const termKeys = ['effective_date', 'end_date', 'initial_term_months', 'auto_renew', 'renewal_type', 'renewal_term_months', 'renewals_allowed', 'notice_days', 'governing_law', 'payment_terms', 'value'] as const
 type TermKey = (typeof termKeys)[number]
@@ -247,6 +249,74 @@ const addObligation: Handler = async (c, p) => {
 }
 
 const evidenceKinds = ['none', 'file', 'link', 'note'] as const
+
+type SignedObligationSource = { id: string; sha256: string; imported: number; execution_id: string | null }
+
+/** The recorded return, or an original explicitly identified as signed on import. */
+async function signedObligationSource(c: Ctx, a: AgreementRow) {
+  const imported = a.status === 'imported'
+  // The Ironclad archive uses the first document for imported history. For
+  // extraction, require that the reviewed row names it as the sole executed copy.
+  const recorded = await c.db.prepare(`SELECT f.id, f.sha256, f.imported, e.id AS execution_id
+    FROM lk_executions e JOIN lk_artifacts f ON f.id=e.signed_artifact_id AND f.agreement_id=e.agreement_id
+    WHERE e.agreement_id=? AND e.imported=? AND (e.imported=1 OR e.status IN ('reconciled','accepted'))
+      AND (e.imported=0 OR e.provider<>'ironclad' OR EXISTS(
+        SELECT 1 FROM lk_import_batches b, json_each(b.preview, '$.rows') r
+        WHERE b.id=json_extract(f.provenance, '$.batch') AND b.kit='ironclad-records'
+          AND json_extract(r.value, '$.recordId')=f.source_id
+          AND lower(json_extract(r.value, '$.status')) IN ('signed','executed')
+          AND json_extract(r.value, '$.document.sha256')=f.sha256
+          AND json_array_length(r.value, '$.schedules')=0))
+    ORDER BY e.recorded_at DESC, e.id DESC LIMIT 1`).bind(a.id, Number(imported)).first<SignedObligationSource>()
+  if (recorded || !imported) return recorded
+  return c.db.prepare(`SELECT id, sha256, imported, NULL AS execution_id FROM lk_artifacts
+    WHERE agreement_id=? AND version_id=? AND imported=1 AND role='original'
+      AND json_extract(provenance,'$.signedStatus')='stated signed by importer'
+    ORDER BY id LIMIT 1`).bind(a.id, a.current_version_id).first<SignedObligationSource>()
+}
+
+const extractObligations: Handler = async (c, p) => {
+  requireRole(c.actor, may.review, 'extract obligations')
+  const a = await visibleAgreement(c, p.agreementId)
+  requireEffective(a)
+  const checks = agreementGuards(c, a, p)
+  const source = await signedObligationSource(c, a)
+  const bytes = source && await readArtifactBytes(c.db, source.id)
+  if (!source || !bytes || !isPdf({ bytes })) fail('SIGNED_PDF', 'A recorded or imported signed PDF is required to extract obligations.', 409)
+  const pages = await readablePages(bytes, { allowBlankPages: true })
+  if (!pages) fail('UNREADABLE_PDF', 'The signed PDF has no readable text. Review the original and add obligations manually.', 409)
+
+  const existing = (await c.db.prepare(`SELECT json_extract(citation,'$.quote') AS quote FROM lk_obligations
+    WHERE agreement_id=? AND json_extract(citation,'$.extractionKind') IS NOT NULL AND json_extract(citation,'$.artifactId')=?`)
+    .bind(a.id, source.id).all<{ quote: string }>()).results
+  const seen = new Set(existing.map(row => row.quote))
+  const candidates = extractObligationCandidates(pages)
+  const proposals = candidates.filter(candidate => !seen.has(candidate.quote)).map(candidate => ({
+    id: crypto.randomUUID(),
+    description: candidate.quote,
+    dueDate: candidate.dueDate,
+    recurrence: candidate.recurrence,
+    evidence: candidate.evidence,
+    citation: json({
+      source: 'signed-pdf-text', executionId: source.execution_id, artifactId: source.id, sourceSha256: source.sha256,
+      versionId: a.current_version_id, imported: !!source.imported,
+      quote: candidate.quote, page: candidate.page, extractionKind: candidate.kind,
+    }),
+  }))
+  checks.push(sql('EXISTS(SELECT 1 FROM lk_artifacts WHERE id=? AND agreement_id=? AND sha256=?)', source.id, a.id, source.sha256))
+  return {
+    allowed: may.review,
+    result: { ids: proposals.map(o => o.id), alreadyProposed: candidates.length - proposals.length },
+    checks,
+    // The legacy owner column is non-null. An empty value leaves extracted proposals unassigned.
+    writes: proposals.length ? [sql(`INSERT INTO lk_obligations(id,agreement_id,description,owner_id,due_date,recurrence,citation,status,created_by,created_at,evidence)
+      SELECT json_extract(value,'$.id'),?,json_extract(value,'$.description'),'',json_extract(value,'$.dueDate'),
+        json_extract(value,'$.recurrence'),json_extract(value,'$.citation'),'proposed',?,?,json_extract(value,'$.evidence')
+      FROM json_each(?)`, a.id, c.actor.id, c.now, json(proposals)), bump(c, a)] : [],
+    audit: proposals.length ? [{ action: 'obligation.extract', agreementId: a.id, summary: `Proposed ${proposals.length} obligations from the signed PDF` }] : [],
+  }
+}
+
 const evidenceWords: Record<string, string> = { file: 'a file (such as a certificate of insurance)', link: 'a link', note: 'a note' }
 /** OBL-002: the evidence an obligation's type requires before it is done; any other evidence given is kept too. */
 async function evidenceFor(c: Ctx, a: AgreementRow, o: { id: string; evidence: string }, p: Record<string, unknown>) {
@@ -264,6 +334,7 @@ const updateObligation: Handler = async (c, p) => {
   if (!o) fail('NOT_FOUND', 'That obligation is not on this agreement.', 404)
   const action = oneOf(p, 'action', ['confirm', 'reject', 'done', 'waive'] as const)
   const closing = action === 'done' || action === 'waive'
+  const checks = agreementGuards(c, a, p.version === undefined ? undefined : p)
   if (closing) {
     if (o.status !== 'confirmed') fail('STATUS', 'Only a confirmed open occurrence can be completed or waived.', 409)
     if (action === 'waive') requireRole(c.actor, may.manageRoles, 'waive an obligation occurrence')
@@ -272,7 +343,23 @@ const updateObligation: Handler = async (c, p) => {
     requireRole(c.actor, may.confirmTerms, 'confirm obligations')
     if (o.status !== 'proposed') fail('STATUS', 'Only a proposed obligation can be confirmed or rejected.', 409)
   }
-  if (action === 'confirm' && !(await isReader(c, a.id, o.owner_id))) fail('INVALID', 'The obligation owner no longer has current agreement access.', 409)
+  let ownerId: string = o.owner_id
+  if (action === 'confirm') {
+    const evidence = parse(o.citation)
+    if (evidence.extractionKind) {
+      ownerId = text(p, 'ownerId', 64)
+      const source = await signedObligationSource(c, a)
+      if (!source || source.id !== evidence.artifactId || source.sha256 !== evidence.sourceSha256 || a.current_version_id !== evidence.versionId)
+        fail('STALE', 'The signed PDF source changed. Extract obligations again from the current signed copy.', 409)
+      const assignee = { ...c.actor, id: ownerId }
+      if ((await hiddenFields(c.db, assignee)).length)
+        fail('INVALID', 'Choose an obligation owner who can read the signed passage and obligation details.', 409)
+      checks.push(fullFieldsCheck(assignee))
+      checks.push(sql('EXISTS(SELECT 1 FROM lk_artifacts WHERE id=? AND agreement_id=? AND sha256=?)', source.id, a.id, source.sha256))
+    }
+    if (!(await isReader(c, a.id, ownerId))) fail('INVALID', 'Choose an active obligation owner with current agreement access.', 409)
+    checks.push(...readerSql(c, a.id, ownerId))
+  }
   const status = action === 'confirm' ? 'confirmed' : action === 'reject' ? 'rejected' : 'done'
   const writes: Sql[] = []
   const remediationGuard = action === 'done' ? await remediationCompletionCheck(c, o.id) : null
@@ -284,13 +371,13 @@ const updateObligation: Handler = async (c, p) => {
     const next = advanceObligation(c, o)
     nextId = next.nextId
     writes.push(...next.writes)
-  } else writes.push(sql('UPDATE lk_obligations SET status=?, confirmed_by=? WHERE id=?', status, c.actor.id, o.id))
-  if (action === 'confirm') writes.push(...notificationWrites(c, { key: `obligation-assignment:${o.id}`, agreementId: a.id, recipientId: o.owner_id, kind: 'assignment' }))
+  } else writes.push(sql('UPDATE lk_obligations SET status=?, confirmed_by=?, owner_id=? WHERE id=?', status, c.actor.id, ownerId, o.id))
+  if (action === 'confirm') writes.push(...notificationWrites(c, { key: `obligation-assignment:${o.id}`, agreementId: a.id, recipientId: ownerId, kind: 'assignment' }))
   return {
     allowed: action === 'waive' ? may.manageRoles : action === 'done' ? may.review : may.confirmTerms,
     result: { id: o.id, status, lifecycleStatus: action === 'waive' ? 'waived' : status, nextId },
     writes: [...writes, bump(c, a)],
-    checks: [...agreementGuards(c, a, p.version === undefined ? undefined : p), ...(action === 'confirm' ? readerSql(c, a.id, o.owner_id) : []), ...(remediationGuard ? [remediationGuard] : []), sql('(SELECT status FROM lk_obligations WHERE id=?)=?', o.id, o.status)],
+    checks: [...checks, ...(remediationGuard ? [remediationGuard] : []), sql('(SELECT status FROM lk_obligations WHERE id=?)=?', o.id, o.status)],
     audit: [{ action: `obligation.${action}`, agreementId: a.id, summary: `${action === 'waive' ? 'Waived occurrence' : status[0].toUpperCase() + status.slice(1)}: ${o.description.slice(0, 80)}${action === 'waive' ? '; ' + text(p, 'reason', 2000) : ''}${nextId ? '; retained occurrence and advanced confirmed recurrence' : ''}` }],
   }
 }
@@ -383,6 +470,7 @@ export const obligationHandlers: Record<string, Handler> = {
   'term.propose': proposeTerm,
   'term.decide': decideTerm,
   'obligation.add': addObligation,
+  'obligation.extract': extractObligations,
   'obligation.update': updateObligation,
   'renewal.decide': decideRenewal,
   'notice.prepare': prepareNotice,

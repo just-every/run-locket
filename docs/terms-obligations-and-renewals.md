@@ -6,6 +6,8 @@ On the **Terms and obligations** tab, **Propose or correct a term**: end date, e
 
 ## Obligations
 
+Choose **Extract obligations from signed PDF** on the **Terms and obligations** tab. Locket looks for deliverables, insurance certificates and recurring reports with explicit dates. Open the cited PDF to review each passage. The owner, counsel or an approver chooses an **Obligation owner** and confirms each item they want to track. Confirmed items appear under **My obligations** for the assigned person. Proposed and rejected items send no reminders.
+
 **Add an obligation** with **What must be done**, the **Responsible person**, when it is **Due** and whether it **Repeats** (monthly, quarterly or annually). Once confirmed, its responsible person or a confirmer marks it done.
 
 ## Notice deadlines

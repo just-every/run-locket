@@ -69,7 +69,7 @@ function Evidence({ state, agreementId, citation }: { state: LocketState; agreem
 }
 
 export function Terms({ state, a, locket }: { state: LocketState; a: Row; locket: Locket }) {
-  const { run, busy } = locket
+  const { run, busy, setNotice } = locket
   const effective = ['executed', 'imported'].includes(a.status)
   const terms = state.terms.filter(t => t.agreement_id === a.id)
   const spotDraftReport = a.status === 'imported' && state.versions.find(v => v.agreement_id === a.id && v.number === 1 && parse(v.fields)?.spotdraft)
@@ -78,7 +78,8 @@ export function Terms({ state, a, locket }: { state: LocketState; a: Row; locket
   const obligations = state.obligations.filter(o => o.agreement_id === a.id)
   const renewal = renewalOf(state, a.id)
   const confirmer = can(state, 'owner', 'counsel', 'approver')
-  const people = state.operators.filter(o => o.status === 'active')
+  const canPropose = can(state, 'owner', 'counsel', 'approver', 'requester')
+  const people = state.operators.filter(o => o.status === 'active' && o.role !== 'agent')
   const current = currentVersion(state, a)
   const metadataOnly = a.status === 'imported' && current?.fields
     && parse(current.fields)?.enterpriseImport?.source === 'search-export'
@@ -125,7 +126,7 @@ export function Terms({ state, a, locket }: { state: LocketState; a: Row; locket
           </tbody>
         </table>
         {terms.length === 0 && <Empty>No terms yet. Propose them with the clause they come from.</Empty>}
-        {hasEvidence && can(state, 'owner', 'counsel', 'approver', 'requester') && (
+        {hasEvidence && !spotDraftNeedsDocument && canPropose && (
           <details className="lk-disclosure">
             <summary>Propose or correct a term</summary>
             <Form busy={busy} submit="Propose term" onSubmit={async (data, form) => {
@@ -144,32 +145,59 @@ export function Terms({ state, a, locket }: { state: LocketState; a: Row; locket
       </section>
       <section className="lk-panel">
         <div className="lk-panel-head"><h2>Obligations</h2><a href="#obligations">My obligations</a></div>
-        {obligations.length === 0 ? <Empty>No obligations recorded.</Empty> : (
-          <ul className="lk-obligations">{obligations.map(o => (
-            <li key={o.id} data-obligation-id={o.id}>
-              <div className="lk-finding-head"><strong>{o.description}</strong><Badge value={o.lifecycle_status ?? o.status} /></div>
-              <dl className="lk-obligation-facts">
-                <div><dt>Owner</dt><dd><Person name={personName(state, o.owner_id)} /></dd></div>
-                <div><dt>Due</dt><dd>{day(o.due_date)}</dd></div>
-                <div><dt>Next due</dt><dd>{day(o.next_due_date)}</dd></div>
-                <div><dt>Repeats</dt><dd>{o.recurrence === 'none' ? 'Once' : words(o.recurrence)}</dd></div>
-                <div><dt>Risk</dt><dd><RiskLabel state={state} o={o} /></dd></div>
-                <div><dt>Evidence</dt><dd>{evidenceLabel[o.evidence] ?? 'None required'}</dd></div>
-              </dl>
-              {o.status === 'done' && <ObligationEvidence state={state} o={o} />}
-              {o.waiver_reason && <p>Waiver reason: {o.waiver_reason}</p>}
-              <small><Evidence state={state} agreementId={a.id} citation={parse(o.citation)} /></small>
-              {o.status === 'confirmed' && o.due_date && <DeadlineReminderLog state={state} subjectId={o.id} />}
-              <span className="lk-row-actions">
-                {o.status === 'proposed' && confirmer && <><button type="button" className="lk-small lk-primary" disabled={busy} onClick={() => void run('obligation.update', { agreementId: a.id, version: a.version, obligationId: o.id, action: 'confirm' })}>Confirm</button><button type="button" className="lk-small" disabled={busy} onClick={() => void run('obligation.update', { agreementId: a.id, version: a.version, obligationId: o.id, action: 'reject' })}>Reject</button></>}
-              </span>
-              {['confirmed','done'].includes(o.status)&&<ObligationRemediation obligationId={o.id} ownerId={o.owner_id} actorId={state.actor.id} workspace={state.remediation} run={run} busy={busy} canConfigure={o.status==='confirmed'&&confirmer} canPrepare={o.status==='confirmed'&&can(state,'owner','counsel','approver','requester','agent')}/>}
-              {o.status === 'confirmed' && can(state, 'owner') && <details className="lk-disclosure"><summary>Waive this occurrence</summary><Form busy={busy} submit="Record waiver" onSubmit={data => run('obligation.update', { agreementId: a.id, version: a.version, obligationId: o.id, action: 'waive', reason: value(data, 'reason') })}><Field label="Waiver reason"><input name="reason" required /></Field></Form></details>}
-              {o.status === 'confirmed' && !state.remediation.requirements.some(r=>r.obligation_id===o.id) && (o.owner_id === state.actor.id || confirmer) && <MarkDone a={a} o={o} locket={locket} />}
-            </li>
-          ))}</ul>
+        {hasEvidence && !spotDraftNeedsDocument && canPropose && !state.fieldAccess.documentsWithheld && (
+          <button type="button" className="lk-small" disabled={busy} onClick={async () => {
+            const result = await run('obligation.extract', { agreementId: a.id, version: a.version })
+            if (!result) return
+            const count = result.ids.length
+            setNotice(count ? `Proposed ${count} ${count === 1 ? 'obligation' : 'obligations'}. Review the signed passages and assign owners to confirm.`
+              : result.alreadyProposed ? 'The matching obligations have already been reviewed or proposed.'
+              : 'No matching obligations with explicit due dates were found. You can add an obligation manually.')
+          }}>Extract obligations from signed PDF</button>
         )}
-        {hasEvidence && can(state, 'owner', 'counsel', 'approver', 'requester') && (
+        {obligations.length === 0 ? <Empty>No obligations recorded.</Empty> : (
+          <ul className="lk-obligations">{obligations.map(o => {
+            const source = parse(o.citation)
+            const extracted = !!source.extractionKind
+            const decision = { agreementId: a.id, version: a.version, obligationId: o.id }
+            return (
+              <li key={o.id} data-obligation-id={o.id}>
+                <div className="lk-finding-head"><strong>{o.description}</strong><Badge value={o.lifecycle_status ?? o.status} /></div>
+                <dl className="lk-obligation-facts">
+                  <div><dt>Owner</dt><dd>{o.owner_id ? <Person name={personName(state, o.owner_id)} /> : 'Unassigned'}</dd></div>
+                  <div><dt>Due</dt><dd>{day(o.due_date)}</dd></div>
+                  <div><dt>Next due</dt><dd>{day(o.next_due_date)}</dd></div>
+                  <div><dt>Repeats</dt><dd>{o.recurrence === 'none' ? 'Once' : words(o.recurrence)}</dd></div>
+                  <div><dt>Risk</dt><dd><RiskLabel state={state} o={o} /></dd></div>
+                  <div><dt>Evidence</dt><dd>{evidenceLabel[o.evidence] ?? 'None required'}</dd></div>
+                </dl>
+                {o.status === 'done' && <ObligationEvidence state={state} o={o} />}
+                {o.waiver_reason && <p>Waiver reason: {o.waiver_reason}</p>}
+                <small>{extracted
+                  ? <a href={`/api/locket/files/${source.artifactId}`}>{source.imported ? 'Imported signed PDF' : 'Signed PDF'}, page {source.page}</a>
+                  : <Evidence state={state} agreementId={a.id} citation={source} />}</small>
+                {o.status === 'confirmed' && o.due_date && <DeadlineReminderLog state={state} subjectId={o.id} />}
+                {o.status === 'proposed' && confirmer && (
+                  <div className="lk-row-actions">
+                    {extracted
+                      ? <Form busy={busy} submit="Confirm" onSubmit={async data => {
+                        await run('obligation.update', { ...decision, action: 'confirm', ownerId: value(data, 'ownerId') })
+                      }}><Field label="Obligation owner"><select name="ownerId" defaultValue="" required>
+                        <option value="" disabled>Choose an owner</option>
+                        {people.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
+                      </select></Field></Form>
+                      : <button type="button" className="lk-small lk-primary" disabled={busy} onClick={() => void run('obligation.update', { ...decision, action: 'confirm' })}>Confirm</button>}
+                    <button type="button" className="lk-small" disabled={busy} onClick={() => void run('obligation.update', { ...decision, action: 'reject' })}>Reject</button>
+                  </div>
+                )}
+                {['confirmed','done'].includes(o.status)&&<ObligationRemediation obligationId={o.id} ownerId={o.owner_id} actorId={state.actor.id} workspace={state.remediation} run={run} busy={busy} canConfigure={o.status==='confirmed'&&confirmer} canPrepare={o.status==='confirmed'&&can(state,'owner','counsel','approver','requester','agent')}/>}
+                {o.status === 'confirmed' && can(state, 'owner') && <details className="lk-disclosure"><summary>Waive this occurrence</summary><Form busy={busy} submit="Record waiver" onSubmit={data => run('obligation.update', { agreementId: a.id, version: a.version, obligationId: o.id, action: 'waive', reason: value(data, 'reason') })}><Field label="Waiver reason"><input name="reason" required /></Field></Form></details>}
+                {o.status === 'confirmed' && !state.remediation.requirements.some(r=>r.obligation_id===o.id) && (o.owner_id === state.actor.id || confirmer) && <MarkDone a={a} o={o} locket={locket} />}
+              </li>
+            )
+          })}</ul>
+        )}
+        {hasEvidence && !spotDraftNeedsDocument && canPropose && (
           <details className="lk-disclosure">
             <summary>Add an obligation</summary>
             <Form busy={busy} submit="Propose obligation" onSubmit={async (data, form) => {
