@@ -60,6 +60,14 @@ function TermActions({ a, term, terms, locket, needsDocument }: { a: Row; term: 
   </span>
 }
 
+function Evidence({ state, agreementId, citation }: { state: LocketState; agreementId: string; citation: any }) {
+ const version = state.versions.find(v => v.id === citation.versionId && v.agreement_id === agreementId)
+ if (citation.source !== 'pdf-text-rendition' || !version) return termCitation(citation)
+ return <a href={`#agreement/${agreementId}/versions/${version.number}/${citation.start}/${citation.end}/${citation.renditionId}${citation.readingRevision ? `/${citation.readingRevision}` : ''}`}>
+  PDF page {citation.page}: “{citation.quote}”
+ </a>
+}
+
 export function Terms({ state, a, locket }: { state: LocketState; a: Row; locket: Locket }) {
   const { run, busy } = locket
   const effective = ['executed', 'imported'].includes(a.status)
@@ -109,7 +117,7 @@ export function Terms({ state, a, locket }: { state: LocketState; a: Row; locket
               <tr key={t.id} className={['superseded', 'rejected'].includes(t.status) ? 'lk-faded' : undefined}>
                 <td data-label="Term">{metadataTermLabel(state, t.key)}</td>
                 <td data-label="Value">{metadataTermValue(state, t.key, t.value)}</td>
-                <td data-label="Evidence" className="lk-evidence">{termCitation(parse(t.citation))}<small>{t.confirmed_by ? <>{t.status === 'rejected' ? 'Rejected' : 'Confirmed'} by {personName(state, t.confirmed_by)} <When at={t.confirmed_at} /></> : `Proposed by ${personName(state, t.proposed_by)}`}</small></td>
+                <td data-label="Evidence" className="lk-evidence"><Evidence state={state} agreementId={a.id} citation={parse(t.citation)} /><small>{t.confirmed_by ? <>{t.status === 'rejected' ? 'Rejected' : 'Confirmed'} by {personName(state, t.confirmed_by)} <When at={t.confirmed_at} /></> : `Proposed by ${personName(state, t.proposed_by)}`}</small></td>
                 <td data-label="Status"><Badge value={t.status} />{t.proposal_id && <small>agent proposal</small>}</td>
                 <td>{t.status === 'proposed' && t.key !== 'import:currency' && confirmer && <TermActions a={a} term={t} terms={terms} locket={locket} needsDocument={!hasEvidence || spotDraftNeedsDocument} />}</td>
               </tr>
@@ -128,7 +136,7 @@ export function Terms({ state, a, locket }: { state: LocketState; a: Row; locket
               <Field label="Value" hint="Dates as YYYY-MM-DD; renewal type: fixed, auto_renew, evergreen or optional; auto renew: yes or no; days, months and renewals allowed: whole numbers. Blank renewals allowed means unlimited."><input name="value" list="lk-governing-law" /></Field>
               <datalist id="lk-governing-law">{usJurisdictions.map(j => <option key={j} value={j} />)}</datalist>
               <Field label="Words from the signed clause"><textarea name="quote" rows={2} required /></Field>
-              <Field label="Signed PDF page (needed when there is no text)"><input name="page" inputMode="numeric" /></Field>
+              <Field label="PDF page (required when the text is unavailable)"><input name="page" inputMode="numeric" /></Field>
               <Field label="Why (for corrections)"><input name="reason" /></Field>
             </Form>
           </details>
@@ -150,7 +158,7 @@ export function Terms({ state, a, locket }: { state: LocketState; a: Row; locket
               </dl>
               {o.status === 'done' && <ObligationEvidence state={state} o={o} />}
               {o.waiver_reason && <p>Waiver reason: {o.waiver_reason}</p>}
-              <small>{cite(parse(o.citation))}</small>
+              <small><Evidence state={state} agreementId={a.id} citation={parse(o.citation)} /></small>
               {o.status === 'confirmed' && o.due_date && <DeadlineReminderLog state={state} subjectId={o.id} />}
               <span className="lk-row-actions">
                 {o.status === 'proposed' && confirmer && <><button type="button" className="lk-small lk-primary" disabled={busy} onClick={() => void run('obligation.update', { agreementId: a.id, version: a.version, obligationId: o.id, action: 'confirm' })}>Confirm</button><button type="button" className="lk-small" disabled={busy} onClick={() => void run('obligation.update', { agreementId: a.id, version: a.version, obligationId: o.id, action: 'reject' })}>Reject</button></>}
@@ -175,7 +183,7 @@ export function Terms({ state, a, locket }: { state: LocketState; a: Row; locket
               <Field label="Evidence needed to mark it done"><select name="evidence"><option value="none">None</option><option value="file">A file, such as a certificate of insurance</option><option value="link">A link</option><option value="note">A note</option></select></Field>
               <Field label="Risk rating" hint="Raised one level while the obligation is overdue."><select name="risk" defaultValue="medium"><option value="low">Low</option><option value="medium">Medium</option><option value="high">High</option></select></Field>
               <Field label="Words from the signed clause"><textarea name="quote" rows={2} required /></Field>
-              <Field label="Signed PDF page (needed when there is no text)"><input name="page" inputMode="numeric" /></Field>
+              <Field label="PDF page (required when the text is unavailable)"><input name="page" inputMode="numeric" /></Field>
             </Form>
           </details>
         )}

@@ -25,6 +25,7 @@ export default {
   async fetch(request: Request, env: any) {
     Date.now = env.TEST_NOW ? () => Number(env.TEST_NOW) : systemNow
     const path = new URL(request.url).pathname
+    if (path.startsWith('/test-assets/') && env.TEST_BROWSER_ASSETS) return env.TEST_BROWSER_ASSETS.fetch(request)
     if (path === '/api/rer/business-settings') return (await businessSettings(env).handle(request))!
     if (path === '/mcp' || path === '/api/rer/agent-policy' || path === '/api/rer/agent-decisions' || path.startsWith('/agents/api/')) {
       return (await (await locketAgentDoor(env)).handle(request))!

@@ -151,3 +151,113 @@ test('REPO-002 embedded PDF passages navigate actual pages and exclude stale or 
  const retained=s.artifacts.find(f=>f.agreement_id===privateImport.id&&f.role==='original')
  assert.deepEqual(Buffer.from(await (await h.owner.request('/api/locket/files/'+retained.id)).arrayBuffer()),privateBytes,'erasure cancels derived work while retaining contracted originals')
 })
+
+test('REPO-002 scanned PDF OCR passages are scoped, cited to page 14 and corrected with the machine reading retained', async t => {
+ const { createHash } = await import('node:crypto')
+ const { scannedPdf, nativePdfImport } = await import('./pdf-rendition-fixture.mjs')
+ const h = await installation()
+ t.after(() => h.close())
+ const bytes = await scannedPdf()
+ const digest = createHash('sha256').update(bytes).digest('hex')
+ const created = await h.owner.command('legacy.import', { ...nativePdfImport(bytes, 'synthetic image-only agreement'), restricted: true })
+ const viewer = await h.invite('scan-viewer@example.test', 'viewer')
+ const editor = await h.invite('scan-editor@example.test', 'requester')
+ const query = async (client, q) => {
+  const response = await client.request('/api/locket/search?q=' + encodeURIComponent(q))
+  assert.equal(response.status, 200)
+  return (await response.json()).results
+ }
+ await h.scheduled(Date.now())
+ const loaded = await h.owner.state()
+ const rendition = loaded.pdfRenditions.find(r => r.agreement_id === created.id)
+ assert.equal(rendition.total_pages, 20)
+ assert.ok(rendition.pages.every(page => page.status === 'unavailable' && page.text === ''))
+ assert.deepEqual(await query(h.owner, 'Aurora escr0w'), [])
+ const binding = {
+  agreementId: created.id, renditionId: rendition.id, revision: rendition.revision, page: 14,
+  sourceSha256: digest, versionDigest: rendition.version_digest,
+ }
+ const machine = 'Aurora escr0w ends on 2028-12-31'
+ const corrected = 'Aurora escrow ends on 2028-12-31'
+ const line = { text: machine, x: 66, y: 74, width: 370, height: 25 }
+ const reading = { ...binding, confidence: 86, lines: [line] }
+ await h.owner.command('pdf.ocr.record', { ...reading, sourceSha256: 'wrong' }, { error: 'STALE' })
+ await h.owner.command('pdf.ocr.record', { ...reading, lines: [{ ...line, x: 900 }] }, { error: 'INVALID' })
+ await editor.command('pdf.ocr.record', reading, { error: 'NOT_FOUND' })
+ const commandId = crypto.randomUUID()
+ const recorded = await h.owner.command('pdf.ocr.record', reading, { commandId })
+ assert.deepEqual(await h.owner.command('pdf.ocr.record', reading, { commandId }), recorded)
+ const [originalHit] = (await query(h.owner, 'Aurora escr0w'))[0].matches
+ assert.equal(originalHit.page, 14)
+ assert.equal(originalHit.readingRevision, recorded.revision)
+ assert.equal(originalHit.renditionId, rendition.id)
+ assert.equal(originalHit.artifactId, rendition.artifact_id)
+ assert.deepEqual(originalHit.position, { start: 13, end: 13 + machine.length, x: 66, y: 74, width: 370, height: 25 })
+ assert.deepEqual(await query(viewer, 'Aurora escr0w'), [])
+ await h.owner.command('access.set', { agreementId: created.id, operatorId: viewer.id, grant: 'grant' })
+ assert.equal((await query(viewer, 'Aurora escr0w'))[0].matches[0].page, 14)
+ const correction = { ...binding, revision: recorded.revision, line: 0, previous: machine, text: corrected, reason: 'Checked the scan.' }
+ await viewer.command('pdf.ocr.correct', correction, { error: 'FORBIDDEN' })
+ const correctedReading = await h.owner.command('pdf.ocr.correct', correction)
+ await h.owner.command('pdf.ocr.correct', correction, { error: 'STALE' })
+ assert.deepEqual(await query(h.owner, 'Aurora escr0w'), [])
+ const [hit] = (await query(h.owner, 'Aurora escrow'))[0].matches
+ assert.equal(hit.page, 14)
+ assert.equal(hit.readingRevision, correctedReading.revision)
+ const state = await h.owner.state()
+ const current = state.pdfRenditions.find(r => r.id === rendition.id)
+ assert.equal(current.pages[13].text, corrected)
+ assert.equal(current.pages[13].ocr.lines[0].text, machine)
+ assert.equal(current.pages[13].ocr.confidence, 86)
+ assert.deepEqual(current.pages[13].ocr.corrections.map(c => [c.line, c.text, c.by, c.reason]), [[0, corrected, state.actor.id, correction.reason]])
+ assert.equal(state.versions.find(v => v.id === current.version_id).digest, binding.versionDigest)
+
+ const citation = { source: 'pdf-text-rendition', quote: corrected, page: hit.page, renditionId: hit.renditionId,
+  artifactId: hit.artifactId, sourceSha256: hit.sourceSha256, versionDigest: hit.versionDigest, readingRevision: hit.readingRevision }
+ const proposal = { agreementId: created.id, key: 'end_date', value: '2028-12-31', citation }
+ await h.owner.command('term.propose', { ...proposal, citation: { ...citation, page: 13 } }, { error: 'CITATION' })
+ const term = await h.owner.command('term.propose', proposal)
+ await h.owner.command('term.decide', { agreementId: created.id, termId: term.id, decision: 'confirm' })
+ const confirmed = (await h.owner.state()).terms.find(row => row.id === term.id)
+ assert.equal(confirmed.status, 'confirmed')
+ assert.equal(JSON.parse(confirmed.citation).readingRevision, hit.readingRevision)
+ assert.equal(JSON.parse(confirmed.citation).page, 14)
+ const archive = await (await h.owner.request('/api/locket/export')).json()
+ const archived = archive.records.lk_pdf_renditions.find(row => row.id === current.id)
+ assert.deepEqual(JSON.parse(archived.pages), current.pages)
+ assert.equal(archived.revision, current.revision)
+ assert.equal(archived.source_sha256, digest)
+
+ const url = '/api/locket/files/' + hit.artifactId
+ const original = await h.owner.request(url)
+ assert.equal(original.headers.get('x-locket-sha256'), digest)
+ assert.match(original.headers.get('content-disposition'), /^attachment;/)
+ assert.deepEqual(Buffer.from(await original.arrayBuffer()), bytes)
+ assert.match((await h.owner.request(url + '?inline=1')).headers.get('content-disposition'), /^inline;/)
+ await h.owner.command('access.set', { agreementId: created.id, operatorId: viewer.id, grant: 'revoke' })
+ assert.deepEqual(await query(viewer, 'Aurora escrow'), [])
+ assert.ok(!(await viewer.state()).pdfRenditions.some(r => r.id === rendition.id))
+ assert.equal((await viewer.request(url + '?inline=1')).status, 404)
+
+ const { erasureSubject, erasureRequest, erasureConfirmation } = await import('./erasure-fixture.mjs')
+ await h.owner.command('party.save', { name: 'Synthetic privacy contact', kind: 'supplier', email: erasureSubject.email, contacts: [erasureSubject] })
+ const beforeOcr = await h.owner.command('person.erase.preview', erasureRequest())
+ const personalReading = { ...reading, revision: correctedReading.revision, page: 15, lines: [{ ...line, text: erasureSubject.email }] }
+ await h.owner.command('pdf.ocr.record', personalReading)
+ await h.owner.command('person.erase', erasureConfirmation(beforeOcr, erasureSubject.email, []), { error: 'STALE' })
+ const latestPreview = await h.owner.command('person.erase.preview', erasureRequest())
+ await h.owner.command('person.erase', erasureConfirmation(latestPreview, erasureSubject.email, []))
+ const erased = (await h.owner.state()).pdfRenditions.find(row => row.id === current.id)
+ assert.equal(erased.status, 'erased')
+ assert.deepEqual(erased.pages, [])
+ assert.deepEqual(await query(h.owner, 'Aurora escrow'), [])
+ assert.deepEqual(Buffer.from(await (await h.owner.request(url)).arrayBuffer()), bytes)
+
+ const secondScan = await h.owner.command('legacy.import', nativePdfImport(await scannedPdf({ mixed: true }), 'another synthetic scan'))
+ await h.scheduled(Date.now())
+ const other = (await h.owner.state()).pdfRenditions.find(row => row.agreement_id === secondScan.id)
+ await h.owner.command('pdf.ocr.record', {
+  ...personalReading, agreementId: secondScan.id, renditionId: other.id, revision: other.revision,
+  sourceSha256: other.source_sha256, versionDigest: other.version_digest,
+ }, { error: 'ERASED_CONTACT' })
+})

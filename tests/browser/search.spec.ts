@@ -128,7 +128,7 @@ test('REPO-002 background PDF status and page-14 passage navigation', async ({pa
   await expect(page.locator('mark[data-search-hit]')).toHaveText('Aurora escrow')
   await expect(page.locator('mark[data-search-hit]')).toHaveAttribute('data-pdf-page','14')
   await expect(page.locator('mark[data-search-hit]')).toBeInViewport()
-  await expect(page.getByRole('link',{name:'Open original page 14'})).toHaveAttribute('href',/\/api\/locket\/files\/[^#]+#page=14&zoom=150,50,80$/)
+  await expect(page.getByRole('link',{name:'Open original page 14'})).toHaveAttribute('href',/\/api\/locket\/files\/[^?]+\?inline=1#page=14&zoom=150,50,80$/)
   await shot('page-14-passage')
   const transcribed=await p.owner.command('request.create',{title:'synthetic-locket-transcription',type:'other',party:{name:'synthetic-locket-transcription',kind:'supplier'},file:file('transcribed.pdf',await embeddedPdf('synthetic-locket-transcription')),text:'Person supplied review text stays pinned.'})
   await page.goto(p.origin+'/app#agreements')
@@ -148,4 +148,83 @@ test('REPO-002 background PDF status and page-14 passage navigation', async ({pa
   await expect(page.locator('.lk-paper-empty')).toContainText('This PDF passage is unavailable')
   await expect(page.locator('mark[data-search-hit]')).toHaveCount(0)
  }finally{await p.close()}
+})
+
+test('REPO-002 on-device OCR makes an uploaded scan searchable and correctable', async ({ page }) => {
+ test.setTimeout(90_000)
+ const { scannedPdf } = await import('../api/pdf-rendition-fixture.mjs')
+ const p = await productPage(page, { width: 390 })
+ const otherOrigins = new Set<string>()
+ page.on('request', request => {
+  const url = new URL(request.url())
+  if (url.protocol === 'https:' && url.origin !== p.origin) otherOrigins.add(url.origin)
+ })
+ try {
+  const upload = await p.owner.command('request.create', {
+   title: 'Synthetic scanned agreement', type: 'other', party: { name: 'Synthetic scan supplier', kind: 'supplier' },
+   file: file('mixed-scan.pdf', await scannedPdf({ mixed: true })),
+  })
+  await p.h.scheduled(Date.now())
+  const versionUrl = `${p.origin}/app#agreement/${upload.id}/versions/1`
+  await page.goto(p.origin + '/app#agreements')
+  await page.getByRole('searchbox', { name: 'Search agreements you can access' }).fill('Ordinary embedded provision 1.')
+  await page.locator(`[data-agreement-id="${upload.id}"]`).getByRole('link', { name: /page 1.*Ordinary embedded provision 1\./ }).click()
+  await expect(page.locator('mark[data-search-hit]')).toHaveText('Ordinary embedded provision 1.')
+  await page.getByRole('link', { name: 'Open current reading to run OCR' }).click()
+  await expect(page).toHaveURL(versionUrl)
+
+  // Hold the original fetch so Stop always runs while work is pending.
+  const pdfRequest = '**/api/locket/files/**'
+  const holdSource = (route: import('@playwright/test').Route) => { heldSource = route }
+  let heldSource: import('@playwright/test').Route | undefined
+  await page.route(pdfRequest, holdSource)
+  await page.getByRole('button', { name: 'Run on-device OCR' }).click()
+  await expect.poll(() => !!heldSource).toBe(true)
+  await page.getByRole('button', { name: 'Stop OCR' }).click()
+  await expect(page.getByRole('button', { name: 'Run on-device OCR' })).toBeEnabled()
+  await heldSource?.abort().catch(() => {})
+  await page.unroute(pdfRequest, holdSource)
+
+  await page.getByRole('button', { name: 'Run on-device OCR' }).click()
+  await expect(page.getByText(/Page 15 OCR.*machine confidence/)).toBeVisible({ timeout: 45_000 })
+  await expect(page.getByRole('button', { name: 'Run on-device OCR' })).toHaveCount(0)
+
+  await page.goto(p.origin + '/app#agreements')
+  await page.getByRole('searchbox', { name: 'Search agreements you can access' }).fill('Aurora escrow')
+  const link = page.locator(`[data-agreement-id="${upload.id}"]`).getByRole('link', { name: /page 14.*Aurora escrow/ })
+  const firstReading = await link.getAttribute('href')
+  await link.click()
+  await expect(page.locator('mark[data-search-hit]')).toHaveText('Aurora escrow')
+  await expect(page.getByRole('link', { name: 'Open original page 14' })).toHaveAttribute('href', /\?inline=1#page=14&zoom=150,/)
+
+  const page14Summary = page.getByText(/Page 14 OCR/)
+  const page14 = page14Summary.locator('..')
+  await page14Summary.click()
+  const previous = await page14.getByLabel('Corrected text').inputValue()
+  expect(previous).toContain('Aurora escrow')
+  await page14.getByLabel('Corrected text').fill(previous.replace('Aurora escrow', 'Aurora escrow reserve'))
+  await page14.getByLabel('Reason for correction').fill('Checked the source image.')
+  await page14.getByRole('button', { name: 'Save OCR correction' }).click()
+  await expect(page).toHaveURL(versionUrl)
+  await expect(page.getByText(/Page 14 OCR.*corrected/)).toBeVisible()
+  if (!await page14.evaluate(node => (node as HTMLDetailsElement).open)) await page14Summary.click()
+  const historySummary = page14.getByText('Machine reading and correction history')
+  await historySummary.click()
+  const history = historySummary.locator('..')
+  await expect(history).toContainText(previous)
+  await expect(history.getByText(previous, { exact: false })).toBeVisible()
+  await expect(page.getByText(/Checked the source image/)).toBeVisible()
+
+  await page.goto(p.origin + '/app#agreements')
+  await page.getByRole('searchbox', { name: 'Search agreements you can access' }).fill('Aurora escrow reserve')
+  await page.locator(`[data-agreement-id="${upload.id}"]`).getByRole('link', { name: /page 14.*Aurora escrow reserve/ }).click()
+  await expect(page.locator('mark[data-search-hit]')).toHaveText('Aurora escrow reserve')
+  await page.goto(p.origin + '/app' + firstReading)
+  await expect(page.getByText('Earlier PDF reading.', { exact: false })).toBeVisible()
+  await expect(page.locator('mark[data-search-hit]')).toHaveText('Aurora escrow')
+  await expect(page.locator('.lk-paper')).not.toContainText('reserve')
+  expect([...otherOrigins]).toEqual([])
+ } finally {
+  await p.close()
+ }
 })

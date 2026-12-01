@@ -4,11 +4,13 @@ import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { mkdtemp, cp, rm, readFile } from "node:fs/promises";
 import { pdf, docx, file, zip } from "./api/files.mjs";
+import { nativePdfImport, scannedPdf } from "./api/pdf-rendition-fixture.mjs";
 import { resolve, join } from "node:path";
 import { tmpdir } from "node:os";
 import { createServer } from "node:net";
 import { randomUUID } from "node:crypto";
 import { counterparty, entity, supplierDocx } from "./api/intake-draft-fixture.mjs";
+import { setTimeout as delay } from "node:timers/promises";
 const workspace = resolve("."),
   parent = await mkdtemp(join(tmpdir(), "locket-portable-")),
   children = new Set();
@@ -169,6 +171,7 @@ try {
   // NOTIFY-001: personal channels, read state and honest delivery outcomes travel in the whole installation archive.
   await running.cmd('notification.preferences', { inApp: true, email: true, digest: false, timezone: 'America/Chicago' })
   const state = async () => (await running.request('/api/locket/state')).json()
+  const scan = await running.cmd('legacy.import', nativePdfImport(await scannedPdf(), 'Portable scanned agreement'))
   const tpl = await running.cmd('template.create', { name: 'NDA', type: 'nda', body: 'NDA with {{counterparty}}.\n[[clause:term]]', fields: [], clauses: [{ key: 'term', title: 'Term', variants: [{ id: 'two', label: '2 years', text: 'Obligations last 2 years.' }] }] })
   await running.cmd('template.decide', { versionId: tpl.versionId, decision: 'approve' })
   const created = await running.cmd('request.create', { title: 'Portable NDA', type: 'nda', party: { name: 'Portable Co', kind: 'partner' }, value: '1000', templateVersionId: tpl.versionId })
@@ -267,6 +270,23 @@ try {
   const localQuestion = await running.cmd('question.askLocal', { question: 'What is our liability cap with Portable Co.?' })
   const localAnswer = await (await running.request('/api/locket/questions/' + localQuestion.id)).json()
   assert.equal(localAnswer.content.matches[0].citations[0].quote, cap)
+  // The local runtime dispatches its minute trigger internally.
+  const deadline = Date.now() + 90_000
+  let rendition = (await state()).pdfRenditions.find(row => row.agreement_id === scan.id)
+  while (['queued', 'processing'].includes(rendition.status) && Date.now() < deadline) {
+    await delay(1000)
+    rendition = (await state()).pdfRenditions.find(row => row.agreement_id === scan.id)
+  }
+  assert.equal(rendition.status, 'partial', 'REPO-002 local minute trigger reads the scan')
+  const binding = { agreementId: scan.id, renditionId: rendition.id, revision: rendition.revision, page: 14,
+    sourceSha256: rendition.source_sha256, versionDigest: rendition.version_digest }
+  const machine = 'Aurora escr0w'
+  const reading = await running.cmd('pdf.ocr.record', {
+    ...binding, confidence: 86, lines: [{ text: machine, x: 66, y: 74, width: 370, height: 25 }],
+  })
+  const corrected = await running.cmd('pdf.ocr.correct', {
+    ...binding, revision: reading.revision, line: 0, previous: machine, text: 'Aurora escrow', reason: 'Checked the scan.',
+  })
   const before = await (await running.request('/api/locket/export')).json()
   assert.equal(before.records.lk_repository_questions.find(row => row.id === localQuestion.id).provider, 'local')
   assert.ok(before.records.lk_workflow_history.some(e => e.agreement_id === a.id && e.to_status === 'executed'), 'REPORT-001 observed execution is archived')
@@ -314,6 +334,10 @@ try {
   const restoredQuestion = await running.request('/api/locket/questions/' + localQuestion.id)
   assert.equal(restoredQuestion.status, 200)
   assert.deepEqual((await restoredQuestion.json()).content, localAnswer.content)
+  const restoredOcrSearch = await (await running.request('/api/locket/search?q=Aurora%20escrow')).json()
+  const [passage] = restoredOcrSearch.results.find(row => row.id === scan.id).matches
+  assert.equal(passage.page, 14, 'REPO-002 OCR remains searchable after restore')
+  assert.equal(passage.readingRevision, corrected.revision)
   // The restored owner continues work: the move-in journal still undoes, and new terms still compute.
   batch = (await (await running.request('/api/locket/state')).json()).imports.find(b => b.id === dry.batchId)
   await running.cmd('import.undo', { batchId: batch.id, version: batch.version, reason: 'Undo the restored move-in through its retained journal' })
@@ -330,7 +354,7 @@ try {
   const fix = await running.cmd('term.propose', { agreementId: a.id, key: 'end_date', value: '2028-09-01', reason: 'Correction after restore', citation: { quote: 'Obligations last 3 years.' } })
   await running.cmd('term.decide', { agreementId: a.id, termId: fix.id, decision: 'confirm' })
   const final = await (await running.request('/api/locket/state')).json()
-  assert.deepEqual(final.agreements.map(agreement => agreement.id).sort(), [a.id, amendment.id, reviewDraft.id, intake.id].sort())
+  assert.deepEqual(final.agreements.map(agreement => agreement.id).sort(), [a.id, amendment.id, reviewDraft.id, intake.id, scan.id].sort())
   assert.equal(final.proposals.find(p => p.id === reviewFinding('term').id).status, 'rejected')
   assert.equal(final.renewals.find(r => r.agreement_id === a.id).deadline_date, '2028-07-18')
   await running.close()

@@ -35,7 +35,7 @@ import { reports } from './reports'
 // restricted agreements (and everything hanging off them) before returning.
 import type { Bindings } from '../auth.server'
 import { canSee, fullReaders, grantsFor, may, requireRole } from './access'
-import { encodeBase64, readArtifactBytes } from './artifacts'
+import { encodeBase64, isPdf, PDF, readArtifactBytes } from './artifacts'
 import { diffLines } from './diff'
 import { fail, parse, type Actor } from './model'
 import { bulkReminderOperations } from './bulk-reminder-operations'
@@ -249,7 +249,7 @@ export async function compare(env: Bindings, actor: Actor, from: string, to: str
   return { from: a.number, to: b.number, lines: diffLines(a.text, b.text) }
 }
 
-export async function download(env: Bindings, actor: Actor, id: string): Promise<Response> {
+export async function download(env: Bindings, actor: Actor, id: string, inlinePdf = false): Promise<Response> {
   requireRole(actor, may.read, 'download files')
   if((await hiddenFields(env.DB,actor)).length&&!(await approvedRenditions(env.DB,actor)).some(r=>r.artifact_id===id))fail('FIELD_ACCESS','Only current counsel-approved renditions may be downloaded by this role.',403)
   const artifact = await env.DB.prepare('SELECT * FROM lk_artifacts WHERE id=?').bind(id).first<any>()
@@ -260,10 +260,12 @@ export async function download(env: Bindings, actor: Actor, id: string): Promise
   if(JSON.parse(artifact.provenance).kind==='renewal_brief') {const provenance=JSON.parse(artifact.provenance);if(!await canReadBrief(env.DB,actor,{sources:JSON.stringify(provenance.sources)}))fail('NOT_FOUND','The brief contains sources you cannot currently access.',404)}
   const bytes = await readArtifactBytes(env.DB, id)
   await recordReads(env, actor, [{ action: 'file.download', agreementId: artifact.agreement_id, summary: `Downloaded ${artifact.filename} (${artifact.id}, SHA-256 ${artifact.sha256}).` }])
+  const showPdf = inlinePdf && isPdf({ bytes })
+  const disposition = showPdf ? 'inline' : 'attachment'
   return new Response(bytes as BodyInit, {
     headers: {
-      'content-type': artifact.media_type,
-      'content-disposition': `attachment; filename="${artifact.filename.replace(/[^\w.\- ]/g, '_')}"`,
+      'content-type': showPdf ? PDF : artifact.media_type,
+      'content-disposition': `${disposition}; filename="${artifact.filename.replace(/[^\w.\- ]/g, '_')}"`,
       'cache-control': 'no-store',
       'x-content-type-options': 'nosniff',
       'x-locket-sha256': artifact.sha256,

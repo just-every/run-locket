@@ -4,27 +4,48 @@
 // intercepted or replaced. This host does not exercise Start's document shell.
 import { build } from 'esbuild'
 import { readFile } from 'node:fs/promises'
-import { extname, resolve } from 'node:path'
+import { basename, extname, resolve } from 'node:path'
 import { installation } from '../api/harness.mjs'
+
+// The product uses Vite URL imports for its same-origin worker and model assets.
+const urlAssets = {
+  name: 'vite-url-assets',
+  setup(build) {
+    build.onResolve({ filter: /\?url$/ }, args => ({
+      path: resolve('node_modules', args.path.slice(0, -4)), namespace: 'vite-url-asset',
+    }))
+    build.onLoad({ filter: /.*/, namespace: 'vite-url-asset' }, async args => ({
+      contents: await readFile(args.path), loader: 'file',
+    }))
+  },
+}
 
 let product
 async function assets() {
-  product ??= build({ stdin: { contents: "import React from 'react'; import {createRoot} from 'react-dom/client'; import {LocketApp} from './src/ui/app'; createRoot(document.getElementById('root')).render(React.createElement(LocketApp));", resolveDir: process.cwd(), loader: 'tsx' }, bundle: true, write: false, format: 'esm', platform: 'browser', target: 'es2022', outdir: '/test-app', entryNames: 'product', define: { 'process.env.NODE_ENV': '"production"' }, loader: { '.svg': 'dataurl' }, logLevel: 'silent' })
+  product ??= build({ stdin: { contents: "import React from 'react'; import {createRoot} from 'react-dom/client'; import {LocketApp} from './src/ui/app'; createRoot(document.getElementById('root')).render(React.createElement(LocketApp));", resolveDir: process.cwd(), loader: 'tsx' }, bundle: true, write: false, format: 'esm', platform: 'browser', target: 'es2022', outdir: '/test-app', entryNames: 'product', assetNames: '[name]', publicPath: '/test-assets', plugins: [urlAssets], define: { 'import.meta.env.SSR': 'false', 'process.env.NODE_ENV': '"production"' }, loader: { '.svg': 'dataurl' }, logLevel: 'silent' })
   return product
 }
 
 export async function productPage(page, { width = 1440, bindings = {}, outboundResponse } = {}) {
-  const h = await installation({ bindings, outboundResponse })
+  const built = await assets()
+  const script = built.outputFiles.find(f => basename(f.path) === 'product.js').text
+  const css = built.outputFiles.find(f => basename(f.path) === 'product.css')?.text ?? ''
+  const workerAssets = new Map(built.outputFiles.map(file => ['/test-assets/' + basename(file.path), file.contents]))
+  const mime = { '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.png': 'image/png', '.woff2': 'font/woff2' }
+  // Requests from inside a dedicated worker do not go through the page router.
+  const workerAsset = request => {
+    const path = new URL(request.url).pathname
+    const bytes = workerAssets.get(path)
+    return bytes ? new Response(bytes, { headers: { 'content-type': mime[extname(path)] ?? 'application/octet-stream' } })
+      : new Response('Not found', { status: 404 })
+  }
+  const h = await installation({ bindings, outboundResponse, serviceBindings: { TEST_BROWSER_ASSETS: workerAsset } })
   try {
-    const built = await assets()
-    const script = built.outputFiles.find(f => f.path.endsWith('.js')).text
-    const css = built.outputFiles.find(f => f.path.endsWith('.css'))?.text ?? ''
     await page.setViewportSize({ width, height: 1000 })
     await page.context().addCookies(h.owner.cookie.split('; ').map(pair => {
       const separator = pair.indexOf('=')
       return { name: pair.slice(0, separator), value: pair.slice(separator + 1), url: h.origin, secure: true, httpOnly: true, sameSite: 'Lax' }
     }))
-    const mime = { '.css': 'text/css', '.svg': 'image/svg+xml', '.png': 'image/png', '.woff2': 'font/woff2' }
     const publicRoot = resolve('public')
     const matcher = url => url.origin === h.origin && (['/app', '/test-app.js', '/test-app.css', '/rer-theme.css'].includes(url.pathname) || /^\/(fonts|brand)\//.test(url.pathname))
     const host = async route => {
