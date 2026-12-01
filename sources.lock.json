@@ -232,7 +232,7 @@
       "executable": false
     },
     "management/integration/deployment-spec.json": {
-      "sha256": "84742e8f81c673bf08b1895484af6381a09aaf07df723249a307feae28b0c7f1",
+      "sha256": "f9a3ca2081205476166b60f7172d5ff393e168aab02097f6f2c39add78aeb95f",
       "executable": false
     },
     "migrations/core/0001_owner.sql": {
@@ -6336,7 +6336,7 @@
       "executable": false
     },
     "tests/portable.mjs": {
-      "sha256": "bc93e06e37099ef98c0064d52c086e1e0d054656a87554c66b7ab42244413504",
+      "sha256": "31e594e8c77b051c2904a57d60f4de6e9f4976bb99c07e794dbe711dcf7dd8d7",
       "executable": false
     },
     "tests/runtime.mjs": {

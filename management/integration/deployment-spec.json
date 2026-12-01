@@ -582,6 +582,12 @@
       "name": "0099_business_retired.sql",
       "sha256": "1bfc79bfe6432e03a4eba9843ab10fae6a501e7ac5b9fd98caf42054c9f36c0c",
       "sql": "-- Value-free tombstones of people erased from the installation: domain-separated SHA-256 digests of the roster\n-- address and the Business member id, with the invite number they had. Never a name, address or id.\nCREATE TABLE bs_retired (\n  digest TEXT PRIMARY KEY,\n  invite INTEGER NOT NULL CHECK(invite >= 0),\n  erasure_id TEXT NOT NULL\n);\n"
+    },
+    {
+      "binding": "DB",
+      "name": "0100_request_watches.sql",
+      "sha256": "f385eaa68eee929b6d6034d1cafaca51d6c01e401bf9ba4609c1f3496420ba73",
+      "sql": "CREATE TABLE lk_request_watches (\n id TEXT PRIMARY KEY,\n agreement_id TEXT NOT NULL REFERENCES lk_agreements(id) ON DELETE CASCADE,\n operator_id TEXT NOT NULL,\n UNIQUE(agreement_id,operator_id)\n);\nCREATE INDEX lk_request_watches_operator ON lk_request_watches(operator_id);\n\n-- Pending external delivery is tied to the original subscription, even after a rewatch.\nALTER TABLE lk_notifications ADD COLUMN watch_id TEXT;\n"
     }
   ],
   "compatibilityDate": "2026-09-08",
