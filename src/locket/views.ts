@@ -24,7 +24,7 @@ import { canReadServiceSources,serviceLevelState } from './service-level-records
 import { familyAnalysisState } from './family-analysis-state'
 import { canReadBrief } from './renewal-briefs'
 import { ruleDraft } from './approval-rules'
-import { hiddenFields, repositoryPolicy, redactWorkspace, requireFullFields } from './repository-access'
+import { fullFieldsCheck, hiddenFields, repositoryPolicy, redactWorkspace, requireFullFields } from './repository-access'
 import { requestQueue } from './request-queue'
 import { intakeForms } from './intake-forms'
 import { intakeAudiences } from './intake-audiences'
@@ -34,7 +34,7 @@ import { reports } from './reports'
 // Read endpoints. Every read starts from the current session and filters
 // restricted agreements (and everything hanging off them) before returning.
 import type { Bindings } from '../auth.server'
-import { canSee, fullReaders, grantsFor, may, requireRole } from './access'
+import { agreementAccessSql, canSee, fullReaders, grantsFor, may, requireRole } from './access'
 import { encodeBase64, readArtifactBytes } from './artifacts'
 import { diffLines } from './diff'
 import { fail, parse, type Actor } from './model'
@@ -69,6 +69,21 @@ async function visibleIds(env: Bindings, actor: Actor) {
   return { agreements, ids: new Set<string>(agreements.map(a => a.id)), hiddenParties }
 }
 const mine = <T extends { agreement_id: string | null }>(rows: T[], ids: Set<string>) => rows.filter(r => r.agreement_id === null || ids.has(r.agreement_id))
+
+/** Narrow event access checks avoid loading the full workspace for each event. */
+export function eventAgreement(db: D1Database, actor: Actor, id: string) {
+  const access = agreementAccessSql(actor.id)
+  return db.prepare(`SELECT a.* FROM lk_agreements a WHERE a.id=? AND ${access.sql}`)
+    .bind(id, ...access.params).first<Record<string, unknown>>()
+}
+
+export function eventApproval(db: D1Database, actor: Actor, id: string) {
+  const access = agreementAccessSql(actor.id)
+  const fields = fullFieldsCheck(actor)
+  return db.prepare(`SELECT p.id,p.agreement_id,p.version_id,p.kind,p.decision FROM lk_approvals p
+    JOIN lk_agreements a ON a.id=p.agreement_id WHERE p.id=? AND ${access.sql} AND ${fields.sql}`)
+    .bind(id, ...access.params, ...fields.params).first()
+}
 
 /** An intake proposal for a restricted request names no agreement yet: only its preparer, the owner and counsel see it. */
 export function seesIntake(actor: Actor, p: { kind: string; payload: string; prepared_by: string }) {
@@ -265,6 +280,10 @@ export async function exportArchive(env: Bindings, actor: Actor) {
   const tables = ['lk_playbook_drafts','lk_playbook_draft_applications','lk_repository_questions','lk_ironclad_reads','lk_agent_commands','lk_pdf_renditions','lk_accounting_destinations','lk_execution_destinations','lk_execution_followups','lk_model_settings', 'lk_model_outputs', 'lk_model_usage', 'lk_proposal_sources','lk_billing_proposals','lk_execution_retrievals','lk_accounting_allocations','lk_accounting_reads','lk_accounting_schedules','lk_privileged_notes','lk_access_exceptions','lk_redacted_renditions','lk_connection_expiries','lk_workforce_settings','lk_workforce_groups','lk_workforce_users','lk_workforce_members','lk_api_tokens','lk_connection_health','lk_privacy_scopes','lk_service_performance_terms','lk_service_performance_reports','lk_service_performance_claims','lk_service_performance_breaches','lk_service_performance_dispatches','lk_service_level_links','lk_service_level_terms','lk_service_level_reads','lk_service_level_claims','lk_service_level_breaches','lk_service_level_dispatches','lk_reconciliation_settings','lk_reconciliation_interpretations','lk_reconciliation_scans','lk_reconciliation_findings','lk_reconciliation_dispatches','lk_negotiation_outcomes','lk_playbook_issues','lk_playbook_recommendations','lk_playbook_applications','lk_family_analyses','lk_family_obligation_sources','lk_word_templates','lk_price_caps','lk_accounting_links','lk_renewal_brief_settings','lk_renewal_briefs','lk_repository_bulk','lk_repository_bulk_items','lk_agreement_groups','lk_exchanges','lk_exchange_commands','lk_version_audiences','lk_comment_audiences','lk_workflow_stages','lk_workflow_service_levels','lk_legal_holds','lk_erasure_previews','lk_erasure_blocks','lk_erasure_keys','lk_erasures','lk_retention_rules','lk_retention_previews','lk_approval_rule_drafts','lk_approval_rule_versions','lk_approval_rule_snapshots','lk_approval_inputs','lk_approval_absences','lk_approval_rule_decisions','lk_rule_pending','lk_rule_reminder_events','lk_repository_policy','lk_agreement_departments','lk_view_groups','lk_queue_rules','lk_request_work','lk_request_cancellations','lk_queue_escalations','lk_intake_audiences', 'lk_intake_members', 'lk_intake_forms', 'lk_intake_form_versions', 'lk_request_forms', 'lk_custom_fields', 'lk_custom_values', 'lk_workflow_history', 'lk_notice_sources', 'lk_notice_plans', 'lk_entities', 'lk_parties', 'lk_agreements', 'lk_access', 'lk_requirements', 'lk_versions', 'lk_comments', 'lk_templates', 'lk_template_versions', 'lk_playbook_versions', 'lk_deviations', 'lk_approvals', 'lk_packages', 'lk_executions', 'lk_terms', 'lk_obligations', 'lk_renewals', 'lk_notices', 'lk_proposals', 'lk_import_batches', 'lk_roles', 'lk_audit', 'lk_clickwrap_terms', 'lk_clickwrap_versions', 'lk_clickwrap_acceptances', 'lk_approval_mail', 'lk_family_terms', 'lk_bulk_reminder_previews', 'lk_reminder_schedules', 'lk_bulk_reminder_operations', 'lk_notice_letters', 'lk_notice_dispatches', 'lk_notice_events', 'lk_notice_tracking', 'lk_saved_views', 'lk_view_pins', 'lk_approval_reminder_settings', 'lk_person_preferences', 'lk_deadline_reminder_settings', 'lk_deadline_reminders', 'lk_deadline_reminder_events', 'lk_approval_reminders', 'lk_installation_settings', 'lk_reports', 'lk_report_deliveries', 'lk_notifications', 'lk_notification_deliveries']
   const records: Record<string, unknown[]> = {}
   for (const t of [...tables,'lk_proposal_agents',...chatTables, 'lk_reminder_routing',...remediationArchiveTables,...outcomeArchiveTables,...approvalChannelTables,...signatureArchiveTables,'lk_renewal_generations','lk_renewal_history','lk_renewal_settings','lk_renewal_terminations','lk_calendar_events']) records[t] = await all(db, `SELECT * FROM ${t}`)
+  records.agent_door_events = await all(db, `SELECT sequence,id,uri,event FROM agent_door_events
+    WHERE (uri GLOB 'locket://agreements/*' AND json_extract(event,'$.type') IN ('request.created','version.changed'))
+       OR (uri GLOB 'locket://approvals/*' AND json_extract(event,'$.type')='approval.decided')
+    ORDER BY sequence`)
   records.lk_proposals = await preparedProposals(db)
   records.lk_playbook_drafts=(records.lk_playbook_drafts as any[]).map(row=>({...row,session_id:'',status:row.status==='queued'?'uncertain':row.status}))
   records.lk_ironclad_reads=(records.lk_ironclad_reads as any[]).map(({session_id,connection_digest,...row})=>row)

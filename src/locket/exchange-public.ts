@@ -1,6 +1,7 @@
 // No Base account is fabricated for a counterparty. The scoped bearer grant is
 // independently rechecked, with its idempotent writes and audit in one batch.
 import type { Bindings } from '../auth.server'
+import { agreementEventWrites } from './agreement-events'
 import { fileInput, isDocx, isPdf, DOCX, PDF, readArtifactBytes, storeArtifact } from './artifacts'
 import { auditSql, guardSql, type Ctx, type AuditEntry } from './commands'
 import { importWordReview } from './word-review-records'
@@ -103,6 +104,7 @@ export async function mutateExchange(request:Request,env:Bindings,row:ExchangeRo
       }
       const last=versions.at(-1)!
       writes.push(bump(c,a,'current_version_id=?,status=?',last.versionId,a.status==='imported'?'draft':statusAfterChange(a)),invalidateApprovals(c,a.id,'Counterparty returned a new document version'))
+      writes.push(...agreementEventWrites(c, versions.map(({ versionId }) => ({ type: 'version.changed', agreementId: a.id, versionId }))))
       audit.push({action:'version.add',agreementId:a.id,summary:`Received ${versions.length} counterparty markup version(s); earlier approvals no longer count.`})
       writes.push(...await workflowWrites(c,audit))
     }

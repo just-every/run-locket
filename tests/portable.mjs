@@ -206,6 +206,11 @@ try {
   assert.ok(before.records.lk_workflow_history.some(e => e.agreement_id === a.id && e.to_status === 'executed'), 'REPORT-001 observed execution is archived')
   assert.ok(before.records.lk_notifications.some(n => n.id === notification.id && n.read_at), 'NOTIFY-001 read state is archived')
   assert.ok(before.records.lk_notification_deliveries.some(n => n.status === 'suppressed'), 'NOTIFY-001 retains honest local suppression')
+  const eventRows = before.records.agent_door_events
+  assert.deepEqual(eventRows.map(row => JSON.parse(row.event).type), [
+    'request.created', 'version.changed', 'version.changed', 'approval.decided', 'version.changed', 'approval.decided',
+  ])
+  assert.ok(eventRows.every(row => row.id === JSON.parse(row.event).id))
   assert.equal(before.records.lk_agreements.length, 2)
   assert.equal(before.records.lk_renewals.length, 1)
   const oldSession = running.sessionCookie()
@@ -219,6 +224,7 @@ try {
   running = await start(destination, p2)
   assert.equal((await running.request('/api/locket/state', 'GET', undefined, oldSession)).status, 401, 'restored operator evidence does not restore the source session')
   const after = await (await running.request('/api/locket/export')).json()
+  assert.deepEqual(after.records.agent_door_events, eventRows, 'BASE-AGENT-010 event IDs, payloads and cursor sequence survive restore')
   const ids = rows => [...rows].sort((x, y) => String(x.id ?? x.operator_id ?? x.agreement_id).localeCompare(String(y.id ?? y.operator_id ?? y.agreement_id)))
   for (const table of Object.keys(before.records)) assert.deepEqual(ids(after.records[table]), ids(before.records[table]), `${table.startsWith('lk_notification') || table === 'lk_person_preferences' ? 'NOTIFY-001 ' : ''}${table} restored exactly`)
   assert.deepEqual(after.files.map(f => [f.id, f.sha256, f.base64]).sort(), before.files.map(f => [f.id, f.sha256, f.base64]).sort(), 'every file restored byte for byte')

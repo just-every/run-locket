@@ -2,8 +2,8 @@ import type { Bindings } from '../auth.server'
 import { ToolRefusal, type ResourceDefinition, type ResourceContext, type ToolContext } from '../modules/agent-door/index.ts'
 import { agentActor } from './native'
 import { classification, projectAgreement, record, recordKinds, type RecordKind } from './records'
-import { agreementAccessSql } from '../locket/access'
-import { fullFieldsCheck, hiddenFields } from '../locket/repository-access'
+import { eventAgreement, eventApproval } from '../locket/views'
+import { hiddenFields } from '../locket/repository-access'
 import { nativeActor } from './people'
 
 export function resources(env: Bindings): ResourceDefinition[] {
@@ -28,9 +28,7 @@ export function resources(env: Bindings): ResourceDefinition[] {
       try {
         if (kind === 'agreements') {
           const actor = await sponsor(ctx.person.id)
-          const access = agreementAccessSql(actor.id)
-          const agreement = await env.DB.prepare(`SELECT a.* FROM lk_agreements a WHERE a.id=? AND ${access.sql}`)
-            .bind(id, ...access.params).first<Record<string, unknown>>()
+          const agreement = await eventAgreement(env.DB, actor, id)
           if (!agreement) return null
           const hiding = hiddenBySponsor.get(actor.id) ?? hiddenFields(env.DB, actor)
           hiddenBySponsor.set(actor.id, hiding)
@@ -52,12 +50,7 @@ export function resources(env: Bindings): ResourceDefinition[] {
     classes: ['standard'], classify: () => [{ class: 'standard', facts: { measure: 1 } }],
     async read(uri, ctx) {
       const id = uri.slice('locket://approvals/'.length)
-      const actor = await sponsor(ctx.person.id)
-      const access = agreementAccessSql(actor.id)
-      const fields = fullFieldsCheck(actor)
-      const approval = await env.DB.prepare(`SELECT p.id,p.agreement_id,p.version_id,p.kind,p.decision FROM lk_approvals p
-        JOIN lk_agreements a ON a.id=p.agreement_id WHERE p.id=? AND ${access.sql} AND ${fields.sql}`)
-        .bind(id, ...access.params, ...fields.params).first()
+      const approval = await eventApproval(env.DB, await sponsor(ctx.person.id), id)
       return approval ? { json: approval } : null
     },
   }]
