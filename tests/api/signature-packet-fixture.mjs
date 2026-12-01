@@ -49,7 +49,16 @@ export function signatureEdge({failSend=false}={}) {
    const form=await request.formData(),documents=[];for(let i=0;form.has(`files[${i}]`);i++){const f=form.get(`files[${i}]`),bytes=Buffer.from(await f.arrayBuffer());documents.push({filename:f.name,bytes,sha256:digest(bytes)})}requests.push({provider:'dropbox-sign',documents,fields:await detectedTags(documents,'dropbox-sign'),values:Object.fromEntries([...form].filter(([,v])=>typeof v==='string'))});return Response.json({signature_request:{signature_request_id:`synthetic-locket-envelope-${++sequence}`}})
   }
   if(url.hostname==='inkwell.example.test'){
-   assert.equal(path,'/api/v1/envelopes');const body=await request.json();assert.equal(body.status,'draft');const documents=body.documents.map(d=>({filename:d.filename,bytes:Buffer.from(d.pdfBase64,'base64'),sha256:digest(Buffer.from(d.pdfBase64,'base64'))}));requests.push({provider:'inkwell',documents,body});return Response.json({result:{id:`synthetic-locket-envelope-${++sequence}`}})
+   const send=path==='/api/v1/envelopes/send'
+   assert.equal(request.method,'POST')
+   assert.equal(request.headers.get('authorization'),`Bearer ${bindings.SIGNATURE_INKWELL_TOKEN}`)
+   assert.ok(send||path==='/api/v1/envelopes')
+   const body=await request.json()
+   assert.equal(body.status,send?undefined:'draft')
+   const documents=body.documents.map(d=>({filename:d.filename,bytes:Buffer.from(d.pdfBase64,'base64'),sha256:digest(Buffer.from(d.pdfBase64,'base64'))}))
+   const id=`synthetic-locket-envelope-${++sequence}`
+   requests.push({provider:'inkwell',documents,body,id})
+   return Response.json({result:{id,...(send?{status:'sent'}:{})}})
   }
   if(path.endsWith('/agreements')){const body=await request.json();assert.equal(body.state,'AUTHORING');const documents=body.fileInfos.map(f=>uploads.get(f.transientDocumentId));requests.push({provider:'adobe-acrobat-sign',documents,fields:await detectedTags(documents,'adobe-acrobat-sign'),body});return Response.json({id:`synthetic-locket-envelope-${++sequence}`})}
   if(path.endsWith('/formFields')){requests.at(-1).fields=(await request.json()).fields;return Response.json({})}

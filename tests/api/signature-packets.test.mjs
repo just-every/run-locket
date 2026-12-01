@@ -83,6 +83,29 @@ test('Counterparty PDF page seven signature and date plus CC travel through ever
  }
 })
 
+test('SIGN-003 sends an approved single-document Inkwell package once',async t=>{
+ const edge=signatureEdge(),h=await installation(edge);t.after(()=>h.close())
+ await configureConnection(h.owner,'inkwell')
+ const {id,bytes}=await manualPacket(h.owner),prepared=await preparePacket(h.owner,id,'inkwell')
+ const commandId=randomUUID(),payload={
+  agreementId:id,version:(await agreement(h.owner,id)).version,packageId:prepared.packageId,
+  connectionVersion:1,manifestDigest:digest(prepared.pkg.manifest),consent:true,
+ }
+ const first=await h.owner.command('package.send',payload,{commandId})
+ assert.deepEqual(await h.owner.command('package.send',payload,{commandId}),first)
+ await h.owner.command('package.send',{...payload,version:(await agreement(h.owner,id)).version},{error:'STATUS'})
+
+ const state=await h.owner.state(),sent=state.packages.find(p=>p.id===prepared.packageId)
+ assert.equal(state.agreements.find(a=>a.id===id).status,'out_for_signature')
+ assert.equal(sent.status,'sent')
+ assert.equal(sent.envelope_id,edge.requests[0].id)
+ assert.equal(state.signature.dispatches.find(d=>d.package_id===sent.id).status,'sent')
+ assert.deepEqual(edge.attempts.filter(r=>r.path.startsWith('/api/v1/envelopes')),[{method:'POST',path:'/api/v1/envelopes/send'}])
+ assert.deepEqual(edge.requests[0].documents.map(d=>d.bytes),[bytes])
+ assert.equal(edge.requests[0].body.commandId,commandId)
+ assert.equal(edge.requests[0].body.signers[0].email,recipient.email)
+})
+
 test('Current coordinator group and requester relationship guard signer edits; edits withdraw exact packet approval and archives retain evidence',async t=>{
  const h=await installation();t.after(()=>h.close())
  const requester=await h.invite('requester@example.test','requester'),other=await h.invite('other-requester@example.test','requester'),viewer=await h.invite('viewer@example.test','viewer'),approver=await h.invite('coordinator@example.test','approver')

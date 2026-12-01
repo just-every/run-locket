@@ -13,7 +13,7 @@ import { liveSignatureProviders,signatureBase,signatureSecret,SignatureProviderF
 import { sendDocusign } from './signature-docusign'
 import { sendAcrobat } from './signature-acrobat'
 import { sendDropbox } from './signature-dropbox'
-import { prepareInkwell } from './signature-inkwell'
+import { dispatchInkwell } from './signature-inkwell'
 import { oneOf,optionalText } from './model'
 
 const configure:Handler=async(c,p)=>{
@@ -41,18 +41,19 @@ const send:Handler=async(c,p)=>{
  if(!pkg)fail('NOT_FOUND','No package on this agreement.',404)
  const {manifest,checks}=await confirmSignaturePackage(c,a,pkg),connection=await c.db.prepare('SELECT * FROM lk_signature_connections WHERE provider=?').bind(pkg.provider).first<SignatureConnection>()
  if(!connection)fail('SIGNATURE_CONFIG','The owner must configure this provider connection first.',503)
- const mode=p.mode??'send'
- if(pkg.provider==='inkwell'&&mode!=='prepare')fail('INKWELL_SEND_UNAVAILABLE','Inkwell’s public API prepares drafts only. Prepare a draft and review/send it in Inkwell; automatic API sending is pending there.',409)
+ const mode=p.mode===undefined?'send':oneOf(p,'mode',['send','prepare'] as const)
+ if(pkg.provider!=='inkwell'&&mode==='prepare')fail('INVALID','Draft preparation is available for Inkwell only.')
+ if(pkg.provider==='inkwell'&&mode==='send'&&manifest.documents?.length!==1)fail('INKWELL_SEND_UNAVAILABLE','Send a single approved document through Locket. Prepare an Inkwell draft for a packet with attachments.',409)
  if(p.consent!==true||p.manifestDigest!==await sha256(pkg.manifest)||p.connectionVersion!==connection.version)fail('SEND_CONSENT','Explicitly confirm this exact manifest digest and connection revision for this operation.',409)
  signatureBase(pkg.provider,connection.base_url,c.env);signatureSecret(c.env,pkg.provider)
  const noPrior=sql('NOT EXISTS(SELECT 1 FROM lk_signature_dispatches WHERE package_id=?)',pkg.id)
  if(await c.db.prepare('SELECT 1 FROM lk_signature_dispatches WHERE package_id=?').bind(pkg.id).first())fail('ALREADY_SENT','This package already has a provider operation. Inspect its outcome; it cannot be retried automatically.',409)
  if(!manifest.documents?.length)fail('PACKET_REQUIRED','Prepare a current packet manifest before using a provider connection.',409)
  for(const document of manifest.documents.filter((d:any)=>d.purpose==='sign'))for(const recipient of manifest.recipients.filter((r:any)=>r.action==='sign'))if(!manifest.fields.some((f:any)=>f.documentId===document.id&&f.partyRole===recipient.partyRole&&f.kind==='signature'))fail('SIGNATURE_FIELDS',`Place a signature for ${recipient.name} on ${document.filename} before using a provider connection.`,409)
- return {allowed:['owner'],result:{id:c.commandId,packageId:pkg.id,status:'queued'},checks:[...agreementGuards(c,a,p),coordinator,...checks,sql('(SELECT version FROM lk_signature_connections WHERE provider=?)=?',pkg.provider,connection.version),noPrior],writes:[sql("INSERT INTO lk_signature_dispatches(id,agreement_id,package_id,agreement_version,actor_id,connection_version,manifest_digest,status,created_at) VALUES(?,?,?,?,?,?,?,'queued',?)",c.commandId,a.id,pkg.id,a.version+1,c.actor.id,connection.version,p.manifestDigest,c.now),bump(c,a)],audit:[{action:'signature.provider.requested',agreementId:a.id,summary:`The owner explicitly authorized one ${pkg.provider==='inkwell'?'draft preparation':'send'} of the reviewed packet digest ${manifest.packetDigest}; queued is not sent.`}]}
+ return {allowed:['owner'],result:{id:c.commandId,packageId:pkg.id,status:'queued',...(pkg.provider==='inkwell'?{inkwellMode:mode}:{})},checks:[...agreementGuards(c,a,p),coordinator,...checks,sql('(SELECT version FROM lk_signature_connections WHERE provider=?)=?',pkg.provider,connection.version),noPrior],writes:[sql("INSERT INTO lk_signature_dispatches(id,agreement_id,package_id,agreement_version,actor_id,connection_version,manifest_digest,status,created_at) VALUES(?,?,?,?,?,?,?,'queued',?)",c.commandId,a.id,pkg.id,a.version+1,c.actor.id,connection.version,p.manifestDigest,c.now),bump(c,a)],audit:[{action:'signature.provider.requested',agreementId:a.id,summary:`The owner explicitly authorized one ${mode==='prepare'?'draft preparation':'send'} of the reviewed packet digest ${manifest.packetDigest}; queued is not sent.`}]}
 }
 /** Run after the command transaction. The one-use claim rechecks live authority, access, packet approval and connection. */
-export async function dispatchSignature(c:Ctx,id:string=c.commandId) {
+export async function dispatchSignature(c:Ctx,id:string,inkwellMode:'send'|'prepare'='prepare') {
  const row=await c.db.prepare('SELECT * FROM lk_signature_dispatches WHERE id=?').bind(id).first<any>()
  if(!row||row.status!=='queued')return
  const attempt=crypto.randomUUID()
@@ -88,7 +89,7 @@ export async function dispatchSignature(c:Ctx,id:string=c.commandId) {
  if(own?.attempt_id!==attempt)return
  claimed=true
  try{
-  const result=connection.provider==='docusign'?await sendDocusign(connection,token,packet):connection.provider==='adobe-acrobat-sign'?await sendAcrobat(connection,token,packet):connection.provider==='dropbox-sign'?await sendDropbox(connection,token,packet):await prepareInkwell(connection,token,packet)
+  const result=connection.provider==='docusign'?await sendDocusign(connection,token,packet):connection.provider==='adobe-acrobat-sign'?await sendAcrobat(connection,token,packet):connection.provider==='dropbox-sign'?await sendDropbox(connection,token,packet):await dispatchInkwell(connection,token,packet,inkwellMode)
   return finish(result.status,result.envelopeId,null)
  }catch(error){return finish(error instanceof SignatureProviderFailure?error.outcome:'uncertain',null,error instanceof SignatureProviderFailure?error.code:'provider_outcome_unknown')}
 }

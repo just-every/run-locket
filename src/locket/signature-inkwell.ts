@@ -1,9 +1,35 @@
-import { copiesOf,documentNumber,encodeBase64,providerRequest,signerIndex,signersOf,type ProviderPacket,type SignatureConnection,SignatureProviderFailure } from './signature-provider'
-/** Inkwell 6c4638762028477f6ddba6b6bd8fc18ad2fcbb04 exposes API draft preparation only.
- * It explicitly rejects sending from /api/v1/envelopes; never claim a draft was sent. */
-export async function prepareInkwell(connection:SignatureConnection,token:string,p:ProviderPacket) {
- const result=await providerRequest(connection.base_url,'/api/v1/envelopes',token,{commandId:p.id,status:'draft',title:p.title,filename:'packet.pdf',documents:p.documents.map(d=>({filename:d.filename,pdfBase64:encodeBase64(d.bytes),mode:d.purpose==='reference'?'view':'sign'})),signers:signersOf(p).map(r=>({name:r.name,email:r.email,order:r.order})),copies:copiesOf(p).map(r=>({name:r.name,email:r.email})),fields:p.fields.map(f=>({id:`d${documentNumber(p,f.documentId)}_${f.id}`,label:f.kind,type:f.kind==='name'?'text':f.kind,signer:signerIndex(p,f),document:documentNumber(p,f.documentId)-1,documentPage:f.page-1,page:f.page-1,x:f.x/f.pageWidth,y:f.y/f.pageHeight,width:f.width/f.pageWidth,height:f.height/f.pageHeight,required:true}))})
- const id=result.result?.id
- if(typeof id!=='string'||!id)throw new SignatureProviderFailure('uncertain','provider_receipt_missing')
- return {envelopeId:id,status:'provider_prepared' as const}
+import { copiesOf, documentNumber, encodeBase64, providerRequest, signerIndex, signersOf, type ProviderPacket, type SignatureConnection, SignatureProviderFailure } from './signature-provider'
+
+export const inkwellEnvelopes = '/api/v1/envelopes'
+
+export async function dispatchInkwell(connection: SignatureConnection, token: string, packet: ProviderPacket, mode: 'send' | 'prepare') {
+  const prepare = mode === 'prepare'
+  const result = await providerRequest(connection.base_url, prepare ? inkwellEnvelopes : inkwellEnvelopes + '/send', token, {
+    commandId: packet.id,
+    ...(prepare ? { status: 'draft' } : {}),
+    title: packet.title,
+    filename: 'packet.pdf',
+    documents: packet.documents.map(document => ({
+      filename: document.filename,
+      pdfBase64: encodeBase64(document.bytes),
+      mode: document.purpose === 'reference' ? 'view' : 'sign',
+    })),
+    signers: signersOf(packet).map(recipient => ({ name: recipient.name, email: recipient.email, order: recipient.order })),
+    copies: copiesOf(packet).map(recipient => ({ name: recipient.name, email: recipient.email })),
+    fields: packet.fields.map(field => {
+      const document = documentNumber(packet, field.documentId)
+      return {
+        id: `d${document}_${field.id}`, label: field.kind, type: field.kind === 'name' ? 'text' : field.kind,
+        signer: signerIndex(packet, field), document: document - 1, documentPage: field.page - 1, page: field.page - 1,
+        x: field.x / field.pageWidth, y: field.y / field.pageHeight,
+        width: field.width / field.pageWidth, height: field.height / field.pageHeight, required: true,
+      }
+    }),
+  })
+  const receipt = result?.result
+  if (typeof receipt?.id !== 'string' || !receipt.id.trim() || receipt.id.length > 200 || /^\.{1,2}$/.test(receipt.id)) {
+    throw new SignatureProviderFailure('uncertain', 'provider_receipt_missing')
+  }
+  if (!prepare && receipt.status !== 'sent') throw new SignatureProviderFailure('uncertain', 'provider_send_unconfirmed')
+  return { envelopeId: receipt.id, status: prepare ? 'provider_prepared' as const : 'sent' as const }
 }

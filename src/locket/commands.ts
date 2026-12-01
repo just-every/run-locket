@@ -142,7 +142,10 @@ export async function runCommand(env: Bindings, actor: Actor, body: unknown, han
     if(type==='notification.chat.identity')requireRole(c.actor,['owner'],'read chat identity outcomes')
     if(type==='token.create')result=await scopedTokenResult(c,result)
     if(type.startsWith('package.')||type.startsWith('signature.'))await authorizeSignatureResult(c,type,payload)
-    if(type==='package.send')await dispatchSignature(c,(result as {id:string}).id)
+    if(type==='package.send'){
+      const {id,inkwellMode}=result as {id:string;inkwellMode?:'send'|'prepare'}
+      await dispatchSignature(c,id,inkwellMode)
+    }
     if(type.startsWith('approval.channel.'))await authorizeChannelResult(c,type,payload)
     if(type.startsWith('connection.'))requireRole(c.actor,['owner'],'read connection outcomes')
     if(type==='connection.check'){requireRole(c.actor,['owner'],'read connection checks');await alertConnectionFailure(env,(result as {id:string}).id)}
