@@ -493,6 +493,12 @@ try {
   assert.ok(notification, 'NOTIFY-001 has a current event before export')
   await running.cmd('notification.read', { id: notification.id })
   const before = await (await running.request('/api/locket/export')).json()
+  const eventRows = before.records.agent_door_events
+  const events = eventRows.map(row => JSON.parse(row.event))
+  assert.deepEqual(events.filter(event => event.uri === `locket://agreements/${created.id}` || event.agreementId === created.id).map(event => event.type), [
+    'request.created', 'version.changed', 'version.changed', 'approval.decided', 'version.changed', 'approval.decided',
+  ])
+  assert.ok(eventRows.every((row, index) => row.id === events[index].id))
   assert.equal(before.records.lk_repository_questions.find(row => row.id === localQuestion.id).provider, 'local')
   const [signerChange] = JSON.parse(before.records.lk_packages.find(p => p.id === pkg.packageId).signer_corrections)
   assert.deepEqual(signerChange.after, replacement, 'SIGN-002 exports the corrected signer')
@@ -569,6 +575,7 @@ try {
   assert.equal((await running.request(subscriptionPath)).status, 404, 'restore requires a fresh subscription')
   assert.equal((await running.request(calendarPath, 'GET', undefined, '')).status, 404, 'the source link has no access to the restored installation')
   const after = await (await running.request('/api/locket/export')).json()
+  assert.deepEqual(after.records.agent_door_events, eventRows, 'BASE-AGENT-010 event IDs, payloads and cursor sequence survive restore')
   const ids = rows => [...rows].sort((x, y) => String(x.id ?? x.operator_id ?? x.agreement_id).localeCompare(String(y.id ?? y.operator_id ?? y.agreement_id)))
   for (const table of Object.keys(before.records)) assert.deepEqual(ids(after.records[table]), ids(before.records[table]), `${table.startsWith('lk_notification') || table === 'lk_person_preferences' ? 'NOTIFY-001 ' : ''}${table} restored exactly`)
   assert.deepEqual(after.files.map(f => [f.id, f.sha256, f.base64]).sort(), before.files.map(f => [f.id, f.sha256, f.base64]).sort(), 'every file restored byte for byte')

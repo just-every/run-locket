@@ -116,7 +116,7 @@
       "executable": false
     },
     "ACCEPTANCE.md": {
-      "sha256": "781978f3aad479c3d86070678ccfa9536bca9fc0cf87ab9d5e627b314d1766b4",
+      "sha256": "1c8b41e27131a2f7fb10e8fb4b174a78265c5934ca10a761f4e13e3642e0e799",
       "executable": false
     },
     "agent-surface.json": {
@@ -132,7 +132,7 @@
       "executable": false
     },
     "API.md": {
-      "sha256": "0a7ff3b789a91b8d6a196f91c43c5aea3d40ffab9db685dbbf2774db9c20b75c",
+      "sha256": "101b30c526ac33a762ad42b0125504e830e2c78df4b77a471b69ec941fba0947",
       "executable": false
     },
     "base-copies.json": {
@@ -144,7 +144,7 @@
       "executable": false
     },
     "CONTRACT.md": {
-      "sha256": "1d57da424164adce1f827709edd50363a90e9f1196469177917acc17df41a034",
+      "sha256": "7cbaf4dddffd2855200d85070dc7a1d6f2fe24cf2dc5510ffd48d3e62c1cad30",
       "executable": false
     },
     "DEMO.md": {
@@ -180,7 +180,7 @@
       "executable": false
     },
     "docs/CLAIMS.md": {
-      "sha256": "dea277091059cf1d13c2fc279181102163e3045d21e50317033a780a2d268012",
+      "sha256": "7dc79461139899d659a6983d225ad44d6c1310cce05046dcc1a95c9b793a3d46",
       "executable": false
     },
     "docs/field-and-approval-configuration.md": {
@@ -2184,7 +2184,7 @@
       "executable": false
     },
     "src/locket/exchange-public.ts": {
-      "sha256": "49b751e1761241a17c410de7c0107d9ec23f4db040f818715f074373070f4a12",
+      "sha256": "8ee75584da5cf389217fa22519248902523596e0937d01165f33c7d0dd1e98dd",
       "executable": false
     },
     "src/locket/exchange.ts": {
@@ -2836,7 +2836,7 @@
       "executable": false
     },
     "src/locket/views.ts": {
-      "sha256": "edac0ede224741077f09ceb258f2bb587b5cd58a48f90f1393876086e8f600d9",
+      "sha256": "c95e3664770da48a20d7e982372e19e61eef7f46a3c8084dc9f2fed8af71f7f9",
       "executable": false
     },
     "src/locket/word-pricing.ts": {
@@ -5892,7 +5892,7 @@
       "executable": false
     },
     "tests/api/agreement-events.test.mjs": {
-      "sha256": "f717c66f1f7926733a479ae9a875ac25e10ed29cd68c28932d121dc93a8bb017",
+      "sha256": "0640c5972d14aea448f8fa27d99a19a7408877793511960941edce7c4a380975",
       "executable": false
     },
     "tests/api/agreement-summary-fixture.mjs": {
@@ -6628,7 +6628,7 @@
       "executable": false
     },
     "tests/portable.mjs": {
-      "sha256": "1d6455d47a3391843f16990cc1989121f06140971ea78e4b3abb94a5e38323d7",
+      "sha256": "85f588094bec79cef5cb4617fbc7a0735124ff8b6d0c3445a81c492c41a5fda9",
       "executable": false
     },
     "tests/runtime.mjs": {

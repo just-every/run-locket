@@ -67,6 +67,8 @@ test('BASE-AGENT-010 authenticated MCP replays agreement events under current sp
   assert.equal(anonymous.status, 401)
   const otherCompany = await accessToken(invitedAgent, { business: 'other-company', scope: 'events:read locket:read' })
   assert.equal((await post(otherCompany, 'tools/call', { name: 'locket.events.list', arguments: {} })).status, 401)
+  const otherInstallation = await accessToken(invitedAgent, { aud: 'https://other.example.test/mcp', scope: 'events:read locket:read' })
+  assert.equal((await post(otherInstallation, 'tools/call', { name: 'locket.events.list', arguments: {} })).status, 401)
   const tools = await (await post(readerToken, 'tools/list', {})).json()
   assert.ok(tools.result?.tools.some(tool => tool.name === 'locket.events.list' && tool.annotations.readOnlyHint), JSON.stringify(tools))
   const withoutEvents = await accessToken(invitedAgent, { scope: 'locket:read' })
@@ -81,6 +83,7 @@ test('BASE-AGENT-010 authenticated MCP replays agreement events under current sp
   assert.deepEqual(await call(eventsOnly, 'locket.events.list', {}), { events: [], cursor: null })
   const after = first.cursor
 
+  const recipientEmail = 'external-contact@example.test'
   const inputs = { ...draft, title: 'Restricted event fixture title', restricted: true, idempotency_key: randomUUID() }
   const create = () => call(ownerToken, 'locket.requests.create', inputs)
   const createdRequest = await create()
@@ -105,6 +108,24 @@ test('BASE-AGENT-010 authenticated MCP replays agreement events under current sp
   })
   const approval = await h.owner.command('approval.decide', { agreementId: id, version: (await row()).version,
     versionId: edited.versionId, kind: 'commercial', decision: 'approved', reason: 'private approval reason' })
+  const partyId = (await row()).party_id
+  const party = (await h.owner.state()).parties.find(party => party.id === partyId)
+  await h.owner.command('party.save', { id: party.id, version: party.version, ...draft.party,
+    contacts: [{ name: 'Private counterparty name', email: recipientEmail }] })
+  await h.owner.command('version.audience', { agreementId: id, version: (await row()).version,
+    versionId: edited.versionId, audience: 'external', confirmExternal: true })
+  const exchange = await h.owner.command('exchange.send', { agreementId: id, version: (await row()).version,
+    versionId: edited.versionId, channel: 'link', recipientEmail, contactConsent: 'Verified fixture consent',
+    expiresAt: Date.now() + 3_600_000, confirmCleanRendition: true })
+  const returnFile = { commandId: randomUUID(), payload: { file: file('markup.pdf', pdf('Private counterparty document')) } }
+  const upload = (body = returnFile) => h.request('/api/locket/exchange/upload', {
+    method: 'POST', headers: { authorization: `Bearer ${exchange.token}` }, body,
+  })
+  const response = await upload()
+  assert.equal(response.status, 200)
+  const returned = await response.json()
+  assert.deepEqual(await (await upload()).json(), returned)
+  assert.equal((await upload({ ...returnFile, commandId: randomUUID() })).status, 409)
   const publicEnd = await h.owner.command('request.create', { ...draft, title: 'Public trailing agreement' })
 
   const replay = await list({ after })
@@ -115,10 +136,11 @@ test('BASE-AGENT-010 authenticated MCP replays agreement events under current sp
     ['approval.decided', `locket://approvals/${rejected.id}`],
     ['version.changed', `locket://agreements/${id}`],
     ['approval.decided', `locket://approvals/${approval.id}`],
+    ['version.changed', `locket://agreements/${id}`],
     ['request.created', `locket://agreements/${publicEnd.id}`],
   ])
-  const [created, uploaded, declined, changed, decided, last] = replay.events
-  assert.equal(new Set(replay.events.map(event => event.id)).size, 6)
+  const [created, uploaded, declined, changed, decided, returnedEvent, last] = replay.events
+  assert.equal(new Set(replay.events.map(event => event.id)).size, replay.events.length)
   assert.ok(replay.events.every(event => Number.isFinite(Date.parse(event.at))))
   assert.equal(created.actor.kind, 'agent')
   assert.equal(created.actor.agent.id, ownerAgent.agentId)
@@ -133,14 +155,17 @@ test('BASE-AGENT-010 authenticated MCP replays agreement events under current sp
   assert.equal(decided.versionId, edited.versionId)
   assert.equal(decided.decision, 'approved')
   assert.deepEqual(decided.classes, [{ class: 'commitment' }])
-  assert.doesNotMatch(JSON.stringify(replay), /Restricted event fixture title|private agreement text|private approval reason/)
+  assert.equal(returnedEvent.versionId, returned.result.versionId)
+  assert.equal(returnedEvent.actor.kind, 'person')
+  assert.equal(returnedEvent.actor.person.name, 'Counterparty contact')
+  assert.doesNotMatch(JSON.stringify(replay), /Restricted event fixture title|private agreement text|private approval reason|Private counterparty|external-contact@example\.test/)
 
   assert.deepEqual(await list({ after, limit: 1 }), { events: [created], cursor: created.id })
   assert.deepEqual(await list({ after: created.id, limit: 1 }), { events: [uploaded], cursor: uploaded.id })
   assert.deepEqual(await list({ after: replay.cursor }), { events: [], cursor: replay.cursor })
 
   await h.owner.command('repository.access', { version: 0, enabled: false, grants: [], hiddenFields: [{ role: 'viewer', fields: ['value'] }] })
-  assert.deepEqual(await list({ after }), { events: [created, uploaded, changed, last], cursor: last.id })
+  assert.deepEqual(await list({ after }), { events: [created, uploaded, changed, returnedEvent, last], cursor: last.id })
   await access('revoke')
   const visible = { events: [last], cursor: last.id }
   assert.deepEqual(await list({ after }), visible)
