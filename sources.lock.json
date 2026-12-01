@@ -116,7 +116,7 @@
       "executable": false
     },
     "ACCEPTANCE.md": {
-      "sha256": "d89c82fb98aeace47ce4cb2fb6b357d933832e2cdae5510f496940b17b601efa",
+      "sha256": "37c44f5861f9cc09c240815c7a25cae0ed2ece19e5474e2e4444a1353d3d706e",
       "executable": false
     },
     "agent-surface.json": {
@@ -144,7 +144,7 @@
       "executable": false
     },
     "CONTRACT.md": {
-      "sha256": "ba6b3b9a9a140650ea207841d0e6d82b4656221b44ed23e094a372d39402f2be",
+      "sha256": "9df3db323c680e540976abf94aed5692d903c0b6b707f4bbbf1a51dbe6e39718",
       "executable": false
     },
     "DEMO.md": {
@@ -1888,7 +1888,7 @@
       "executable": false
     },
     "src/locket/agreement-summaries.ts": {
-      "sha256": "c269479a00a66f3dc3ee2ad2194edd2aac613dddc4db3201ad9e997f372a6f94",
+      "sha256": "0f0c413496fcd6a4050bf48239559cd642e04bf1c8d2e90e7693c6f8db5a95aa",
       "executable": false
     },
     "src/locket/agreements.ts": {
@@ -5240,11 +5240,11 @@
       "executable": false
     },
     "src/ui/agreement-summaries.tsx": {
-      "sha256": "eb2926a2f0817e8aa961a43d4981608e17dd3066920af31bc29c45a653dd1492",
+      "sha256": "a7434ca059051cfe22dcf55a2cb6653f840897b99e2349ca96d5dade5fb77d7d",
       "executable": false
     },
     "src/ui/agreement.tsx": {
-      "sha256": "e76e70cd6110819f461b9b588bfa936151e00e9e1fc0f15256491c732b5bbd29",
+      "sha256": "fec303da60727e03773fdfa711c18cccc15110815bf5228c313d5e4d00841056",
       "executable": false
     },
     "src/ui/api.ts": {
@@ -5656,7 +5656,7 @@
       "executable": false
     },
     "src/ui/terms.tsx": {
-      "sha256": "7c3d905b5caacdec021e8ed7e1533575a1d517aa733b96a15e2fa93c650e52f9",
+      "sha256": "da69b053ce6e7bf9def90a017c97b4843eb6f857775d11690f5821ad76dbcb3c",
       "executable": false
     },
     "src/ui/tooltip.tsx": {
@@ -5716,7 +5716,7 @@
       "executable": false
     },
     "tests/api/agreement-summaries.test.mjs": {
-      "sha256": "94e72671e8a22d26917f69b787d20de8e361ac360add2359f86bec6fce909b70",
+      "sha256": "ed34f3ab2ccb8c07f7369cdae4f7666dcbab58deab724126a71f8fed55830fab",
       "executable": false
     },
     "tests/api/agreement-summary-fixture.mjs": {

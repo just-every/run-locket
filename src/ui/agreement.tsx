@@ -103,7 +103,7 @@ export function AgreementPage({ state, id, tab, shown: shownNumber, passage, loc
       {selected === 'approvals' && <Approvals state={state} a={a} locket={locket} />}
       {selected === 'signature' && <Signature state={state} a={a} locket={locket} />}
       {selected === 'execution' && <Execution state={state} a={a} locket={locket} />}
-      {selected === 'terms' && <Terms state={state} a={a} locket={locket} />}
+      {selected === 'terms' && <Terms state={state} a={a} locket={locket} sourceId={shownNumber} />}
       {selected === 'family' && <Family state={state} a={a} locket={locket} />}
       {selected === 'details' && <><AgreementMetadata state={state} a={a} locket={locket} /><Details state={state} a={a} locket={locket} /></>}
     </div>

@@ -9,6 +9,7 @@ import { FamilyBlock } from './family-analysis'
 import { metadataTermLabel, metadataTermValue } from './custom-field-values'
 import type { LocketState, Row } from './api'
 import type { Locket } from './app'
+import { useEffect } from 'react'
 import { Badge, Empty, Field, Form, Person, value, When } from './controls'
 import { DeadlineReminderLog } from './deadline-reminders'
 import { can, day, deadline, parse, personName, renewalOf, termLabel, words } from './format'
@@ -22,7 +23,10 @@ const cite = (c: any) => (c.source === 'family-governing' ? `Counsel-confirmed f
   : c.source === 'signed-pdf-text' ? `Signed PDF page ${c.page}: “${c.quote}” (found in the signed text)`
   : c.source === 'signed-pdf-page' ? `Signed PDF page ${c.page}: “${c.quote}”${unread(c)}` : `Executed text: “${c.quote}”${c.page ? ` (page ${c.page})` : ''}${unread(c)}`)
 
-export function Terms({ state, a, locket }: { state: LocketState; a: Row; locket: Locket }) {
+export function Terms({ state, a, locket, sourceId }: { state: LocketState; a: Row; locket: Locket; sourceId: string }) {
+  useEffect(() => {
+    if (sourceId) document.getElementById(`agreement-record-${sourceId}`)?.scrollIntoView({ block: 'center' })
+  }, [sourceId])
   const { run, busy } = locket
   const effective = ['executed', 'imported'].includes(a.status)
   const terms = state.terms.filter(t => t.agreement_id === a.id)
@@ -46,7 +50,7 @@ export function Terms({ state, a, locket }: { state: LocketState; a: Row; locket
           <thead><tr><th>Term</th><th>Value</th><th>Evidence</th><th>Status</th><th><span className="lk-visually-hidden">Actions</span></th></tr></thead>
           <tbody>
             {[...keys, 'import:value', 'import:currency', ...state.customFields.map(f => `custom:${f.id}`)].flatMap(k => terms.filter(t => t.key === k).sort((x, y) => y.created_at - x.created_at)).map(t => (
-              <tr key={t.id} className={['superseded', 'rejected'].includes(t.status) ? 'lk-faded' : undefined}>
+              <tr key={t.id} id={`agreement-record-${t.id}`} className={['superseded', 'rejected'].includes(t.status) ? 'lk-faded' : undefined}>
                 <td data-label="Term">{metadataTermLabel(state, t.key)}</td>
                 <td data-label="Value">{metadataTermValue(state, t.key, t.value)}</td>
                 <td data-label="Evidence" className="lk-evidence">{cite(parse(t.citation))}<small>{t.confirmed_by ? <>{t.status === 'rejected' ? 'Rejected' : 'Confirmed'} by {personName(state, t.confirmed_by)} <When at={t.confirmed_at} /></> : `Proposed by ${personName(state, t.proposed_by)}`}</small></td>
@@ -78,7 +82,7 @@ export function Terms({ state, a, locket }: { state: LocketState; a: Row; locket
         <div className="lk-panel-head"><h2>Obligations</h2><a href="#obligations">My obligations</a></div>
         {obligations.length === 0 ? <Empty>No obligations recorded.</Empty> : (
           <ul className="lk-obligations">{obligations.map(o => (
-            <li key={o.id} data-obligation-id={o.id}>
+            <li key={o.id} id={`agreement-record-${o.id}`} data-obligation-id={o.id}>
               <div className="lk-finding-head"><strong>{o.description}</strong><Badge value={o.lifecycle_status ?? o.status} /></div>
               <dl className="lk-obligation-facts">
                 <div><dt>Owner</dt><dd><Person name={personName(state, o.owner_id)} /></dd></div>

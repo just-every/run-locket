@@ -68,7 +68,7 @@ const recordedSourcesSql = `SELECT json_object(
    ORDER BY d.clause_key,d.id,x.id`)},
  'deadline', nullif(r.deadline_date,''), 'renewalSources', g.sources
  ) AS sources
- FROM lk_agreements a JOIN lk_versions v ON v.id=a.current_version_id
+ FROM lk_agreements a JOIN lk_versions v ON v.id=a.current_version_id AND v.agreement_id=a.id
  JOIN lk_parties p ON p.id=a.party_id LEFT JOIN lk_entities e ON e.id=a.entity_id
  LEFT JOIN lk_renewals r ON r.agreement_id=a.id
  LEFT JOIN lk_renewal_generations g ON g.id=r.generation_id AND g.superseded_at IS NULL
@@ -126,13 +126,13 @@ async function recordedLines(db: D1Database, agreementId: string, sources: Recor
  for (const term of sources.terms) {
   const cite = parse<Citation>(term.citation)
   termCitations.set(term.id, passage(cite) ?? {
-   href: `${base}/terms`, label: cite.source === 'import-manifest' ? 'Recorded import proposal' : 'Recorded term',
+   href: `${base}/terms/${encodeURIComponent(term.id)}`, label: cite.source === 'import-manifest' ? 'Recorded import proposal' : 'Recorded term',
   })
  }
  const renewedFrom = parse<{ id: string }[]>(sources.renewalSources ?? '[]')
  const deadlineCitations = renewedFrom.map(s => termCitations.get(s.id))
  const deadline = sources.deadline && deadlineCitations.length && deadlineCitations.every(c => c !== undefined)
-  ? { id: 'notice_deadline', label: 'Notice deadline', status: 'confirmed' as const, value: day(sources.deadline), citations: deadlineCitations }
+  ? { id: 'notice_deadline', label: 'Notice deadline', status: 'recorded' as const, value: day(sources.deadline), citations: deadlineCitations }
   : missing('notice_deadline', 'Notice deadline')
  const termLine = (t: Term): RecordedSummary['lines'][number] => ({
   id: t.id, label: recordedLabels[t.key] ?? t.name ?? termLabel[t.key] ?? t.key.replaceAll('_', ' '),
@@ -145,7 +145,7 @@ async function recordedLines(db: D1Database, agreementId: string, sources: Recor
  }
  lines.push(...sources.terms.filter(t => !Object.hasOwn(recordedLabels, t.key)).map(termLine))
  for (const o of sources.obligations) {
-  const citation = passage(parse<Citation>(o.citation)) ?? { href: `${base}/terms`, label: 'Recorded obligation' }
+  const citation = passage(parse<Citation>(o.citation)) ?? { href: `${base}/terms/${encodeURIComponent(o.id)}`, label: 'Recorded obligation' }
   const due = o.due ? `${o.status === 'proposed' ? 'Proposed due date' : 'Due'} ${day(o.due)}` : 'No due date recorded'
   const schedule = o.recurrence === 'none' ? due : `${due} · Repeats ${o.recurrence}`
   const status = o.resolution === 'waived' ? 'waived' : o.status === 'done' ? 'completed' : o.status

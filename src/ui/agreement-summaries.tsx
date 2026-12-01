@@ -28,10 +28,12 @@ export function AgreementSummaries({ state, a, locket }: { state: LocketState; a
 
 function RecordedLines({ summary }: { summary: RecordedSummary }) {
  return <ul className="lk-list">{summary.lines.map(line => <li key={line.id}>
-  <p><strong>{line.label} · {line.status}</strong> <span>{line.value}</span></p>
-  {line.citations.map((citation, i) => <p key={i}>
-   <a href={citation.href}>{citation.quote ?? citation.label}</a>
-   {citation.quote && <small> · {citation.label}</small>}
-  </p>)}
+  <div>
+   <p><strong>{line.label} · {line.status}</strong> <span>{line.value}</span></p>
+   {line.citations.map((citation, i) => <p key={i}>
+    <a href={citation.href}>{citation.quote ?? citation.label}</a>
+    {citation.quote && <small> · {citation.label}</small>}
+   </p>)}
+  </div>
  </li>)}</ul>
 }

@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
 import { installation } from './harness.mjs'
-import { agreement, file, find, library, pdf } from './setup.mjs'
+import { agreement, executed, file, find, library, pdf } from './setup.mjs'
 import { summaryExpected, summaryText } from './agreement-summary-fixture.mjs'
 
 test('REVIEW-007 saves cited agreement snapshots with models disabled, flags corrections and enforces current access', async t => {
@@ -13,11 +13,13 @@ test('REVIEW-007 saves cited agreement snapshots with models disabled, flags cor
  t.after(() => h.close())
  const owner = h.owner
  const viewer = await h.invite('summary-viewer@example.test', 'viewer')
+ const endQuote = 'The agreement ends December 31, 2027.'
+ const agreementText = summaryText + '\n' + endQuote
  const account = await (await owner.request('/auth/session')).json()
  const created = await owner.command('legacy.import', {
   title: 'Recorded terms MSA', type: 'supplier', party: { name: 'Synthetic Supplier', kind: 'supplier' },
   restricted: true, sourceSystem: 'Shared drive', sourceId: 'recorded-summary',
-  signed: true, text: summaryText, file: file('recorded.pdf', pdf(summaryText)),
+  signed: true, text: agreementText, file: file('recorded.pdf', pdf(agreementText)),
  })
  const propose = (key, value, quote) => owner.command('term.propose', { agreementId: created.id, key, value, citation: { quote } })
  const confirm = termId => owner.command('term.decide', { agreementId: created.id, termId, decision: 'confirm' })
@@ -40,6 +42,7 @@ test('REVIEW-007 saves cited agreement snapshots with models disabled, flags cor
  const save = async (id, commandId = randomUUID()) => owner.command('summary.save', {
   agreementId: id, version: (await find(owner, id)).version,
  }, { commandId })
+ await owner.command('model.run', { agreementId: created.id, task: 'summaries', consent: true }, { error: 'AI_DISABLED' })
  const before = await owner.state(), commandId = randomUUID()
  const snapshot = await save(created.id, commandId)
  assert.deepEqual(await save(created.id, commandId), snapshot)
@@ -90,14 +93,22 @@ test('REVIEW-007 saves cited agreement snapshots with models disabled, flags cor
  assert.equal(updated.stale, false)
  assert.equal(JSON.parse(updated.content).lines.find(l => l.id === corrected.id).value, '30 days')
  assert.ok(!JSON.parse(updated.content).lines.some(l => l.id === noticeTerm.id))
+ const endTerm = await propose('end_date', '2027-12-31', endQuote)
+ await confirm(endTerm.id)
+ const dated = await read((await save(created.id)).id)
+ const deadline = JSON.parse(dated.content).lines.find(l => l.id === 'notice_deadline')
+ assert.equal(deadline.status, 'recorded')
+ assert.equal(deadline.value, 'Wed Dec 1, 2027')
+ assert.deepEqual(new Set(deadline.citations.map(c => c.quote)), new Set([notice, endQuote]))
  await owner.command('version.upload', {
   agreementId: created.id, version: (await find(owner, created.id)).version, kind: 'upload',
-  text: summaryText, file: file('recorded-v2.pdf', pdf(summaryText)),
+  text: agreementText, file: file('recorded-v2.pdf', pdf(agreementText)),
  })
- assert.deepEqual(await read(updated.id), { ...updated, stale: true })
+ assert.deepEqual(await read(dated.id), { ...dated, stale: true })
 
  const team = { counsel: owner, requester: owner, approver: owner }
- const negotiation = await agreement(h, team, await library(h, team), { clause: 'net45' })
+ const lib = await library(h, team)
+ const negotiation = await agreement(h, team, lib, { clause: 'net45' })
  const v = (await owner.state()).versions.find(v => v.agreement_id === negotiation)
  const quote = 'Payment terms: invoices are payable within 45 days.', start = v.text.indexOf(quote)
  const finding = await owner.command('deviation.add', {
@@ -120,6 +131,19 @@ test('REVIEW-007 saves cited agreement snapshots with models disabled, flags cor
   `#agreement/${negotiation}/versions/1/${start}/${start + quote.length}`, `#agreement/${negotiation}/approvals`,
  ])
  assert.equal(exception.citations[0].quote, quote)
+ const signed = await executed(h, team, lib, { title: 'Signed summary fixture' })
+ const signedQuote = 'Payment terms: invoices are payable within 30 days.'
+ const signedTerm = await owner.command('term.propose', {
+  agreementId: signed.id, key: 'payment_terms', value: 'Net 30', citation: { quote: signedQuote },
+ })
+ const signedState = await owner.state()
+ const signedFile = signedState.executions.find(e => e.agreement_id === signed.id).signed_artifact_id
+ const signedSummary = await read((await save(signed.id)).id)
+ const signedLine = JSON.parse(signedSummary.content).lines.find(l => l.id === signedTerm.id)
+ assert.deepEqual(signedLine.citations, [{
+  href: '/api/locket/files/' + signedFile, label: 'Download cited PDF (page 1)', quote: signedQuote,
+ }])
+ assert.equal((await owner.request(signedLine.citations[0].href)).status, 200)
  const archive = await (await owner.request('/api/locket/export')).json()
  assert.equal(archive.records.lk_agreement_summaries.find(r => r.id === snapshot.id).content, original.content)
 })
