@@ -136,6 +136,23 @@ Network-edge journeys prove documented shapes and local behavior, not live
 interoperability. An authorized real export and a live sandbox run remain the
 only account-dependent MOVE-002 acceptance items. See [fixture sources](tests/fixtures/ironclad/README.md).
 
+## SpotDraft Repository report (`MOVE-004`)
+
+Use **Imports → SpotDraft Repository report** for a one-time, all-columns
+UTF-8 CSV. Include Contract Link, Contract Name and Counterparty Name. Each
+report can contain up to 100 contracts, 250 columns and 1 MB. Choose the date
+order for slash dates. ISO dates also work. Review each row before applying.
+
+The preview identifies records that will arrive without documents and columns
+kept only in the original CSV. Report signatory names remain in the owner's
+report history. Agreements start restricted, with source dates and amounts
+proposed. Use **Terms → Attach original agreement** to attach the original PDF
+or DOCX to the imported record. Identify it as the executed agreement, then
+cite it to confirm proposed metadata.
+Confirming an amount in a foreign currency requires a recorded USD rate.
+An unused batch can be undone. Cancelling an unfinished batch retains the
+original CSV while rolling back any unused agreements already created.
+
 ## Icertis and Agiloft (`MOVE-003`)
 
 For Icertis metadata alone, choose **Search Results CSV only**. Upload an

@@ -19,13 +19,48 @@ import { RiskLabel } from './counterparty'
 const keys = ['effective_date', 'end_date', 'initial_term_months', 'auto_renew', 'renewal_type', 'renewal_term_months', 'renewals_allowed', 'notice_days', 'governing_law', 'payment_terms', 'value']
 const unread = (c: any) => (c.signedText === 'unreadable' ? ' (the signed PDF has no readable text; not checked against it)' : '')
 const cite = (c: any) => (c.source === 'family-governing' ? `Counsel-confirmed family source: “${c.quote}”${c.page ? ` (page ${c.page})` : ''}` : c.source === 'custom-field-passage' ? `Document v${c.versionNumber}: “${c.quote}” (characters ${c.start}–${c.end})` : c.source === 'import-manifest' ? `Import ${c.recordId ? `Ironclad record ${c.recordId}` : `manifest row ${c.row}`} (not yet checked against the signed PDF)`
+  : c.source === 'spotdraft-pdf-text' ? `Original PDF page ${c.page}: “${c.quote}”`
+  : c.source === 'spotdraft-pdf-page' ? `Original PDF page ${c.page}: “${c.quote}” (page cited by reviewer)`
   : c.source === 'signed-pdf-text' ? `Signed PDF page ${c.page}: “${c.quote}” (found in the signed text)`
   : c.source === 'signed-pdf-page' ? `Signed PDF page ${c.page}: “${c.quote}”${unread(c)}` : `Executed text: “${c.quote}”${c.page ? ` (page ${c.page})` : ''}${unread(c)}`)
+
+function TermActions({ a, term, terms, locket, needsDocument }: { a: Row; term: Row; terms: Row[]; locket: Locket; needsDocument: boolean }) {
+  const { run, busy } = locket
+  const { kit } = parse(term.citation)
+  const cited = ['ironclad-records', 'icertis', 'agiloft', 'spotdraft-report'].includes(kit)
+  const currency = kit === 'spotdraft-report' && term.key === 'import:value' ? terms.find(t => t.key === 'import:currency' && t.status === 'proposed')?.value : null
+  return <span className="lk-row-actions">
+    {!needsDocument && (cited ? <details>
+      <summary>Confirm with citation</summary>
+      <Form busy={busy} submit="Confirm imported term" onSubmit={async data => {
+        const page = value(data, 'page')
+        const command = term.key.startsWith('import:') || term.key.startsWith('custom:') && kit !== 'ironclad-records' ? 'import.value.confirm' : 'term.decide'
+        await run(command, {
+          agreementId: a.id, termId: term.id, decision: 'confirm',
+          citation: { quote: value(data, 'quote'), page: page ? Number(page) : undefined },
+          usdRate: value(data, 'usdRate') || undefined,
+        })
+      }}>
+        <Field label="Words from the original document"><textarea name="quote" required rows={2} /></Field>
+        <Field label="Original document page" hint={kit === 'spotdraft-report' ? 'Required when citing a PDF page without readable text.' : undefined}>
+          <input name="page" type="number" min={1} required={kit !== 'spotdraft-report'} />
+        </Field>
+        {currency && currency !== 'USD' && <Field label={`USD per 1 ${currency}`}><input name="usdRate" inputMode="decimal" required /></Field>}
+      </Form>
+    </details> : <button type="button" className="lk-small lk-primary" disabled={busy}
+      onClick={() => void run('term.decide', { agreementId: a.id, termId: term.id, decision: 'confirm' })}>Confirm</button>)}
+    <button type="button" className="lk-small" disabled={busy}
+      onClick={() => void run('term.decide', { agreementId: a.id, termId: term.id, decision: 'reject', reason: window.prompt('Why reject this value?') ?? undefined })}>Reject</button>
+  </span>
+}
 
 export function Terms({ state, a, locket }: { state: LocketState; a: Row; locket: Locket }) {
   const { run, busy } = locket
   const effective = ['executed', 'imported'].includes(a.status)
   const terms = state.terms.filter(t => t.agreement_id === a.id)
+  const spotDraftReport = a.status === 'imported' && state.versions.find(v => v.agreement_id === a.id && v.number === 1 && parse(v.fields)?.spotdraft)
+  const spotDraftOriginal = state.artifacts.find(f => f.agreement_id === a.id && f.version_id === a.current_version_id && f.source_system === 'spotdraft-report' && f.role === 'original')
+  const spotDraftNeedsDocument = Boolean(spotDraftReport && !spotDraftOriginal)
   const obligations = state.obligations.filter(o => o.agreement_id === a.id)
   const renewal = renewalOf(state, a.id)
   const confirmer = can(state, 'owner', 'counsel', 'approver')
@@ -49,6 +84,18 @@ export function Terms({ state, a, locket }: { state: LocketState; a: Row; locket
         <div className="lk-panel-head"><h2>Terms</h2>{renewal && <span className="lk-muted">Notice deadline <span className="lk-nowrap">{deadline(renewal.deadline_at, renewal.timezone)}</span></span>}</div>
         {!hasEvidence && !metadataOnly && <p><a href={`#agreement/${a.id}/versions`}>Attach the original document</a> before confirming terms.</p>}
         {metadataOnly && <p className="lk-muted">This Icertis CSV import has no original document. Its terms are proposals.</p>}
+        {spotDraftNeedsDocument && <p className="lk-muted">SpotDraft report terms need the original agreement on file before confirmation.</p>}
+        {spotDraftNeedsDocument && spotDraftReport && a.current_version_id === spotDraftReport.id && can(state, 'owner') && (
+          <Form busy={busy} submit="Attach original agreement" onSubmit={async (data, form) => {
+            const file = data.get('file') as File | null
+            if (!file?.size) return locket.setError('Choose the original agreement downloaded from SpotDraft.')
+            if (await run('import.spotdraft.document', { agreementId: a.id, version: a.version, executed: data.get('executed') === 'on', file: await fileToPayload(file) })) form.reset()
+          }}>
+            <Field label="Original SpotDraft agreement (PDF or DOCX)"><input name="file" type="file" accept=".pdf,.docx" required /></Field>
+            <label className="lk-check"><input name="executed" type="checkbox" required />I reviewed this file as the executed agreement</label>
+          </Form>
+        )}
+        {spotDraftOriginal && <p><a href={`/api/locket/files/${spotDraftOriginal.id}`} download>Download original SpotDraft agreement</a></p>}
         <table className="lk-table">
           <thead><tr><th>Term</th><th>Value</th><th>Evidence</th><th>Status</th><th><span className="lk-visually-hidden">Actions</span></th></tr></thead>
           <tbody>
@@ -58,7 +105,7 @@ export function Terms({ state, a, locket }: { state: LocketState; a: Row; locket
                 <td data-label="Value">{metadataTermValue(state, t.key, t.value)}</td>
                 <td data-label="Evidence" className="lk-evidence">{cite(parse(t.citation))}<small>{t.confirmed_by ? <>{t.status === 'rejected' ? 'Rejected' : 'Confirmed'} by {personName(state, t.confirmed_by)} <When at={t.confirmed_at} /></> : `Proposed by ${personName(state, t.proposed_by)}`}</small></td>
                 <td data-label="Status"><Badge value={t.status} />{t.proposal_id && <small>agent proposal</small>}</td>
-                <td>{t.status === 'proposed' && t.key !== 'import:currency' && confirmer && <span className="lk-row-actions">{hasEvidence && (['ironclad-records','icertis','agiloft'].includes(parse<any>(t.citation).kit) ? <details><summary>Confirm with citation</summary><Form busy={busy} submit="Confirm imported term" onSubmit={async data => {await run(t.key.startsWith('import:') || t.key.startsWith('custom:') && parse(t.citation).kit !== 'ironclad-records' ? 'import.value.confirm' : 'term.decide', { agreementId:a.id,termId:t.id,decision:'confirm',citation:{quote:value(data,'quote'),page:Number(value(data,'page'))} })}}><Field label="Words from the original document"><textarea name="quote" required rows={2}/></Field><Field label="Original document page"><input name="page" type="number" min={1} required/></Field></Form></details> : <button type="button" className="lk-small lk-primary" disabled={busy} onClick={() => void run('term.decide', { agreementId: a.id, termId: t.id, decision: 'confirm' })}>Confirm</button>)}<button type="button" className="lk-small" disabled={busy} onClick={() => void run('term.decide', { agreementId: a.id, termId: t.id, decision: 'reject', reason: window.prompt('Why reject this value?') ?? undefined })}>Reject</button></span>}</td>
+                <td>{t.status === 'proposed' && t.key !== 'import:currency' && confirmer && <TermActions a={a} term={t} terms={terms} locket={locket} needsDocument={!hasEvidence || spotDraftNeedsDocument} />}</td>
               </tr>
             ))}
           </tbody>

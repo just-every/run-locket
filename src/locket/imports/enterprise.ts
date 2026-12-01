@@ -1,12 +1,13 @@
 import { readD1ImportOriginals, createD1ImportJob, planD1Import, canonicalJson, sha256 as kitSha256, type SourceBundle, type TargetEffect } from '../../modules/import-kit/src/d1/index'
 import { requireRole, may } from '../access'
+import { amount } from '../agreements'
 import { encodeBase64, isPdf } from '../artifacts'
 import type { Ctx, Handler } from '../commands'
 import { entityForNewAgreement } from '../entities'
 import { customFields, customFieldChecks, fieldApplies } from '../custom-fields'
 import { normalizedValue } from '../custom-values'
 import { citation } from '../obligations'
-import { agreementGuards, bump, versionDigest, visibleAgreement } from '../records'
+import { agreementGuards, bump, invalidateApprovals, versionDigest, visibleAgreement } from '../records'
 import { agreementReference, date, fail, integer, json, money, object, parse, sql, text, type Sql, type Role } from '../model'
 import { refuseErasedAddress } from '../erasure-addresses'
 import { relations } from '../family-relations'
@@ -14,6 +15,7 @@ import { importContext } from './commands'
 import { enterpriseInput, type EnterpriseKit } from './enterprise-source'
 import { readTable } from './spreadsheet'
 import { freshIcertisIdentities, icertisSearchAmount, icertisSearchColumns, icertisSearchDate } from './icertis-search'
+import { SPOTDRAFT } from './spotdraft-document'
 
 export const destinations = ['id', 'code', 'title', 'type', 'status', 'counterparty', 'parent', 'relation', 'documents', 'effective_date', 'end_date', 'auto_renew', 'renewal_type', 'initial_term_months', 'renewal_term_months', 'renewals_allowed', 'notice_days', 'governing_law', 'payment_terms', 'value', 'currency', 'skip']
 const aliases: Record<string, string[]> = {
@@ -259,11 +261,18 @@ export const confirmImportValue: Handler = async (c, p) => {
   } else {
     const currency = await c.db.prepare("SELECT * FROM lk_terms WHERE agreement_id=? AND key='import:currency' AND status='proposed' ORDER BY created_at DESC LIMIT 1").bind(a.id).first<any>()
     const source = parse<any>(term.citation), currencySource = currency && parse<any>(currency.citation)
-    if (!currency || currency.value !== 'USD' || currencySource.kit !== source.kit || currencySource.sourceId !== source.sourceId || currencySource.row !== source.row) fail('IMPORT_CURRENCY', 'The matching source currency must still be proposed USD. Review a rejected or absent currency; confirm non-USD amounts through the native value editor with an explicit conversion rate.', 409)
-    checks.push(sql("EXISTS(SELECT 1 FROM lk_terms WHERE id=? AND agreement_id=? AND key='import:currency' AND value='USD' AND status='proposed' AND citation=?)", currency.id, a.id, currency.citation))
-    // A person may have entered a foreign-currency value since import. Replace
-    // the whole native amount context, so its old conversion cannot label USD.
-    writes.push(sql("UPDATE lk_agreements SET value_cents=?,currency='USD',original_cents=NULL,usd_rate=NULL,rate_recorded_by=NULL,rate_recorded_at=NULL WHERE id=?", money({ value: term.value }, 'value'), a.id))
+    if (!currency || currencySource.kit !== source.kit || currencySource.sourceId !== source.sourceId || currencySource.row !== source.row) {
+      fail('IMPORT_CURRENCY', 'The matching source currency must still be proposed.', 409)
+    }
+    if (source.kit !== SPOTDRAFT && currency.value !== 'USD') {
+      fail('IMPORT_CURRENCY', 'Confirm non-USD amounts through the native value editor with an explicit conversion rate.', 409)
+    }
+    const value = amount(c, { value: term.value, currency: currency.value, usdRate: p.usdRate })
+    if (value.valueCents === null || !Number.isSafeInteger(value.valueCents)) fail('INVALID', 'The confirmed value is outside the supported USD range.')
+    checks.push(sql("EXISTS(SELECT 1 FROM lk_terms WHERE id=? AND agreement_id=? AND key='import:currency' AND value=? AND status='proposed' AND citation=?)", currency.id, a.id, currency.value, currency.citation))
+    writes.push(sql('UPDATE lk_agreements SET value_cents=?,currency=?,original_cents=?,usd_rate=?,rate_recorded_by=?,rate_recorded_at=? WHERE id=?',
+      value.valueCents, value.currency, value.originalCents, value.rate, value.rateBy, value.rateAt, a.id))
+    if (source.kit === SPOTDRAFT) writes.push(invalidateApprovals(c, a.id, 'Confirmed contract value changed'))
     writes.push(sql("UPDATE lk_terms SET status='confirmed',citation=?,confirmed_by=?,confirmed_at=? WHERE id=?", json({ ...cite, importedSource: currencySource }), c.actor.id, c.now, currency.id))
   }
   writes.push(sql("UPDATE lk_terms SET status='confirmed',citation=?,confirmed_by=?,confirmed_at=? WHERE id=?", json({ ...cite, importedSource: parse(term.citation) }), c.actor.id, c.now, term.id), bump(c, a))

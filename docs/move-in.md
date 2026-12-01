@@ -82,3 +82,11 @@ searchable; signed records are imported history, and all dates/amounts stay
 proposed until confirmed against the original. The same unused-batch undo and
 original-preserving journal apply. Read [the import reference](https://github.com/just-every/run-locket/blob/main/IMPORT.md) for private
 read-only API configuration and the currently unproved vendor evidence.
+
+## SpotDraft Repository report
+
+In SpotDraft, open a saved Repository view and choose **Generate Report → One-time report → CSV → All columns**. In Locket, open **Imports → SpotDraft Repository report**, choose the CSV and its date order, then run the dry run. Review the type mappings and row issues before applying. Include **Contract Link**, **Contract Name** and **Counterparty Name**. Split larger views into reports of at most 100 contracts and 1 MB. [SpotDraft’s export instructions](https://help.spotdraft.com/articles/7022726722-generating-and-scheduling-reports-from-the-repository)
+
+Locket creates restricted agreements and uses the Contract Link to spot repeats. It keeps the exact CSV in the owner’s journal. The dry run lists additional columns kept only in the CSV. The two signatory columns stay in the report history without populating the signer directory. A currency without an amount stays in the CSV.
+
+The preview lists agreements arriving without documents. After applying, open an imported agreement’s **Terms** tab and choose **Attach original agreement** to put the original PDF or DOCX on file. Confirm proposed dates and amounts with a citation to that file. For a foreign-currency amount, record the rate in USD per unit. The owner can undo an unused batch or cancel an unfinished import.

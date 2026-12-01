@@ -10,7 +10,7 @@ export interface PdfComparison {
   reason?: string
 }
 
-async function pages(bytes: Uint8Array): Promise<string[]> {
+export async function pdfPageTexts(bytes: Uint8Array): Promise<string[]> {
   const pdf = await getDocumentProxy(bytes.slice(), {
     useWasm: false, useSystemFonts: false,
     disableFontFace: true, stopAtErrors: true, verbosity: 0,
@@ -30,9 +30,9 @@ const normalized = (text: string) => text.replace(/\s+/gu, ' ').trim()
 export async function compareExecutionPdf(approved: Uint8Array, signed: Uint8Array): Promise<PdfComparison> {
   const out: PdfComparison = { status: 'unreadable', approvedPages: null, signedPages: null, differences: [] }
   let before: string[], after: string[]
-  try { before = await pages(approved); out.approvedPages = before.length }
+  try { before = await pdfPageTexts(approved); out.approvedPages = before.length }
   catch { return { ...out, reason: 'The approved PDF could not be read. Review the original files; no text match is claimed.' } }
-  try { after = await pages(signed); out.signedPages = after.length }
+  try { after = await pdfPageTexts(signed); out.signedPages = after.length }
   catch { return { ...out, reason: 'The returned PDF could not be read. Review the original files; no text match is claimed.' } }
   for (let index = 0; index < Math.max(before.length, after.length); index++) {
     if (normalized(before[index] ?? '') !== normalized(after[index] ?? '') || index >= before.length || index >= after.length)
@@ -45,7 +45,7 @@ export async function compareExecutionPdf(approved: Uint8Array, signed: Uint8Arr
 
 /** The signed PDF's page texts, or null when any page has no readable text (OCR is not available). */
 export async function readablePages(bytes: Uint8Array): Promise<string[] | null> {
-  try { const result = await pages(bytes); return result.length && result.every(page => normalized(page)) ? result : null }
+  try { const result = await pdfPageTexts(bytes); return result.length && result.every(page => normalized(page)) ? result : null }
   catch { return null }
 }
 

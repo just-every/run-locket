@@ -5,8 +5,8 @@ Generated from CONTRACT.md. These source claims retain every named gap and requi
 | Clauses | Done | Partial | Missing | Total |
 | --- | ---: | ---: | ---: | ---: |
 | Published | 19 | 0 | 0 | 19 |
-| Target and push further | 45 | 35 | 15 | 95 |
-| All | 64 | 35 | 15 | 114 |
+| Target and push further | 45 | 36 | 14 | 95 |
+| All | 64 | 36 | 14 | 114 |
 
 | Clause | Title | Kind | Status | Evidence | Gap |
 | --- | --- | --- | --- | --- | --- |
@@ -98,7 +98,7 @@ Generated from CONTRACT.md. These source claims retain every named gap and requi
 | `MOBILE-002` | iOS and Android apps | target | missing | [Source evidence](CONTRACT.md#status) | No native apps exist |
 | `MOVE-002` | Ironclad move-in | target | partial | [Source evidence](CONTRACT.md#status) | Authorized real export and live Ironclad sandbox API evidence |
 | `MOVE-003` | Icertis and Agiloft move-in | target | partial | [Source evidence](CONTRACT.md#status) | Authorized real exports, tenant ICI API documentation and compatibility, and live sandbox runs for both vendors remain unproved. |
-| `MOVE-004` | SpotDraft and Juro move-in | target | missing | [Source evidence](CONTRACT.md#status) | No SpotDraft or Juro kit exists |
+| `MOVE-004` | SpotDraft and Juro move-in | target | partial | [Source evidence](CONTRACT.md#status) | Editable column mappings, native signatory mapping, XLSX, SpotDraft API, Juro and authorized real-export and live API evidence remain open |
 | `MOVE-005` | PandaDoc and Adobe Acrobat Sign archives | target | missing | [Source evidence](CONTRACT.md#status) | Only the DocuSign kit exists |
 | `MOVE-006` | Ironclad workflows in progress at cutover | target | missing | [Source evidence](CONTRACT.md#status) | No Ironclad workflow import exists |
 | `MOVE-007` | Ironclad Clickwrap acceptance history | target | missing | [Source evidence](CONTRACT.md#status) | No clickwrap import exists |

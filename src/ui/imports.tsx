@@ -6,6 +6,7 @@ import { Badge, Empty, EnvelopeId, Field, Form, value } from './controls'
 import { can, day, parse, personName, plural, when } from './format'
 import { EntitySelect } from './entities'
 import { IroncladImport } from './ironclad-import'
+import { SpotDraftImport, SpotDraftPreview } from './spotdraft-import'
 
 /** Paths relative to the chosen archive folder: ENVELOPE_ID/file.pdf. */
 function relativePath(file: File) {
@@ -27,8 +28,8 @@ export function Imports({ state, locket }: { state: LocketState; locket: Locket 
         <div className="lk-columns lk-import-start">
           <section className="lk-panel">
             <div className="lk-panel-head"><h2>New archive dry run</h2></div>
-            <Field label="Move-in kit"><select value={kit} onChange={e=>setKit(e.target.value)}><option value="docusign-archive">DocuSign archive</option><option value="ironclad-records">Ironclad repository</option></select></Field>
-            {kit==='ironclad-records'?<IroncladImport state={state} locket={locket} onPreview={setSelected}/>:<>
+            <Field label="Move-in kit"><select value={kit} onChange={e=>setKit(e.target.value)}><option value="docusign-archive">DocuSign archive</option><option value="ironclad-records">Ironclad repository</option><option value="spotdraft-report">SpotDraft Repository report</option></select></Field>
+            {kit==='spotdraft-report'?<SpotDraftImport state={state} locket={locket} onPreview={setSelected}/>:kit==='ironclad-records'?<IroncladImport state={state} locket={locket} onPreview={setSelected}/>:<>
             <Form busy={busy} submit="Run dry run" onSubmit={async (data, form) => {
               const manifest = data.get('manifest') as File | null
               const files = (data.getAll('files') as File[]).filter(f => f.size && /\.pdf$/i.test(f.name))
@@ -55,7 +56,7 @@ export function Imports({ state, locket }: { state: LocketState; locket: Locket 
         {batch && preview && (
           <section className="lk-panel lk-wide-panel">
             <div className="lk-panel-head"><h2 title={`Report ${preview.manifest.filename}, sha256 ${preview.manifest.sha256}; dry-run fingerprint ${batch.fingerprint}; journal ${preview.jobId}`}>{batch.source_label}</h2><Badge value={batch.status} /></div>
-            {['icertis','agiloft'].includes(batch.kit) ? <EnterprisePreview key={batch.id} state={state} locket={locket} batch={batch} preview={preview} selected={setSelected}/> : <>
+            {batch.kit==='spotdraft-report' ? <SpotDraftPreview locket={locket} batch={batch} preview={preview}/> : ['icertis','agiloft'].includes(batch.kit) ? <EnterprisePreview key={batch.id} state={state} locket={locket} batch={batch} preview={preview} selected={setSelected}/> : <>
             {batch.kit==='ironclad-records'&&<details className="lk-disclosure" open><summary>Reviewed Ironclad mapping</summary><p>Our contracting entity: {state.entities.find(e=>e.id===preview.entityId)?.legal_name??'No entity recorded'}. Entity and custom field definitions are pinned to this review. Changing a mapping produces a new dry run.</p><div className="lk-columns"><div><h3>Record types</h3><dl>{Object.entries(preview.mapping.types).map(([k,v])=><div key={k}><dt>{k}</dt><dd>{String(v)}</dd></div>)}</dl></div><div><h3>Properties</h3><dl>{Object.entries(preview.mapping.properties).map(([k,v])=><div key={k}><dt>{k}</dt><dd>{String(v).startsWith('custom:')?state.customFields.find(f=>f.id===String(v).slice(7))?.name??'Custom field unavailable':String(v)}</dd></div>)}</dl></div></div><p>Imported executions retain their history; signature evidence needs human review. No new signature event or certificate is created.</p></details>}
             {preview.metadataOnly&&<><p className="lk-warning">These agreements start restricted. Attach an original document from the agreement before confirming terms.</p>
               {preview.journalOnlyColumns?.length>0&&<p>Kept only in the original CSV: {preview.journalOnlyColumns.join(', ')}.</p>}</>}
