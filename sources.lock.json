@@ -2128,7 +2128,7 @@
       "executable": false
     },
     "src/locket/execution.ts": {
-      "sha256": "38dc1dda643f12bf18c65c0f0c01a53b18725c29ae172d2eece015b7af96669d",
+      "sha256": "eaa64e2f90f35077252e230b2d96d38eddbe2d61ee26fc6083d962859d5bd16c",
       "executable": false
     },
     "src/locket/families.ts": {
@@ -5792,7 +5792,7 @@
       "executable": false
     },
     "tests/api/execution-comparison.test.mjs": {
-      "sha256": "04147987b0bacff20873efde16e34037fcd246f06836cb4de8f418e1e5a687b1",
+      "sha256": "bceb04cc2749d6045b53cd07793039ef677085fc63c7bc0d9adf57cd498fcb88",
       "executable": false
     },
     "tests/api/execution-fields-fixture.mjs": {
@@ -5988,7 +5988,7 @@
       "executable": false
     },
     "tests/api/signature-packet-fixture.mjs": {
-      "sha256": "4828c1883930f026670908629cdc024c306ab19b631e9863ce56d510ff0a8541",
+      "sha256": "167025c01774fee449bf8533304c679f560cbf61fb207a3702fc56634dc42be1",
       "executable": false
     },
     "tests/api/signature-packets.test.mjs": {
@@ -6332,7 +6332,7 @@
       "executable": false
     },
     "tests/portable.mjs": {
-      "sha256": "bc93e06e37099ef98c0064d52c086e1e0d054656a87554c66b7ab42244413504",
+      "sha256": "9e9d8eca75930d9543c47e66b50f9753e02517ad8627f0aeed027ec36e7d8854",
       "executable": false
     },
     "tests/runtime.mjs": {

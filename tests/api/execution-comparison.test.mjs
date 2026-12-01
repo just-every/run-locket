@@ -61,6 +61,24 @@ test('EXEC-001 reconciles the MSA and order form together and holds a missing or
   }
 })
 
+test('EXEC-001 reconciles a manually sent Dropbox Sign packet with an untagged template main PDF', async t => {
+  const h = await installation(); t.after(() => h.close())
+  const template = await h.owner.command('template.create', {
+    name: 'Template MSA', type: 'nda', body: 'Services for {{counterparty}}.', fields: [], clauses: [],
+  })
+  await h.owner.command('template.decide', { versionId: template.versionId, decision: 'approve' })
+  const f = await sentOrderPacket(h.owner, 'Template MSA packet', { provider: 'dropbox-sign', templateVersionId: template.versionId })
+  const result = await h.owner.command('execution.record', {
+    ...f.payload, returnedDocuments: [{ documentId: f.orderId, file: file('signed-order.pdf', f.order) }],
+  })
+  assert.equal(result.status, 'reconciled')
+  assert.equal((await agreement(h.owner, f.id)).status, 'executed')
+  const main = result.checks.find(c => c.check === 'packet_documents').documents[0]
+  assert.equal(main.approvedArtifactId, f.pkg.pdfArtifactId)
+  assert.equal(main.comparison.text.comparison.status, 'matched')
+  assert.equal(f.pkg.manifest.documents[0].artifactId, f.pkg.pdfArtifactId)
+})
+
 async function sent(h, label, { pages = 1, restricted = false, makePdf = pdf } = {}) {
   const text = `Agreement ${label}. Liability cap is USD 100000.`
   const approved = await makePdf(text, pages)

@@ -54,7 +54,10 @@ const preparePackage: Handler = async (c, p) => {
     const tagged=await c.db.prepare('SELECT * FROM lk_signature_tag_renditions WHERE agreement_id=? AND provider=? AND version_id=?').bind(a.id,provider,v.id).first<any>()
     if(!tagged||tagged.source_digest!==packet.packetDigest)fail('TAG_REVIEW','Prepare and review the current provider-tagged PDFs, then approve this exact packet before packaging.',409)
     const definition=JSON.parse(tagged.definition)
-    packet={...packet,documents:definition.documents,fields:definition.fields,packetDigest:tagged.digest}
+    // An untagged template main PDF only receives its artifact ID during packaging.
+    const documents = (definition.documents as PacketDocument[]).map(doc =>
+      doc.id === 'main' && doc.artifactId === 'main' ? { ...doc, artifactId: pdf.id } : doc)
+    packet={...packet,documents,fields:definition.fields,packetDigest:tagged.digest}
   }
   recipients = packet.recipients
   // ENTITY-001: our side signs through one of the contracting entity's recorded signatories.
@@ -186,7 +189,8 @@ export async function recordExecution(c: Ctx, p: Record<string, unknown>, source
   const actualSigners = new Set(signers.map(s => s.email))
   const mainDocument = packetDocuments.find(d => d.id === 'main')
   const separateReturns = source === 'manual' && attachments.length > 0
-  const mainArtifactId = separateReturns && mainDocument ? mainDocument.artifactId : pkg.pdf_artifact_id
+  // Older tagged manifests may still use the template placeholder for the main PDF.
+  const mainArtifactId = separateReturns && mainDocument && mainDocument.artifactId !== 'main' ? mainDocument.artifactId : pkg.pdf_artifact_id
   const main = await compareReturnedDocument(await readArtifactBytes(c.db, mainArtifactId), signed.bytes)
   const { approvedPages, signedPages } = main.text.comparison
   const documents: ExecutionDocumentEvidence[] = []
