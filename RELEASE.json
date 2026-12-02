@@ -1,8 +1,8 @@
 {
-  "version": "0.1.6",
-  "publicReleaseNotes": "rer 0.2.163: setup finishes inside an agent sandbox that refuses ps.",
-  "previousVersion": "0.1.5",
+  "version": "0.1.7",
+  "publicReleaseNotes": "Signed-in shell shows your company's name: the workspace wordmark, rail, browser titles and staff mail and chat read the name rer setup saves, not Locket. No database migrations are added in this release.",
+  "previousVersion": "0.1.6",
   "migrations": [],
   "breaking": false,
-  "agentUpdateInstructions": "Adopt v0.1.5 using the normal rer upgrade and retain existing configuration, customizations and the migration ledger. Apply pending migrations from earlier releases through rer."
+  "agentUpdateInstructions": "Adopt v0.1.7 using the normal rer upgrade and retain existing configuration, customizations and the migration ledger. A customization that hand-wired the company name into src/ui/shell.tsx can be dropped: the shell now reads src/branding.json."
 }

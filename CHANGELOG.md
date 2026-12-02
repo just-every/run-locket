@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.7 — 2026-12-02
+
+Signed-in shell shows your company's name: the workspace wordmark, rail, browser titles and staff mail and chat read the name rer setup saves, not Locket.
+
+No database migrations are added in this release.
+
 ## 0.1.6 — 2026-12-01
 
 rer 0.2.163: setup finishes inside an agent sandbox that refuses ps.

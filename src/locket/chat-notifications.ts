@@ -1,3 +1,5 @@
+import branding from '../branding.json'
+import { brandHtml } from './brand'
 import { observeChat } from './connection-observations'
 import type { Bindings } from '../auth.server'
 import { may, requireRole } from './access'
@@ -101,9 +103,9 @@ export function chatClaimWrites(checks: Sql[], audience: Sql[][], claim: Sql): S
 }
 async function post(c:Ctx,d:Delivery,n:NotificationRow){
  const p=provider(c.env,d.channel)!,url=notificationLink(c.env,n)
- const message=watchNotificationMessage(n.kind)??(/approval/.test(n.kind)?'An agreement needs approval in Locket.':n.kind==='signature'?'An agreement has a signature update in Locket.':n.kind==='mention'?'You were mentioned in Locket.':'An agreement has an update in Locket.')
+ const message=watchNotificationMessage(n.kind)??(/approval/.test(n.kind)?`An agreement needs approval in ${branding.name}.`:n.kind==='signature'?`An agreement has a signature update in ${branding.name}.`:n.kind==='mention'?`You were mentioned in ${branding.name}.`:`An agreement has an update in ${branding.name}.`)
  const escape=(s:string)=>s.replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('"','&quot;')
- const body=d.channel==='teams'?{body:{contentType:'html',content:`${message} <a href="${escape(url)}">Open Locket</a>`}}:{channel:d.destination,text:`${message}\n${url}`,unfurl_links:false,unfurl_media:false}
+ const body=d.channel==='teams'?{body:{contentType:'html',content:`${escape(message)} <a href="${escape(url)}">Open ${brandHtml}</a>`}}:{channel:d.destination,text:`${message}\n${url}`,unfurl_links:false,unfurl_media:false}
  const path=d.channel==='teams'?`chats/${encodeURIComponent(d.destination)}/messages`:'chat.postMessage'
  const response=await fetch(p.origin+p.prefix+path,{method:'POST',redirect:'manual',headers:{authorization:`Bearer ${p.token}`,'content-type':'application/json'},body:JSON.stringify(body),signal:AbortSignal.timeout(15000)})
  if(response.status===429)return {status:'rate_limited',code:'provider_rate_limited',id:null}

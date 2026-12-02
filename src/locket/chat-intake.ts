@@ -1,3 +1,4 @@
+import branding from '../branding.json'
 import type { Bindings } from '../auth.server'
 import type { Ctx } from './commands'
 import { fail, sha256, sql, type Sql } from './model'
@@ -35,12 +36,12 @@ export async function chatIntakeResponse(request:Request,env:Bindings):Promise<R
   providerId=params.get('user_id')??''
  }
  const mapping=await env.DB.prepare("SELECT i.operator_id,i.version FROM lk_chat_identities i JOIN oa_operators o ON o.id=i.operator_id WHERE i.channel='slack' AND i.provider_id=? AND o.status='active'").bind(providerId).first<{operator_id:string;version:number}>()
- if(!mapping)return Response.json({response_type:'ephemeral',text:'Ask the Locket owner to map your Slack identity before opening a request.'},{headers})
+ if(!mapping)return Response.json({response_type:'ephemeral',text:`Ask the ${branding.name} owner to map your Slack identity before opening a request.`},{headers})
  const token=crypto.randomUUID()+crypto.randomUUID(),hash=await sha256(token)
  const claimed=await env.DB.prepare('INSERT INTO lk_chat_intake_launches VALUES(?,?,?,?,?,?,NULL) ON CONFLICT(callback_hash) DO NOTHING').bind(hash,await sha256(timestamp+':'+raw),mapping.operator_id,providerId,mapping.version,Date.now()+600000).run()
  if(!claimed.meta.changes)return Response.json({response_type:'ephemeral',text:'This command was already handled. Use its original link or run a new command.'},{headers})
  const url=new URL(env.AUTH_ORIGIN).origin+'/app#new/slack/'+token
- const message={response_type:'ephemeral',replace_original:false,text:`Sign in to Locket to complete your request: <${url}|Open request form>. This link expires in ten minutes and works only for your mapped account.`}
+ const message={response_type:'ephemeral',replace_original:false,text:`Sign in to ${branding.name} to complete your request: <${url}|Open request form>. This link expires in ten minutes and works only for your mapped account.`}
  if(responseUrl){
   // The signed callback authorizes one private reply; unknown outcomes are never retried.
   try{const sent=await fetch(responseUrl,{method:'POST',redirect:'manual',headers:{'content-type':'application/json'},body:JSON.stringify(message),signal:AbortSignal.timeout(2000)});if(!sent.ok)return new Response('Private reply was not accepted',{status:502,headers})}

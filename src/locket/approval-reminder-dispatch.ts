@@ -1,3 +1,5 @@
+import branding from '../branding.json'
+import { brandHtml } from './brand'
 import { dispatchChannelReminder } from './approval-channel-automatic'
 import { routeNotification, notificationOutcome } from './notification-dispatch'
 // APPROVE-004 delivery: the hourly scheduled run and the "Remind approver" send.
@@ -30,13 +32,13 @@ const outcome: Record<string, string> = {
 }
 
 function message(row: Row) {
-  const link = row.review_url, html = (p: string) => `<p>${p}</p><p><a href="${link.replaceAll('&', '&amp;').replaceAll('"', '&quot;')}">Review in Locket</a></p>`
+  const link = row.review_url, html = (p: string) => `<p>${p.replaceAll('&', '&amp;').replaceAll('<', '&lt;')}</p><p><a href="${link.replaceAll('&', '&amp;').replaceAll('"', '&quot;')}">Review in ${brandHtml}</a></p>`
   if (row.kind === 'escalation') {
-    const p = `An approval request in Locket has waited past its escalation time and is escalated to you as the approver's ${reasonLabel[row.recipient_reason]}. Sign in to review the current version and record a decision.`
-    return { subject: 'Escalated approval in Locket', text: `${p}\n\n${link}`, html: html(p) }
+    const p = `An approval request in ${branding.name} has waited past its escalation time and is escalated to you as the approver's ${reasonLabel[row.recipient_reason]}. Sign in to review the current version and record a decision.`
+    return { subject: `Escalated approval in ${branding.name}`, text: `${p}\n\n${link}`, html: html(p) }
   }
-  const p = 'An agreement is still waiting for your approval in Locket. Sign in to review the current version and record your decision.'
-  return { subject: 'Reminder: approval waiting in Locket', text: `${p}\n\n${link}`, html: html(p) }
+  const p = `An agreement is still waiting for your approval in ${branding.name}. Sign in to review the current version and record your decision.`
+  return { subject: `Reminder: approval waiting in ${branding.name}`, text: `${p}\n\n${link}`, html: html(p) }
 }
 
 async function names(db: D1Database, ...ids: string[]) {

@@ -52,7 +52,7 @@ export function Shell({ active, board, crumb, state, query, onQuery, onSignOut, 
     <SlotContext.Provider value={{ tools, agent }}>
       <div className="lk-app" style={workspaceAccent as CSSProperties | undefined}>
         <header className="lk-top">
-          <a className="lk-brand" href="#agreements"><img src="/brand/mark.svg" alt="" /><span data-rer-name>{workspaceBrand.name}</span></a>
+          <a className={workspaceBrand.name.length > 14 ? 'lk-brand lk-brand-long' : 'lk-brand'} href="#agreements"><img src="/brand/mark.svg" alt="" /><span data-rer-name>{workspaceBrand.name}</span></a>
           <div className="lk-crumb">{crumb}</div>
           <div className="lk-top-tools" ref={setTools} />
         </header>

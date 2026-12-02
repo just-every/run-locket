@@ -1,3 +1,5 @@
+import branding from '../branding.json'
+import { brandHtml } from './brand'
 import type { Bindings } from '../auth.server'
 import { operatorMail } from '../mail.server.mjs'
 import { requireRole } from './access'
@@ -32,7 +34,7 @@ export async function runConnectionExpiry(env:Bindings,now:number){
    else if(!owner||!mail||!env.MAIL_FROM)status='rejected'
    else{
     const url=(env.AUTH_ORIGIN??'').replace(/\/$/,'')+'/app#connections'
-    const sent=await mail.send({deliveryId:expiry.alert_id,from:env.MAIL_FROM,to:[owner.email],subject:'A Locket credential needs renewal',text:'A recorded connection credential expiry is within seven days or has passed. Sign in to inspect and renew it.\n\n'+url,html:'<p>A connection credential needs renewal. Sign in to Locket to inspect it.</p>',headers:{}})
+    const sent=await mail.send({deliveryId:expiry.alert_id,from:env.MAIL_FROM,to:[owner.email],subject:`A ${branding.name} credential needs renewal`,text:'A recorded connection credential expiry is within seven days or has passed. Sign in to inspect and renew it.\n\n'+url,html:`<p>A connection credential needs renewal. Sign in to ${brandHtml} to inspect it.</p>`,headers:{}})
     status=sent.status==='development'?'suppressed':sent.status
    }
   }catch{}

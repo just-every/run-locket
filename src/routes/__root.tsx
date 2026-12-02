@@ -1,4 +1,5 @@
 import { HeadContent, Outlet, Scripts, createRootRoute } from '@tanstack/react-router'
+import branding from '../branding.json'
 import { fontLinks } from '../base/font-head'
 import { pageStyle } from '../base/page-style'
 import { introCss, introGuardScript } from '../base/hydration/intro-guard'

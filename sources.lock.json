@@ -140,7 +140,7 @@
       "executable": false
     },
     "CHANGELOG.md": {
-      "sha256": "fd599992788d0753c66b01dbd393799d199ae28ea64aa32faed9384a1b726889",
+      "sha256": "fa68911b6c316c7e8d6ebb43310829a983a7e578dba4ed21d4f56bbab19e8de5",
       "executable": false
     },
     "CONTRACT.md": {
@@ -716,7 +716,7 @@
       "executable": false
     },
     "package.json": {
-      "sha256": "8c66ff7242f04fdf0aaa3b9508bdfb5308aea0359eab8cb9687591b5653c379e",
+      "sha256": "535b126907dfcc4b5dea316d918926c7316460953a55bb1fd35543d6387d9d49",
       "executable": false
     },
     "packaging.json": {
@@ -844,7 +844,7 @@
       "executable": false
     },
     "RELEASE.json": {
-      "sha256": "d448640d6d6c5dbed2b9d6907361efa4eaa0a261bacc23ceabfe5808d13e3c24",
+      "sha256": "a2fff0d59e723f1ffbd4ced30698b3a9c6553045361bfdcf43ce9491223db005",
       "executable": false
     },
     "rer-project.json": {
@@ -1684,7 +1684,7 @@
       "executable": false
     },
     "seed.json": {
-      "sha256": "3cda3f2e4a6d6203e7ed77ccc1dba32a141b7ceff1536506268379657cad5868",
+      "sha256": "adf3cbcc8eb273014b24aa173aeb0ae497d592021e29e75b2568e351620ed5b2",
       "executable": false
     },
     "src/agent-door/business.ts": {
@@ -2000,7 +2000,7 @@
       "executable": false
     },
     "src/locket/approval-channel-dispatch.ts": {
-      "sha256": "08f158f460d7305979062d6a9af70553b65ae7466c841cd5a252bf2a99620639",
+      "sha256": "8b2959a1b4dc1dac4d374826fda436a25de2e7e285ebc7cda7591d59810c0193",
       "executable": false
     },
     "src/locket/approval-channel-requests.ts": {
@@ -2012,11 +2012,11 @@
       "executable": false
     },
     "src/locket/approval-mail.ts": {
-      "sha256": "cda94be05c312e6ec597338a3e980a4587a80c21beb2353b8ebfa25eae134395",
+      "sha256": "2df7252c234b8b7cf162af71cadc75fa13202944abda7977b2169c626908638f",
       "executable": false
     },
     "src/locket/approval-reminder-dispatch.ts": {
-      "sha256": "7ccfc98535275ee0b1ffabe531fdbeda8548c0d695853feb3c7d60d80e683315",
+      "sha256": "0146dc5a11fc9562c0aa3c28bc629eaa0997a6f343edcbf963abbc1f22d5c2ee",
       "executable": false
     },
     "src/locket/approval-reminders.ts": {
@@ -2033,6 +2033,10 @@
     },
     "src/locket/audit.ts": {
       "sha256": "ea2a0083f0b6e2c7f2c22955bebe8ff288db35dcf337fe99d53c8fe3f87db9af",
+      "executable": false
+    },
+    "src/locket/brand.ts": {
+      "sha256": "5e6c940861aeb978ff8eb01169ff608ceb5b87217369c8176367f2bcc5c5f3dc",
       "executable": false
     },
     "src/locket/browser-edits.ts": {
@@ -2052,11 +2056,11 @@
       "executable": false
     },
     "src/locket/chat-intake.ts": {
-      "sha256": "c12f901de77800a0cf4da061a89186976b203c120862bbc179cdaf37a7e06e89",
+      "sha256": "9887696ab5b6c33192bc0bfd2b2601b931f4011269e2f88f54c3785aacb7750e",
       "executable": false
     },
     "src/locket/chat-notifications.ts": {
-      "sha256": "cee36c5d926946907796457165233c8f42fa13d688d1469a41179ac357a52f16",
+      "sha256": "4c0851953e375cc82d1b2ded8b47f061cc581e985525f500f157ee092913b959",
       "executable": false
     },
     "src/locket/clause-insertion.ts": {
@@ -2092,11 +2096,11 @@
       "executable": false
     },
     "src/locket/connection-expiry.ts": {
-      "sha256": "055362032a845f65c26f646315d14b419b6498755eb6c33eab8f5a769365204a",
+      "sha256": "998b264a1fdd0b1d864b6b655d8d6630d9a5c30fe90e203f23dbffdafd7de49c",
       "executable": false
     },
     "src/locket/connection-health.ts": {
-      "sha256": "526c0e1fcb57b62321ece721cfe46dccbe42f80cb0d52dddbb9d6446dfdbc4c2",
+      "sha256": "a7cb051386b5843882148a156519593196b238e4f353e9ab4cda9766348356b7",
       "executable": false
     },
     "src/locket/connection-observations.ts": {
@@ -2132,7 +2136,7 @@
       "executable": false
     },
     "src/locket/deadline-reminder-dispatch.ts": {
-      "sha256": "826988896d5fe98735e32589737b11112092bba07b17fb4b76c296e2bba3a97d",
+      "sha256": "5fcef83611b197aebb7b8cd3d5c0f7f884892284dcd8163bac7f9859b6c21e84",
       "executable": false
     },
     "src/locket/deadline-reminders.ts": {
@@ -2432,7 +2436,7 @@
       "executable": false
     },
     "src/locket/notification-dispatch.ts": {
-      "sha256": "b82207b9ced5098bcdd8d04a06b2269bd960f5cab80fb700307645c0d2c0ad5d",
+      "sha256": "f908a6055a17c82aacf445e080f4a680bbe9e877234a856710115f28c88c0d56",
       "executable": false
     },
     "src/locket/notification-events.ts": {
@@ -2468,7 +2472,7 @@
       "executable": false
     },
     "src/locket/outcome-report-dispatch.ts": {
-      "sha256": "e6552abaadb738c014b14986049f238f587c215808e274ba73a2cafd63a62836",
+      "sha256": "aa4210662170d15744ae862ad47a8e80a9b96de7af41f2bc80a47b52c554f44d",
       "executable": false
     },
     "src/locket/outcome-report-model.ts": {
@@ -2648,7 +2652,7 @@
       "executable": false
     },
     "src/locket/report-dispatch.ts": {
-      "sha256": "cc79a5575610087cb6e6a1828484287944355dc46112c5d4ed666615646b0009",
+      "sha256": "4f8d5a25c98d1936d5e0130d4754d2af71d499177f22632e8b9b2cf7637933fe",
       "executable": false
     },
     "src/locket/report-output.ts": {
@@ -5176,15 +5180,15 @@
       "executable": false
     },
     "src/routes/__root.tsx": {
-      "sha256": "159f5dec809399a1acbb8809447eb5d705b98664bed3bbdee64f675177396e86",
+      "sha256": "e3022c97ff751fdf3dd2a0d7e3e40c108367cc38bc8ca51bf1de1fc528864c4f",
       "executable": false
     },
     "src/routes/app.tsx": {
-      "sha256": "80f57488aa9e7e1d04873c8812fb0489734f4b5a1960048cbcfd597420a5aca2",
+      "sha256": "7679e8d255e28754a473fc0377acc17f30fc3b4e129cad23468e502f12d81aaa",
       "executable": false
     },
     "src/routes/exchange.tsx": {
-      "sha256": "bf8d7677032c3eb8071a9d4d5282802de20a9a85726ce37c7c0ddebf05615690",
+      "sha256": "01aa2e1e5aa6c34a9976bbb1f75294d5059bdbaecae875484183fa067d245501",
       "executable": false
     },
     "src/server.dev.ts": {
@@ -5748,7 +5752,7 @@
       "executable": false
     },
     "src/ui/shell.tsx": {
-      "sha256": "8a3effc32223032df221937759d9de6c6d9750d0ad8a903886637786e474fe32",
+      "sha256": "20ac87456c8d1f4d26e3ca01aa731f306ac81814ca7693ab5d22013b329f1102",
       "executable": false
     },
     "src/ui/signature-approval-summary.tsx": {
@@ -5832,7 +5836,7 @@
       "executable": false
     },
     "src/ui/style/shell.css": {
-      "sha256": "2cb6982aba9e6a12530e422d754425b9e4b87a5240b2cb623928271c2097a722",
+      "sha256": "398422f048fe3d2e616cd524f972d0f1ee5f024e6afcdd926dc6da5c65cce0e9",
       "executable": false
     },
     "src/ui/style/tokens.css": {
@@ -6452,7 +6456,7 @@
       "executable": false
     },
     "tests/browser/notices.spec.ts": {
-      "sha256": "1a187251d39a26ff8c5fb5e245074d3a55d30cc145862b582440f8c68693bb90",
+      "sha256": "47a028c61c70dcd3a3839d913174e81dbd3e9660d77c8256eca4160ba573f484",
       "executable": false
     },
     "tests/browser/notifications-live.mjs": {
