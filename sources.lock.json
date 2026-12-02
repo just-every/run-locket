@@ -6140,7 +6140,7 @@
       "executable": false
     },
     "tests/browser/ironclad-move-in.spec.ts": {
-      "sha256": "138808a28096be96845cabba415891bdc381cfad80ec5dd94fd9c0d56ff5f475",
+      "sha256": "4377b65716a04568f4e5d0ddee572c44d4e80a68104997cd5eee94d57181c6d8",
       "executable": false
     },
     "tests/browser/journey.spec.ts": {

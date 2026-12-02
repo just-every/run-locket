@@ -1,4 +1,4 @@
-import {test,expect} from '@playwright/test'
+import {test,expect,type Locator} from '@playwright/test'
 import {mkdir} from 'node:fs/promises'
 import {join} from 'node:path'
 import {productPage} from './product-harness.mjs'
@@ -44,12 +44,19 @@ test('MOVE-002 owner reviews editable Ironclad mappings, imports fifty originals
     await expect(page.getByRole('button',{name:'Apply this dry run (50 agreements)',exact:true})).toBeVisible()
     expect((await p.state()).agreements).toHaveLength(0)
     await capture('reviewed-dry-run')
-    await page.getByRole('button',{name:'Apply this dry run (50 agreements)',exact:true}).click()
-    for(let i=0;i<12;i++){
-      const state=await p.state(),batch=state.imports.find((b:any)=>b.source_label==='Ironclad cutover review')
-      if(batch?.status==='applied')break
-      await page.getByRole('button',{name:/Continue reviewed import/}).click()
+    const applyBatch=async(button:Locator)=>{
+      const [response]=await Promise.all([
+        page.waitForResponse(r=>new URL(r.url()).pathname==='/api/locket/commands'&&r.request().method()==='POST'&&r.request().postDataJSON()?.type==='import.apply'),
+        button.click(),
+      ])
+      expect(response.ok()).toBe(true)
+      return (await response.json()).result.status
     }
+    let status=await applyBatch(page.getByRole('button',{name:'Apply this dry run (50 agreements)',exact:true}))
+    for(let i=0;i<12&&status==='applying';i++){
+      status=await applyBatch(page.getByRole('button',{name:/Continue reviewed import/}))
+    }
+    expect(status).toBe('applied')
     await expect.poll(async()=> (await p.state()).agreements.length).toBe(50)
     let s=await p.state()
     const original=s.agreements.find((a:any)=>a.title===fixture.records[0].name)
