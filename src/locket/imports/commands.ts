@@ -227,7 +227,7 @@ const applyImport: Handler = async (c, p) => {
   }
   return {
     allowed: may.imports,
-    result: { batchId: batch.id, status: 'applied', job: { state: job.state, checkpoint: job.checkpoint, total: job.total } },
+    result: { batchId: batch.id, status: 'applied', ...(batch.kit === IRONCLAD && summary.receipt ? { receipt: summary.receipt } : {}), job: { state: job.state, checkpoint: job.checkpoint, total: job.total } },
     writes: [sql("UPDATE lk_import_batches SET status='applied', applied_by=?, applied_at=?, version=version+1 WHERE id=?", c.actor.id, c.now, batch.id)],
     checks: [...checks, sql("EXISTS(SELECT 1 FROM lk_import_batches WHERE id=? AND status='previewed' AND version=?)", batch.id,batch.version)],
     audit: [{ action: 'import.apply', summary: `Applied ${batch.source_label}: ${plural(summary.counts.import, 'agreement')} imported with original files and ${batch.kit===IRONCLAD?'labelled imported execution history':'certificates'}` },

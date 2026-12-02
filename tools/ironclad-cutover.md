@@ -18,7 +18,7 @@ to a destination with data. Keep the review and receipt private.
 | Migration Notes | Reviewable custom text. Specify the destination field ID |
 | Workflow Link, Repository Link, Related Record Ids, human-readable Ironclad Id | Original export journal with row-level field names in the receipt |
 | SCIM id and userName | Stable source linkage and lowercase native email |
-| SCIM displayName and active | Native name and active/inactive membership. Existing accounts remain as they were |
+| SCIM given and family names (or displayName), and active | Native name and active/inactive membership. Existing accounts remain as they were |
 | SCIM groups, timezone and additional profile fields | Unmapped field names in the people receipt. Owner reviews role and access separately |
 
 The destination starts with restricted repository records and viewer roles

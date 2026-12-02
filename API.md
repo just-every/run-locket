@@ -878,7 +878,8 @@ These commands use the authenticated owner session at `POST /api/locket/commands
 - `import.ironclad.people.apply {manifest,fingerprint,consent:true}` rechecks
   the reviewed input and destination and atomically provisions the planned
   operators. The receipt returns the new operator IDs and creation count.
-  The same command ID recovers the original receipt, and a fresh review
+  The roster fingerprint is specific to the installation. The same command ID
+  recovers the original receipt, and a fresh review
   reports already-carried people. Current role and active state are never
   overwritten. No tokens, sessions or notifications are created by these
   commands.

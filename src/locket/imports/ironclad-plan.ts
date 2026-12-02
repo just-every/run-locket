@@ -13,6 +13,7 @@ const relations = ['amends', 'order_under', 'schedule_to', 'renews', 'statement_
 export async function planIronclad(c: Ctx, input: IroncladInput, p: Record<string, unknown>, batchId: string, entity: EntityRow | null) {
   const catalogue = mappingCatalogue(input, p.mapping)
   if (catalogue.unmapped.length) fail('IRONCLAD_MAPPING', `Create a custom field or explicitly skip: ${catalogue.unmapped.join(', ')}.`, 400, catalogue)
+  if (p.restricted === null) fail('INVALID', 'Set restricted to true or false.')
   const restricted = bool(p, 'restricted')
   const fields = await customFields(c.db), checks: Sql[] = customFieldChecks(fields)
   if (entity) checks.push(sql('(SELECT version FROM lk_entities WHERE id=?)=?', entity.id, entity.version))
@@ -24,14 +25,18 @@ export async function planIronclad(c: Ctx, input: IroncladInput, p: Record<strin
   const usedFiles = new Set<string>(), carriedFiles = new Set<string>(), fileReasons = new Map<string, string>(), seenDigests = new Set<string>(), planned = new Map<string, TargetEffect[]>(), ids = new Map(input.records.map(r => [r.id, crypto.randomUUID()]))
   const rows: any[] = []
   const recordIds = new Set(input.records.filter(r => r.id).map(r => r.id))
-  const names = new Map<string, number>()
+  const recordNames = new Map<string, Set<string>>()
   const declared = new Map<string, Set<string>>()
   const byRecord = new Map<string, typeof input.files>()
   const ambiguousRecords = new Set<string>()
   const basename = (path: string) => path.split('/').pop()!
-  for (const f of input.files) names.set(basename(f.path), (names.get(basename(f.path)) ?? 0) + 1)
   for (const record of input.records) {
     if (!record.id || record.repeated) continue
+    if (record.name) {
+      const ids = recordNames.get(record.name) ?? new Set<string>()
+      ids.add(record.id)
+      recordNames.set(record.name, ids)
+    }
     for (const path of record.attachments) {
       const ids = declared.get(path) ?? new Set<string>()
       ids.add(record.id)
@@ -39,12 +44,10 @@ export async function planIronclad(c: Ctx, input: IroncladInput, p: Record<strin
     }
   }
   for (const file of input.files) {
-    const folder = file.path.split('/')[0]
-    const name = basename(file.path)
-    // A known record folder is authoritative; a foreign filename never steals it.
-    const claims = recordIds.has(folder) ? [folder] : [...new Set([
-      ...declared.get(file.path) ?? [], ...(names.get(name) === 1 ? declared.get(name) ?? [] : []),
-    ])]
+    const folder = file.path.includes('/') ? file.path.split('/')[0] : ''
+    // A bulk ZIP has one folder per record. A bare filename from a different
+    // folder cannot establish custody, even when it occurs only once.
+    const claims = recordIds.has(folder) ? [folder] : [...(recordNames.get(folder) ?? declared.get(file.path) ?? [])]
     if (claims.length === 1) {
       const matches = byRecord.get(claims[0]) ?? []
       matches.push(file)
@@ -62,6 +65,7 @@ export async function planIronclad(c: Ctx, input: IroncladInput, p: Record<strin
     // Keep the sequence in the manifest when available. ZIP iteration order
     // conveys no document precedence.
     const rank = (path: string) => {
+      if (r.primary && (path === r.primary || basename(path) === r.primary)) return -1
       const index = r.attachments.findIndex(a => a === path || a === path.split('/').pop())
       return index < 0 ? r.attachments.length : index
     }
@@ -78,6 +82,18 @@ export async function planIronclad(c: Ctx, input: IroncladInput, p: Record<strin
         ? 'Cancelled workflow has no completed repository record.'
         : `Source stage ${r.status}; unfinished workflows belong to MOVE-006.`)
     }
+    if (outcome === 'import' && supported.length > 1
+      && supported.filter(f => f.path === r.primary || basename(f.path) === r.primary).length !== 1) {
+      outcome = 'missing'
+      notes.push('Multiple originals and no unambiguous primary document. Review the attachment identities.')
+    }
+    if (outcome === 'import' && matched.some(f => {
+      const digest = r.attachmentHashes[f.path] ?? r.attachmentHashes[basename(f.path)]
+      return typeof digest === 'string' && digest !== f.sha256
+    })) {
+      outcome = 'missing'
+      notes.push('An original differs from its source digest. Verify the supplied files.')
+    }
     if (!document && outcome === 'import') { outcome = 'missing'; notes.push('Record has no matching PDF or DOCX. Supply its attachments before import.') }
     const missingAttachments = r.attachments.filter(a => !matched.some(f => f.path === a || f.path.split('/').pop() === a))
     if (missingAttachments.length && outcome !== 'skip') {
@@ -92,7 +108,7 @@ export async function planIronclad(c: Ctx, input: IroncladInput, p: Record<strin
     if (document && outcome === 'import') {
       const held = await c.db.prepare("SELECT 1 FROM lk_artifacts WHERE (source_system='ironclad' AND source_id=?) OR (sha256=? AND role IN ('original','signed')) LIMIT 1").bind(r.id, document.sha256).first()
       if (held || seenDigests.has(document.sha256)) { outcome = 'duplicate'; notes.push('The record ID or primary document digest is already held; no existing agreement is changed.') }
-      if(outcome==='import')supported.forEach(f => seenDigests.add(f.sha256))
+      if (outcome === 'import') seenDigests.add(document.sha256)
     }
     const values = new Map<string, unknown>()
     for (const [property, target] of Object.entries(catalogue.mapping.properties)) if (!['skip', 'unmapped'].includes(target) && r.properties[property] !== undefined && r.properties[property] !== null && r.properties[property] !== '') values.set(target, r.properties[property])
@@ -113,11 +129,23 @@ export async function planIronclad(c: Ctx, input: IroncladInput, p: Record<strin
     if (outcome !== 'import') continue
     checks.push(sql("NOT EXISTS(SELECT 1 FROM lk_artifacts WHERE ((source_system='ironclad' AND source_id=?) OR (sha256=? AND role IN ('original','signed'))) AND NOT (source_system IS 'ironclad' AND json_extract(provenance,'$.batch') IS ?))",r.id,document!.sha256,batchId))
     const agreementId = ids.get(r.id)!, versionId = crypto.randomUUID(), executionId = crypto.randomUUID(), effects: TargetEffect[] = []
-    let partyId = parties.get(counterparty.toLowerCase())
+    // Match the SQLite lower(name) unique index, which folds ASCII only.
+    const partyKey = counterparty.replace(/[A-Z]/g, c => c.toLowerCase())
+    let partyId = parties.get(partyKey)
     if (!partyId) {
-      partyId = crypto.randomUUID(); parties.set(counterparty.toLowerCase(), partyId)
+      partyId = crypto.randomUUID(); parties.set(partyKey, partyId)
       effects.push({ targetKind: 'party', targetId: partyId, value: { id: partyId, name: counterparty, kind: 'other', tax_id: null, tax_id_kind: null, email: null, created_by: c.actor.id, created_at: c.now, version: 1 } })
-    } else if (existingParties.has(partyId)) checks.push(sql('EXISTS(SELECT 1 FROM lk_parties WHERE id=? AND lower(name)=? AND merged_into IS NULL)', partyId, counterparty.toLowerCase()))
+    } else if (existingParties.has(partyId)) checks.push(sql('EXISTS(SELECT 1 FROM lk_parties WHERE id=? AND lower(name)=? AND merged_into IS NULL)', partyId, partyKey))
+    for (const [property, target] of Object.entries(catalogue.mapping.properties)) {
+      if (!values.has(target) || !(target === 'value' || fields.some(f => target === 'custom:' + f.id && f.kind === 'money'))) continue
+      const currencyColumns = ['currency', `${property.toLowerCase()} currency`, ...(target === 'value' ? ['contract currency'] : [])]
+      for (const [column, raw] of Object.entries(r.properties)) {
+        if (currencyColumns.includes(column.toLowerCase()) && raw != null && raw !== ''
+          && String(sourceValue(raw, 'currency')).trim().toUpperCase() !== 'USD') {
+          fail('IRONCLAD_VALUE', `Only USD can map to ${target}. Skip the amount or correct its source currency.`)
+        }
+      }
+    }
     const terms: any[] = []
     for (const [key, raw] of values) if (!['title', 'counterparty'].includes(key) && !key.startsWith('custom:')) {
       const value = mappedValue(key, raw)
@@ -131,7 +159,7 @@ export async function planIronclad(c: Ctx, input: IroncladInput, p: Record<strin
       const converted = field.kind === 'number' ? (typeof typed === 'number' ? typed : typeof typed === 'string' && typed.trim() ? Number(typed) : NaN) : field.kind === 'yes_no' ? String(typed).toLowerCase() === 'true' ? true : String(typed).toLowerCase() === 'false' ? false : typed : typed
       const normalized=await normalizedValue(c, field, converted, checks)
       if(['date','money'].includes(field.kind)) terms.push({ id:crypto.randomUUID(),agreement_id:agreementId,key:`custom:${field.id}`,value:json(normalized),citation:json({source:'import-manifest',kit:IRONCLAD,recordId:r.id,workflowId:r.workflowId,fieldId:field.id,fieldVersion:field.version,note:'Imported custom date or value; confirm against the original document.'}),status:'proposed',proposed_by:c.actor.id,proposal_id:null,confirmed_by:null,confirmed_at:null,supersedes_id:null,reason:'Imported proposal; confirm against the original document.',created_at:c.now })
-      else customValues.push({ agreement_id: agreementId, field_id: field.id, value: json(normalized), updated_by: c.actor.id, updated_at: c.now })
+      else customValues.push({ agreement_id: agreementId, field_id: field.id, value: json(field.kind === 'text' ? typed : normalized), updated_by: c.actor.id, updated_at: c.now })
     }
     if (fields.some(f => fieldApplies(f, type) && fieldRequired(f, 'imported') && !customValues.some(v => v.field_id === f.id && v.value !== 'null'))) fail('FIELDS', 'Map the required custom fields before importing this agreement type.')
     row.proposedTerms=terms.map(t=>({key:t.key,value:t.value}))

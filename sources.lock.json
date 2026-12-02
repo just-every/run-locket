@@ -132,7 +132,7 @@
       "executable": false
     },
     "API.md": {
-      "sha256": "f6cedba02646f37d05a5f3c2f8e4f080f7001acd0632373e37c3124153a3c922",
+      "sha256": "6cd15470fddec2750ee9308f0dcdc61cdd7febb84ac16bb3861ff64730a23e0c",
       "executable": false
     },
     "base-copies.json": {
@@ -224,7 +224,7 @@
       "executable": false
     },
     "IMPORT.md": {
-      "sha256": "33046f03a897afdaa52538f4e68196f48e113c4bbf6501aa99f562e80d0d7595",
+      "sha256": "728fcbc2deea02b4662726695ddf05a897abe5519cbba130ef1c871827cfd9fe",
       "executable": false
     },
     "LICENSE": {
@@ -1528,7 +1528,7 @@
       "executable": false
     },
     "scripts/move-in-ironclad.mjs": {
-      "sha256": "5a5e0509083b0029f74f5981894c98c6b1dd80611668035c0924acd52a577bf9",
+      "sha256": "1932c553de0b2d876102bd75837fdc88cfda5ecb258556b13c9dd9b1f6d3d72c",
       "executable": false
     },
     "scripts/operations-config.mjs": {
@@ -2196,11 +2196,11 @@
       "executable": false
     },
     "src/locket/imports/commands.ts": {
-      "sha256": "2fa1e6b67d1ef3b580510088bd60d6b6b37acf181072aee4b7ea0eadddcbee1e",
+      "sha256": "a232b8719ef4e11ec06a1bc28a5672fbee3969069851a72c84970868092fdb5d",
       "executable": false
     },
     "src/locket/imports/csv.ts": {
-      "sha256": "aca6088cf1cb0d97c780b8597511d7c9beee7937d4f2f6607a638a08b47ef92f",
+      "sha256": "8d2c360473a495976168a23f44f1a0d7cb8eb408dd5392aeb5e62b8aca3b0ae8",
       "executable": false
     },
     "src/locket/imports/docusign.ts": {
@@ -2220,15 +2220,15 @@
       "executable": false
     },
     "src/locket/imports/ironclad-people.ts": {
-      "sha256": "2b9ec19f3dd086a0fa4825cd2a2651c26d883c7a9b5c3a475961a2eda416f39a",
+      "sha256": "4027b9c26ba8c5105d4a52acd7b61b80f3f63b02acd55172c3cb357936ef3be2",
       "executable": false
     },
     "src/locket/imports/ironclad-plan.ts": {
-      "sha256": "14eec9849f9952b1c12a52368c9986ae8d4e67d22c2597bff75e25e70e053828",
+      "sha256": "80c995ed54707412724de9d30764413d8577826b28a804385fbe19dc494c7e72",
       "executable": false
     },
     "src/locket/imports/ironclad.ts": {
-      "sha256": "567c7dcba1a63a24d60aba3cc3eac5ab51e0757898db800ace7e3a94e8e68bf2",
+      "sha256": "57a42b42ded83a62663c228aa84bf63a011472456a1cfb6b7f3c5e2734294ed8",
       "executable": false
     },
     "src/locket/imports/spreadsheet.ts": {
@@ -2712,7 +2712,7 @@
       "executable": false
     },
     "src/locket/views.ts": {
-      "sha256": "586074584a69e74e8d570495c7ef59c753151ad8d1d714c291a93647db542c2d",
+      "sha256": "aba6a2b3d421e6a24dfb10ee98b20477ce9c46e3979414ea601f0c1cbb19af00",
       "executable": false
     },
     "src/locket/word-pricing.ts": {
@@ -5856,7 +5856,7 @@
       "executable": false
     },
     "tests/api/ironclad-cutover.test.mjs": {
-      "sha256": "2683922fa1ee7ed9e264987fd12f95c5bcf454fa6de90d5321315d41c48ae73d",
+      "sha256": "f49a7acb437cb0cec5e81bfc9b58bc0538ccbd957caab4bd652e59cb3c9aacd0",
       "executable": false
     },
     "tests/api/ironclad-inheritance-journey.mjs": {
@@ -6340,7 +6340,7 @@
       "executable": false
     },
     "tests/fixtures/ironclad-cutover/README.md": {
-      "sha256": "c91fafc0f133bbc86d367ff607d55ebba5863ffc545bcce9b5fc6f54707a6a06",
+      "sha256": "ac44325a55b59d66501f9e142b9bd32ea51f35f1138dafdc8f2ef7a5092006ed",
       "executable": false
     },
     "tests/fixtures/ironclad-cutover/repository.csv": {
@@ -6348,7 +6348,7 @@
       "executable": false
     },
     "tests/fixtures/ironclad-cutover/users.json": {
-      "sha256": "badcbab439acf5f834f0753618cffb4fa8bf7ce660eccd332fa579a275ad9748",
+      "sha256": "1c2b127e60bb5120329ef7867590f8f78d57ba6bc27fdb23a5100680e57d9cc0",
       "executable": false
     },
     "tests/fixtures/ironclad/archive.mjs": {
@@ -6368,7 +6368,7 @@
       "executable": false
     },
     "tests/portable.mjs": {
-      "sha256": "bc93e06e37099ef98c0064d52c086e1e0d054656a87554c66b7ab42244413504",
+      "sha256": "5aff43c1e82e076b4063cd32b73ae6f26e380e9b6af8f63fa1ed122a7575f584",
       "executable": false
     },
     "tests/runtime.mjs": {
@@ -6376,7 +6376,7 @@
       "executable": false
     },
     "tools/ironclad-cutover.md": {
-      "sha256": "2eabdd371a46a3437f1f6a4d2228faa6957afeadaa0f11d65e65d6b00d73971a",
+      "sha256": "b2dc65946fa7f2a6d1c9b21cbed2b8f131c3c53379e78a4d24e3216cec697e3f",
       "executable": false
     },
     "tsconfig.json": {

@@ -4,6 +4,12 @@ Synthetic data in Ironclad's documented [Dashboard CSV](https://support.ironclad
 [bulk attachment ZIP](https://support.ironcladapp.com/en-us/articles/18171050-use-bulk-actions-on-the-dashboard)
 and [SCIM Users response](https://developer.ironcladapp.com/reference/retrieve-all-users)
 formats. The ZIP uses record folders to disambiguate identically named files.
+The roster uses the published `name.givenName` and `name.familyName` fields
+and a requested page capacity of 1,000. Ironclad removes deactivated users
+from subsequent SCIM reads. The six explicit inactive rows exercise saved-file
+handling and do not establish that Ironclad can export former employees.
+[Ironclad Users schema](https://developer.ironcladapp.com/reference/retrieve-all-users.md)
+
 The synthetic tenant adds three contract properties, including a long text field.
 
 | File | Input | Carry | Reported |

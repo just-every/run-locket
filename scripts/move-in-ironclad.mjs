@@ -14,16 +14,19 @@ export async function reviewMove(command, { records, people }) {
 }
 
 export async function applyMove(command, input, review, report = () => {}) {
+  if (Boolean(input.records) !== Boolean(review.archive) || Boolean(input.people) !== Boolean(review.roster)) {
+    throw Error('The review must cover every supplied file. Preview these inputs again.')
+  }
   if (review.archive) {
     let version = 1, result
-    const { batchId, fingerprint, receipt } = review.archive
-    while (review.archive.counts.import) {
+    const { batchId, fingerprint } = review.archive
+    for (;;) {
       result = await command('import.apply', { batchId, version, fingerprint }, stepId(review.id, 'archive:' + version))
       if (result.status === 'applied') break
       if (result.status !== 'applying' || result.version !== version + 1) throw Error('Import did not advance the reviewed batch.')
       version = result.version
     }
-    const { records, files, ...exceptions } = receipt
+    const { records, files, ...exceptions } = result.receipt
     const carried = ({ planned, ...counts }) => ({ ...counts, carried: planned })
     report({ stage: 'repository', batchId, records: carried(records), files: carried(files), ...exceptions })
   }
@@ -74,11 +77,12 @@ async function main() {
   const fingerprint = digest(JSON.stringify(input))
   if (mode === 'preview') {
     const review = await reviewMove(command, input)
-    await writeFile(reviewFile, JSON.stringify({ ...review, fingerprint }, null, 2) + '\n', { mode: 0o600, flag: 'wx' })
+    await writeFile(reviewFile, JSON.stringify({ ...review, origin: url.origin, fingerprint }, null, 2) + '\n', { mode: 0o600, flag: 'wx' })
     console.log(JSON.stringify({ stage: 'preview', archive: review.archive?.receipt, roster: review.roster }))
     return
   }
   const review = JSON.parse(await readFile(reviewFile, 'utf8'))
+  if (review.origin !== url.origin) throw Error('Review the files at this installation origin before applying.')
   if (review.fingerprint !== fingerprint) throw Error('The input files or mapping changed after review.')
   await applyMove(command, input, review, result => console.log(JSON.stringify(result)))
 }

@@ -238,14 +238,22 @@ these words and page before confirmation. Existing DocuSign behavior is retained
 ## Ironclad cutover from files
 
 Use a Dashboard metadata CSV and the corresponding bulk-download attachments ZIP for repository records. Preserve the original files. A saved Records API list with a reported count must contain the full selection. A repeated identical metadata row is reported once per extra row. Conflicting rows for the same record ID stop review. Cancelled and unfinished workflows, missing originals and unsupported files appear in the receipt. Shared supporting files can be carried on distinct agreements. Repeated primary documents and existing record IDs remain duplicate candidates for review.
+A nested document needs a matching record folder or an explicitly mapped path.
+Locket checks attachment digests supplied in Records JSON. For multiple originals,
+identify the main document in the ordered manifest or the keyed `signedCopy`.
+A separate currency column identifying a foreign amount prevents a USD proposal.
 
 For people, save the complete JSON response from Ironclad's
 [List all Users](https://developer.ironcladapp.com/reference/retrieve-all-users)
 SCIM endpoint. Request the full roster if it fits in one response (maximum 1,000).
 Supply the `ListResponse` including `totalResults`, `startIndex` and `Resources`.
-Locket refuses partial responses. Each person needs an Ironclad `id`, email
-`userName`, `displayName` and boolean `active`. Usernames use Locket's usual
-lowercase email normalization. Membership is active or inactive immediately
+Locket checks the total and the first index. The page capacity may exceed the
+number returned. Each SCIM User needs an Ironclad `id`, email `userName`,
+a name and an explicit boolean `active`. Locket joins the supplied
+`name.givenName` and `name.familyName`, or preserves a supplied `displayName`.
+Usernames use native sign-in normalization. Ironclad removes deactivated users
+from subsequent list responses. Locket can preserve an inactive status
+present in a saved file. Membership is active or inactive immediately
 and uses the existing installation sign-in method. Import generates zero
 invitations, links, or messages. Role defaults to viewer. Group grants, other
 SCIM fields, and local identity or email conflicts are reported for the owner.
@@ -284,9 +292,9 @@ publish agreements whose old access rules are unavailable. Review visibility
 and grant verified access through the native agreement controls. The owner may
 set `records.restricted` to false for a reviewed workspace-wide archive. Treat
 the input and review files as private. Preview creates the review exclusively
-and prints the planned totals and exceptions. Apply pins the files, mappings
+and prints the planned totals and exceptions. Apply pins the installation origin, files, mappings
 and reviewed fingerprint, applies the repository first and then provisions the
-roster. It reports each completed stage. Retry the same review after an
+roster. It reports the receipt from each committed stage, including batches containing only exceptions. Retry the same review after an
 interruption to resume or recover its receipt. If the roster has changed,
 review it independently against the current destination. Back up the
 installation before apply. Repository undo follows the import-kit rules above.

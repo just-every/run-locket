@@ -14,6 +14,7 @@ export interface IroncladRecord {
   properties: Record<string, unknown>; attachments: string[]
   parentId: string; relation: string; sourceType: string
   repeated: boolean; sourceOnlyFields: string[]
+  attachmentHashes: Record<string, string>; primary: string
 }
 export interface IroncladInput {
   label: string; manifest: SourceFile; files: SourceFile[]; originals: SourceFile[]; records: IroncladRecord[]
@@ -26,6 +27,7 @@ const identity = (v: unknown) => v && typeof v === 'object' ? string((v as any).
 const split = (v: unknown) => Array.isArray(v) ? v.map(string) : string(v).split(/[;\n]/).map(s => s.trim()).filter(Boolean)
 const jsonFields = new Set(['id', 'name', 'type', 'recordType', 'properties', 'attachments', 'parentRecords',
   'source', 'workflowId', 'status', 'parentId', 'relation', 'parentLinkType', 'childRecords', 'childIds'])
+const dashboardStages = ['create', 'review', 'sign', 'archive', 'completed', 'cancelled', 'paused']
 const structural = ['record id', 'record name', 'record type', 'workflow id', 'status', 'attachments', 'parent record id', 'relation', 'parent id', 'attachment filenames', 'stage', 'stage index', 'ironclad id', 'record type id', 'related record ids', 'workflow link', 'repository link', 'source type']
 
 export function normalizeRecords(raw: unknown): IroncladRecord[] {
@@ -37,19 +39,32 @@ export function normalizeRecords(raw: unknown): IroncladRecord[] {
   }
   const seen = new Map<string, string>()
   const records = input.map((value, i) => {
-    const r = object(value, `record ${i + 1}`), columns = Object.fromEntries(Object.entries(r).map(([k, v]) => [k.toLowerCase(), v])), csv = 'record id' in columns
+    const r = object(value, `record ${i + 1}`), columns = Object.fromEntries(Object.entries(r).map(([k, v]) => [k.toLowerCase(), typeof v === 'string' ? v.trim() : v])), csv = 'record id' in columns
     const properties = csv ? Object.fromEntries(Object.entries(r).filter(([k]) => !structural.includes(k.toLowerCase()))) : object(r.properties ?? {}, 'properties')
     const parents = (r.parentRecords ?? (r.links as any)?.parents ?? []) as any[]
     if (!Array.isArray(parents) || parents.length > 1) fail('IRONCLAD_FAMILY', 'Resolve records with multiple parents before import.')
     const attachments = r.attachments ?? []
+    const keyed = !Array.isArray(attachments) && attachments && typeof attachments === 'object'
+    const listed = Array.isArray(attachments) ? attachments : keyed ? Object.values(attachments) : []
+    const filename = (a: any) => typeof a === 'string' ? a : string(a?.path ?? a?.filename ?? a?.name)
+    const paths = csv ? split(columns.attachments ?? columns['attachment filenames']) : listed.map(filename)
+    const stageIndex = string(columns['stage index'])
+    const stage = string(columns.stage || columns.status)
+    const indexed = /^[0-6]$/.test(stageIndex) ? dashboardStages[Number(stageIndex)] : ''
+    if (csv && stageIndex && (!indexed || (stage && indexed !== stage.toLowerCase().replace('canceled', 'cancelled')))) {
+      fail('IRONCLAD_RECORDS', `Record ${i + 1} has an unknown or inconsistent workflow stage index.`)
+    }
     const sourceOnlyFields = csv
       ? ['ironclad id', 'related record ids', 'workflow link', 'repository link', 'stage index', 'record type id'].filter(key => string(columns[key]) !== '')
       : Object.keys(r).filter(key => !jsonFields.has(key) && r[key] != null && r[key] !== '' && (!Array.isArray(r[key]) || r[key].length))
     const row: IroncladRecord = {
       id: string(csv ? columns['record id'] : r.id), workflowId: string(csv ? columns['workflow id'] : (r.source as any)?.type === 'workflow' ? (r.source as any).workflowId : r.workflowId),
       name: string(csv ? columns['record name'] : r.name), type: named(csv ? columns['record type'] : r.recordType ?? r.type),
-      status: string(csv ? columns.status ?? columns.stage : r.status), properties: Object.fromEntries(Object.entries(properties)),
-      attachments: csv ? split(columns.attachments ?? columns['attachment filenames']) : Array.isArray(attachments) ? attachments.map(a => typeof a === 'string' ? a : string(a.path ?? a.filename ?? a.name)) : Object.values(attachments as object).map((a: any) => string(a.path ?? a.filename ?? a.name)),
+      status: csv ? stage || indexed : string(r.status), properties: Object.fromEntries(Object.entries(properties)),
+      attachments: paths,
+      primary: keyed ? filename((attachments as any).signedCopy) || (paths.length === 1 ? paths[0] : '') : paths[0] ?? '',
+      attachmentHashes: Object.fromEntries(listed.filter(a => a && typeof a === 'object' && a.fileHash)
+        .map(a => [filename(a), String(a.fileHash).toLowerCase()])),
       parentId: string(csv ? columns['parent record id'] ?? columns['parent id'] : r.parentId ?? identity(parents[0])),
       relation: string(csv ? columns.relation : r.relation ?? (r.parentLinkType === 'amendment' ? 'amends' : parents[0]?.relation)),
       sourceType: string((r.source as any)?.type ?? columns['source type']),
@@ -83,6 +98,11 @@ export function normalizeRecords(raw: unknown): IroncladRecord[] {
   return records
 }
 
+function metadataText(file: SourceFile): string {
+  try { return new TextDecoder('utf-8', { fatal: true }).decode(file.bytes) }
+  catch { fail('IRONCLAD_RECORDS', 'Save the text export as UTF-8 before review.') }
+}
+
 async function source(path: string, bytes: Uint8Array): Promise<SourceFile> { return { path, bytes, sha256: await sha256(bytes) } }
 export async function readIroncladInput(p: Record<string, unknown>): Promise<IroncladInput> {
   const originals: SourceFile[] = [], files: SourceFile[] = []
@@ -92,12 +112,12 @@ export async function readIroncladInput(p: Record<string, unknown>): Promise<Iro
     manifest = await source(text(m, 'filename', 200), decodeBase64(text(m, 'base64', 12_000_000)))
     originals.push(manifest)
     if (/\.jsonl?$/i.test(manifest.path)) {
+      const decoded = metadataText(manifest)
       try {
-        const decoded = new TextDecoder().decode(manifest.bytes)
         raw = /\.jsonl$/i.test(manifest.path) ? decoded.split(/\r?\n/).filter(s=>s.trim()).map(s=>JSON.parse(s)) : JSON.parse(decoded)
       } catch { fail('IRONCLAD_RECORDS', 'The metadata JSON is not readable.') }
     } else if (/\.xlsx$/i.test(manifest.path)) raw = await xlsxRows(manifest.bytes)
-    else if (/\.csv$/i.test(manifest.path)) raw = parseCsv(new TextDecoder().decode(manifest.bytes)).rows
+    else if (/\.csv$/i.test(manifest.path)) raw = parseCsv(metadataText(manifest), { preserveValues: true }).rows
     else fail('IRONCLAD_RECORDS', 'Choose metadata in CSV, JSON or XLSX format.')
   }
   if (p.archive) {
@@ -119,7 +139,12 @@ export async function readIroncladInput(p: Record<string, unknown>): Promise<Iro
     }
   }
   if (new Set(files.map(f => f.path)).size !== files.length) fail('IMPORT_PATH', 'File paths must be distinct.')
-  const custody=new Map([...originals,...files].map(f=>[f.path+'#'+f.sha256,f]))
+  const custody = new Map<string, SourceFile>()
+  for (const file of [...originals, ...files]) {
+    const previous = custody.get(file.path)
+    if (previous && previous.sha256 !== file.sha256) fail('IMPORT_PATH', `Different originals share the name ${file.path}. Rename one before review.`)
+    custody.set(file.path, file)
+  }
   if ([...custody.values()].reduce((n, f) => n + f.bytes.length, 0) > IMPORT_LIMIT) fail('IMPORT_SIZE', 'Split this move-in into batches of at most 6 MB including expanded files.', 413)
   // Attachments alone still produce an honest orphan report; no record identity is invented.
   manifest ??= await source('records.json', new TextEncoder().encode('[]'))
