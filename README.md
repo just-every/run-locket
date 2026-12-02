@@ -115,6 +115,18 @@ DocuSign archive. See [CONTRACT.md](CONTRACT.md) for the first release and its
 boundaries, [ACCEPTANCE.md](ACCEPTANCE.md) for what is proven,
 [API.md](API.md) for the API and [IMPORT.md](IMPORT.md) for moving in.
 
+For a company installation, use `rer setup --answers FILE --non-interactive`
+with `OWNER_EMAIL` and a `company` object. The installed home uses the
+company name, description and public email, phone or website supplied in those
+answers. Customers can contact the company about an agreement or open the
+secure exchange link from their invitation. After the native owner claim,
+staff land in the workspace on sign-in. Where customer agreement metadata
+is unset, new requests can pick a service or product from the supplied offers.
+The installation adopts a supplied supported US time zone where the owner
+has yet to save defaults. The activity log attributes these database
+writes to the installer. The owner manages the pick list and time zone
+in workspace settings.
+
 Locket organizes and prepares agreements; it does not give legal advice or
 decide whether an agreement is valid.
 
@@ -127,9 +139,10 @@ Unknown documents and missing assets return real 404s. Keep Queue/Cron handlers
 and named Worker exports in `src/server.ts`; the dispatcher only selects HTTP
 ownership.
 
-An installed instance's `/` is the Lobby, served by `src/server.ts` from
-`src/base/lobby.ts` with `GET /setup/state`: Sign in, or Finish setup until the
-owner confirms first-run setup. `src/identity.ts` holds its edition identity
+An installed instance's `/` is its company agreement contact page when
+configured through company setup. Other installs use the Base Lobby and the
+manual first-run confirmation. `GET /setup/state` reports the native owner
+claim. `src/identity.ts` holds its edition identity
 (the name from `src/branding.json`, its purpose, tagline, sign-in route and the
 run-locket.com origin from `deploy-site.json`). The public run site and
 homepage arrive with their own round; see `HOMEPAGE-VARIANTS.md`.

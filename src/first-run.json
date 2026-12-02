@@ -1,0 +1,7 @@
+{
+  "opens": "the company’s agreement contact page at / and the staff workspace at /app",
+  "takes": {
+    "about": { "label": "public company description" },
+    "offers": { "label": "services or products for customer agreement requests" }
+  }
+}

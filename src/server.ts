@@ -29,6 +29,8 @@ import { identity } from './identity'
 import { locketResponse } from './locket/api'
 import { runApprovalReminders } from './locket/approval-reminder-dispatch'
 import { runDeadlineReminders } from './locket/deadline-reminder-dispatch'
+import { companyLanding } from './locket/company-landing'
+import { withCompany } from './locket/first-run'
 
 const api = new Hono<{ Bindings: Bindings }>()
 api.get('/health', (context) => context.json({ status: 'ok', ...deploymentHealth(context.env) }))
@@ -42,7 +44,7 @@ function noTransform(response: Response): Response {
   return new Response(response.body, { status: response.status, statusText: response.statusText, headers })
 }
 
-export default withDemo({
+export default withDemo(withCompany({
   async fetch(request, env, execution) {
     const asset = await staticAssetResponse(request, env)
     if (asset) return asset
@@ -63,7 +65,8 @@ export default withDemo({
     // Local dev serves the saved origin's data at its own port (RER_DEV_ORIGIN).
     const state = await setupStateResponse(request, runtimeBindings(env))
     if (state) return state
-    const lobby = await lobbyResponse(request, runtimeBindings(env), identity)
+    const lobby = await companyLanding(request, runtimeBindings(env))
+      ?? await lobbyResponse(request, runtimeBindings(env), identity)
     if (lobby) return lobby
     return dispatch(request, () => api.fetch(request, env, execution), async () => noTransform(await start.fetch(request)))
   },
@@ -88,4 +91,4 @@ export default withDemo({
     await runReports(runtimeBindings(env), controller.scheduledTime)
     await runOutcomeReports(runtimeBindings(env), controller.scheduledTime)
   },
-} satisfies ExportedHandler<Bindings>, { seed: seedDemo })
+} satisfies ExportedHandler<Bindings>), { seed: seedDemo })
