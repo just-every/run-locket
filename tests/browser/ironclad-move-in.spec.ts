@@ -54,7 +54,7 @@ test('MOVE-002 owner reviews editable Ironclad mappings, imports fifty originals
     let s=await p.state()
     const original=s.agreements.find((a:any)=>a.title===fixture.records[0].name)
     await page.goto(p.origin+`/app#agreement/${original.id}/details`)
-    await expect(page.getByLabel('Business Unit',{exact:true})).toHaveValue(businessUnit)
+    await expect(page.getByLabel('Business Unit',{exact:true}).and(page.locator('textarea'))).toHaveValue(businessUnit)
     const root=s.agreements.find((a:any)=>a.type==='supplier')
     const end=s.terms.find((t:any)=>t.agreement_id===root.id&&t.key==='end_date')
     await page.goto(p.origin+`/app#agreement/${root.id}/terms`)

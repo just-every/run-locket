@@ -61,6 +61,7 @@ test('Ironclad cutover accounts for every file and row, provisions members silen
   ])
   assert.ok(receipt.recordsNotCarried.every(r => r.reasons[0]))
   assert.deepEqual(receipt.filesNotCarried.map(r => r.path).sort(), [id(75) + '/image.tiff', id(77) + '/Unfinished.pdf', 'unmatched/Unlinked.pdf'])
+  assert.match(receipt.filesNotCarried.find(r => r.path.endsWith('/image.tiff')).reason, /Unsupported or unreadable/)
   assert.deepEqual(receipt.missingAttachments.map(r => [r.recordId, r.path]), [[id(74), 'Missing original.pdf']])
   assert.ok(receipt.journalOnlyFields.find(r => r.recordId === id(3)).fields.includes('related record ids'))
   assert.deepEqual(plan.roster.counts, { in: 87, planned: 84, carried: 0, reportedNotCarried: 3 })

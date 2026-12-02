@@ -80,8 +80,14 @@ export async function planIronclad(c: Ctx, input: IroncladInput, p: Record<strin
     }
     if (!document && outcome === 'import') { outcome = 'missing'; notes.push('Record has no matching PDF or DOCX. Supply its attachments before import.') }
     const missingAttachments = r.attachments.filter(a => !matched.some(f => f.path === a || f.path.split('/').pop() === a))
-    if (missingAttachments.length && outcome === 'import') { outcome = 'missing'; notes.push(`Missing or ambiguous documents: ${missingAttachments.join(', ')}.`) }
-    if (matched.length !== supported.length && outcome === 'import') { outcome = 'missing'; notes.push('Unsupported or unreadable documents stay in the journal; supply PDF or DOCX originals.') }
+    if (missingAttachments.length && outcome !== 'skip') {
+      outcome = 'missing'
+      notes.push(`Missing or ambiguous documents: ${missingAttachments.join(', ')}.`)
+    }
+    if (matched.length !== supported.length && outcome !== 'skip') {
+      outcome = 'missing'
+      notes.push('Unsupported or unreadable documents stay in the journal; supply PDF or DOCX originals.')
+    }
     if (r.repeated) { outcome = 'duplicate'; notes.splice(0, notes.length, 'Repeated identical export row.') }
     if (document && outcome === 'import') {
       const held = await c.db.prepare("SELECT 1 FROM lk_artifacts WHERE (source_system='ironclad' AND source_id=?) OR (sha256=? AND role IN ('original','signed')) LIMIT 1").bind(r.id, document.sha256).first()

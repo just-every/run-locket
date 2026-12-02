@@ -2224,7 +2224,7 @@
       "executable": false
     },
     "src/locket/imports/ironclad-plan.ts": {
-      "sha256": "6e19d05765d5652d41a97add6234f2b4a56a6a6452f79c23f8571b30ae0842a3",
+      "sha256": "14eec9849f9952b1c12a52368c9986ae8d4e67d22c2597bff75e25e70e053828",
       "executable": false
     },
     "src/locket/imports/ironclad.ts": {
@@ -5856,7 +5856,7 @@
       "executable": false
     },
     "tests/api/ironclad-cutover.test.mjs": {
-      "sha256": "a49428b2e44e1d10164132ea10de3b40d534b8cc6328ef4bb0732b476a565340",
+      "sha256": "2683922fa1ee7ed9e264987fd12f95c5bcf454fa6de90d5321315d41c48ae73d",
       "executable": false
     },
     "tests/api/ironclad-inheritance-journey.mjs": {
@@ -6140,7 +6140,7 @@
       "executable": false
     },
     "tests/browser/ironclad-move-in.spec.ts": {
-      "sha256": "d73d29d4102110e3a9a9d7bf08169a945ea32e8461d84190e9f000d6a9fa53f3",
+      "sha256": "138808a28096be96845cabba415891bdc381cfad80ec5dd94fd9c0d56ff5f475",
       "executable": false
     },
     "tests/browser/journey.spec.ts": {
