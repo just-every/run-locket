@@ -1943,6 +1943,10 @@
       "sha256": "ea2a0083f0b6e2c7f2c22955bebe8ff288db35dcf337fe99d53c8fe3f87db9af",
       "executable": false
     },
+    "src/locket/brand.ts": {
+      "sha256": "5e6c940861aeb978ff8eb01169ff608ceb5b87217369c8176367f2bcc5c5f3dc",
+      "executable": false
+    },
     "src/locket/browser-edits.ts": {
       "sha256": "fc1806fe8674ea9e1968c4c4fb081e845b63e85a0732ddfedf0dae12c4d0552b",
       "executable": false
