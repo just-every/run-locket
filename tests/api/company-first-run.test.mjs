@@ -1,5 +1,8 @@
 import assert from 'node:assert/strict'
+import { randomBytes } from 'node:crypto'
 import test from 'node:test'
+import { policy, schemaIdentity } from '@runeditrun/rer/modules/portability/catalogue'
+import archivePolicy from '../../scripts/installer/archive-policy.mjs'
 import { installation } from './harness.mjs'
 
 const entryPoint = 'tests/api/company-first-run.worker.ts'
@@ -17,14 +20,14 @@ test('company first run opens the claimed workspace, leaves agreements private, 
     const html = await root.text()
     assert.match(html, /Harborlight &#60;Facilities&#62; maintains commercial buildings/)
     assert.match(html, /mailto:agreements%2Brequests@harborlight.example\?subject=Agreement%20request/)
-    assert.match(html, /Staff sign in/)
+    assert.match(html, /href="\/signin\?returnTo=%2Fapp"/)
     assert.doesNotMatch(html, /owner@example.test|Private offer notes|Preventive maintenance/)
   }
   assert.equal((await app.request('/api/locket/state')).status, 401)
   assert.equal((await app.request('/', { method: 'POST', body: {} })).status, 405)
   assert.equal(await (await app.request('/', { method: 'HEAD' })).text(), '')
   assert.equal((await owner.request('/setup')).headers.get('location'), '/app')
-  assert.match(await (await owner.request('/')).text(), /Open workspace/)
+  assert.match(await (await owner.request('/')).text(), /href="\/app"/)
 
   const state = await owner.state()
   assert.equal(state.settings.timezone, 'America/Los_Angeles')
@@ -67,4 +70,43 @@ test('company setup preserves pre-existing customer metadata and stays out of a 
   assert.equal((await demo.request('/')).status, 404)
   assert.equal(await demo.db.prepare('SELECT 1 FROM oa_first_run').first(), null)
   assert.equal((await demo.owner.state()).customFields.length, 0)
+})
+
+test('company setup leaves the archive schema compatible with a fresh restore target', async t => {
+  const app = await installation({ entryPoint })
+  t.after(() => app.close())
+  const config = policy(archivePolicy)
+  const cleanSchema = await schemaIdentity(app.db, config)
+  assert.equal((await app.request('/')).status, 200)
+  assert.equal((await app.owner.state()).customFields.length, 1)
+  assert.equal(await schemaIdentity(app.db, config), cleanSchema)
+})
+
+test('company setup uses the current native owner after an ownership change', async t => {
+  const app = await installation({ entryPoint })
+  t.after(() => app.close())
+  const { db } = app
+  const next = crypto.randomUUID()
+  await db.batch([
+    db.prepare("INSERT INTO oa_operators (id,email,display_name,role,status,created_at) VALUES (?,?,'New owner','owner','active',?)")
+      .bind(next, 'next-owner@example.test', Date.now()),
+    db.prepare("UPDATE oa_operators SET status='inactive' WHERE id=(SELECT claim_id FROM oa_bootstrap WHERE singleton=1)"),
+  ])
+  assert.equal((await app.request('/')).status, 200)
+  assert.deepEqual(await db.prepare('SELECT completed_by FROM oa_first_run').first(), { completed_by: next })
+  assert.equal((await db.prepare("SELECT timezone FROM lk_installation_settings WHERE id='installation'").first()).timezone, 'America/Los_Angeles')
+})
+
+test('the keyless local hand-off does not disclose whether the workspace has other people', async t => {
+  const app = await installation({
+    entryPoint, bindings: { AUTH_LOCAL: 'true', RER_DEV_KEY: randomBytes(32).toString('base64url') },
+  })
+  t.after(() => app.close())
+  const before = await app.request('/__dev/key')
+  assert.equal(before.status, 200)
+  await app.db.prepare("INSERT INTO oa_operators (id,email,display_name,role,status,created_at) VALUES (?,?,'Staff','member','active',?)")
+    .bind(crypto.randomUUID(), 'staff@example.test', Date.now()).run()
+  const after = await app.request('/__dev/key')
+  assert.equal(after.status, 200)
+  assert.equal(await after.text() === await before.text(), true, 'Anonymous HTML must not vary with staff membership')
 })

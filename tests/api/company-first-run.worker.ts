@@ -1,7 +1,9 @@
-import { authResponse, type Bindings } from '../../src/auth.server'
+import { authConfig, authResponse, type Bindings } from '../../src/auth.server'
+import { publicDevEntry } from '../../src/dev-entry.mjs'
 import { locketResponse } from '../../src/locket/api'
 import { companyLanding } from '../../src/locket/company-landing'
 import { withCompany } from '../../src/locket/first-run'
+import { withDevIdentity } from '../../src/modules/operator-auth/dev/index.mjs'
 
 const company = {
   about: 'Harborlight <Facilities> maintains commercial buildings.',
@@ -19,10 +21,17 @@ const worker: Parameters<typeof withCompany>[0] = {
 const first = withCompany(worker, company)
 const second = withCompany(worker, changed)
 
-export default {
+const entry: Parameters<typeof withCompany>[0] = {
   fetch(request, env, execution) {
     const variant = request.headers.get('x-test-company')
     const entry = variant === 'changed' ? second : variant === 'none' ? worker : first
     return entry.fetch(request, env, execution)
+  },
+}
+
+const local = withDevIdentity<Bindings, typeof entry>(entry, { config: authConfig })
+export default {
+  async fetch(request, env, execution) {
+    return await publicDevEntry(request, env, authConfig) ?? local.fetch(request, env, execution)
   },
 } satisfies ExportedHandler<Bindings>

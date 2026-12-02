@@ -1484,7 +1484,7 @@
       "executable": false
     },
     "scripts/installer/archive-policy.mjs": {
-      "sha256": "1d2425f602081bbd89551ce726a5148d5a7d64791a26c791598e58d1ca88cdd4",
+      "sha256": "fb14e09662219a9285e38560d8b32f0f8cf73c84c5fd088428ca104304c5905f",
       "executable": false
     },
     "scripts/installer/cloudflare-database.mjs": {
@@ -1801,6 +1801,14 @@
     },
     "src/demo/journeys.ts": {
       "sha256": "ae35ba1da9da61d3d82aac25e0034bd7117b4aad865528a6f64d639bec99d1e5",
+      "executable": false
+    },
+    "src/dev-entry.d.mts": {
+      "sha256": "3fb27fab490cd4857af70384107186ca68c8e9726fd293c5a98a9cc0baebb360",
+      "executable": false
+    },
+    "src/dev-entry.mjs": {
+      "sha256": "b585a461df8c2b0e667122210c29170bd3fd4350fab49cd291685b61f9217082",
       "executable": false
     },
     "src/dev-personas.ts": {
@@ -2192,7 +2200,7 @@
       "executable": false
     },
     "src/locket/first-run.ts": {
-      "sha256": "65cfe3293de0d8f1493b5313b43126afbe30053536220394578caca568fbf662",
+      "sha256": "6bac25601969555dff06095af79a8f521d24150d678e201bda821ae056a7ae4e",
       "executable": false
     },
     "src/locket/imports/adapter.ts": {
@@ -5060,7 +5068,7 @@
       "executable": false
     },
     "src/server.dev.ts": {
-      "sha256": "ea4ffc9f45dde1c637cfd35a5f3fe5959cc073f86551c25c90691a4a319a4faf",
+      "sha256": "723ae84cfb8733621c53b7af37713c5779a53bcb9d39b338c3604d9ae3e80010",
       "executable": false
     },
     "src/server.ts": {
@@ -5796,11 +5804,11 @@
       "executable": false
     },
     "tests/api/company-first-run.test.mjs": {
-      "sha256": "feffca4675b49c8b6eff98bbae62bb030589ba4389fc136dc35c5c095b546e05",
+      "sha256": "9662c3926f755f0c5ae234b0c0fb355345c4a8f25f894885c0059fca59a4d56a",
       "executable": false
     },
     "tests/api/company-first-run.worker.ts": {
-      "sha256": "d7c349eec63c4aa301cfe007dbab9585222730b202346c01f93dddfec45763fd",
+      "sha256": "6c27d1928b868c4d016f17ebc68353d8e1693e4592c853bf3e6c01ff82810f39",
       "executable": false
     },
     "tests/api/counterparties.test.mjs": {

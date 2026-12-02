@@ -10,7 +10,7 @@ type Worker = ExportedHandler<Bindings> & Required<Pick<ExportedHandler<Bindings
 const installer = 'installer'
 const serviceField = 'company-first-run-offering'
 
-async function applyCompany(env: Bindings, company: FirstRunContent, ownerId: string) {
+async function applyCompany(env: Bindings, company: FirstRunContent) {
   const { DB: db } = env
   const now = Date.now()
   const statements: D1PreparedStatement[] = []
@@ -23,8 +23,10 @@ async function applyCompany(env: Bindings, company: FirstRunContent, ownerId: st
 
   // Setup answers authorize opening this installation after the native owner claim.
   record(db.prepare(`INSERT INTO oa_first_run (singleton, completed_by, completed_at)
-    SELECT 1, id, ? FROM oa_operators WHERE id=? AND role='owner' AND status='active'
-    ON CONFLICT(singleton) DO NOTHING`).bind(now, ownerId), 'Opened the workspace after the native owner claim.')
+    SELECT 1, o.id, ? FROM oa_bootstrap b CROSS JOIN oa_operators o
+    WHERE b.singleton=1 AND o.role='owner' AND o.status='active'
+    ORDER BY o.id<>b.claim_id, o.created_at, o.id LIMIT 1
+    ON CONFLICT(singleton) DO NOTHING`).bind(now), 'Opened the workspace after the native owner claim.')
 
   const zone = usZones.find(zone => zone === company.timeZone)
   if (zone) {
@@ -65,12 +67,9 @@ export function withCompany(worker: Worker, content = companyContent): Worker {
       if (!next) {
         // The setup server is initially used to claim the owner. Do not let that
         // start consume the shared first-run marker before the claim exists.
-        const owner = await env.DB.prepare(`SELECT o.id FROM oa_bootstrap b JOIN oa_operators o ON o.id=b.claim_id
-          WHERE b.singleton=1 AND o.role='owner' AND o.status='active'`).first<{ id: string }>()
-        if (!owner) return worker.fetch(request, env, execution)
-        next = prepared.get(env.DB) ?? withFirstRun<Bindings, Worker>(worker, {
-          content, apply: (env, answers) => applyCompany(env, answers, owner.id),
-        })
+        const claimed = await env.DB.prepare('SELECT 1 FROM oa_bootstrap WHERE singleton=1').first()
+        if (!claimed) return worker.fetch(request, env, execution)
+        next = prepared.get(env.DB) ?? withFirstRun<Bindings, Worker>(worker, { content, apply: applyCompany })
         prepared.set(env.DB, next)
       }
       return next.fetch(request, env, execution)

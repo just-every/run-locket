@@ -5,6 +5,7 @@ import worker from './server'
 import { withDevIdentity } from './modules/operator-auth/dev/index.mjs'
 import { authConfig, runtimeBindings, type Bindings } from './auth.server'
 import { devPersonas } from './dev-personas'
+import { publicDevEntry } from './dev-entry.mjs'
 import { withDevAi } from './modules/ai/dev/index.mjs'
 import { fontDocumentResponse } from './base/font-response'
 import { framedDocument } from './frame'
@@ -17,7 +18,8 @@ const signedIn = withDevIdentity<Bindings, typeof worker>(development, { binding
 export default {
   ...signedIn,
   async fetch(request, env, execution) {
-    const response = await signedIn.fetch!(request, env, execution)
+    const response = await publicDevEntry(request, runtimeBindings(env), authConfig)
+      ?? await signedIn.fetch!(request, env, execution)
     const { pathname } = new URL(request.url)
     if (pathname === '/signin') return (await framedDocument(await fontDocumentResponse(response))) ?? response
     return pathname === '/__dev/key' ? (await fontDocumentResponse(response)) ?? response : response
