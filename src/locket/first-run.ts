@@ -60,7 +60,7 @@ export function withCompany(worker: Worker, content = companyContent): Worker {
   return {
     ...worker,
     async fetch(request, env, execution) {
-      if (env.RER_DEMO === '1' || env.TSS_PRERENDERING === 'true') return worker.fetch(request, env, execution)
+      if (env.RER_DEMO === '1') return worker.fetch(request, env, execution)
       let next = prepared.get(env.DB)
       if (!next) {
         // The setup server is initially used to claim the owner. Do not let that

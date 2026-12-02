@@ -1640,7 +1640,7 @@
       "executable": false
     },
     "src/auth.server.ts": {
-      "sha256": "cfa432bde08bad030996c120e906c3ab239bbd2e466081b357236f8ea4be02de",
+      "sha256": "5222adc206689a50cceabcc4f0f6aeef65668fc73834d3ea7e0b50cbc838988a",
       "executable": false
     },
     "src/base/actor.ts": {
@@ -2192,7 +2192,7 @@
       "executable": false
     },
     "src/locket/first-run.ts": {
-      "sha256": "658845c4f214e84f60199c9f5ca6814627867afd1b388105530816424ed0a8a2",
+      "sha256": "65cfe3293de0d8f1493b5313b43126afbe30053536220394578caca568fbf662",
       "executable": false
     },
     "src/locket/imports/adapter.ts": {
