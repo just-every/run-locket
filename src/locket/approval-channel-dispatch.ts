@@ -1,3 +1,5 @@
+import branding from '../branding.json'
+import { brandHtml } from './brand'
 import { observeChat } from './connection-observations'
 import { chatAudienceChecks } from './chat-notifications'
 // One claimed attempt per delivery, even when the provider outcome is unknown.
@@ -13,7 +15,7 @@ import { readChannelRequest, currentChannelChecks, requestLink, type ChannelRequ
 interface Delivery {id:string;request_id:string;channel:string;destination:string|null;binding_version:number|null;preference_version:number;status:string;attempt_id:string|null}
 export const channelScheduler:Actor={id:'locket-scheduler',name:'Locket scheduler',email:'',role:'viewer',sessionId:'',operatorVersion:0}
 export const channelLocal=(env:Bindings)=>env.AUTH_LOCAL==='true'||(env as {RER_DEMO?:string}).RER_DEMO==='1'
-const generic='An agreement is waiting for your approval in Locket. Sign in to review the exact version and record your decision.'
+const generic=`An agreement is waiting for your approval in ${branding.name}. Sign in to review the exact version and record your decision.`
 const escape=(s:string)=>s.replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('"','&quot;')
 const context=(env:Bindings,now:number):Ctx=>({env,db:env.DB,actor:channelScheduler,commandId:crypto.randomUUID(),now})
 
@@ -23,7 +25,7 @@ async function send(c:Ctx,r:ChannelRequest,d:Delivery):Promise<{status:string;me
  if(d.channel==='email'){
   const mail=operatorMail(env)
   if(!mail||!env.MAIL_FROM)return {status:'rejected',messageId:null,code:mailUnavailableCode(env)}
-  const result=await mail.send({deliveryId:d.id,from:env.MAIL_FROM,to:[r.recipient_email],subject:'Approval requested in Locket',text:`${generic}\n\n${url}`,html:`<p>${generic}</p><p><a href="${escape(url)}">Review and decide in Locket</a></p>`,headers:{}})
+  const result=await mail.send({deliveryId:d.id,from:env.MAIL_FROM,to:[r.recipient_email],subject:`Approval requested in ${branding.name}`,text:`${generic}\n\n${url}`,html:`<p>${escape(generic)}</p><p><a href="${escape(url)}">Review and decide in ${brandHtml}</a></p>`,headers:{}})
   return {status:result.status==='development'?'suppressed':result.status,messageId:result.providerMessageId,code:result.code??null}
  }
  const slackBody={channel:d.destination,text:`${generic}\n${url}`,unfurl_links:false,unfurl_media:false,blocks:[{type:'section',text:{type:'plain_text',text:generic}},{type:'actions',elements:[{type:'button',text:{type:'plain_text',text:'Review and decide'},url,action_id:'locket_review'}]}]}

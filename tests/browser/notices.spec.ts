@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test'
-import { mkdir } from 'node:fs/promises'
+import { mkdir, readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { productPage } from './product-harness.mjs'
 import { noticeFixture, prepare, signedEvent, postEvent, webhookKey } from '../api/notice-fixture.mjs'
@@ -192,7 +192,10 @@ test('LINK-001 reviews exact contract allocation and pending Pantry payment at 1
    await expect(records).toContainText('Pantry vendor synthetic-locket-7')
    await expect(records).toContainText('bill synthetic-locket-6')
    await shot('counterparty')
-   const navigation=page.getByRole('navigation',{name:'Locket'}).getByRole('link',{name:'Renewals',exact:true})
+   // The signed-in wordmark and rail carry the installation's name, the one sign-in reads.
+   const brand=JSON.parse(await readFile('src/branding.json','utf8')).name
+   await expect(page.locator('.lk-brand [data-rer-name]')).toContainText(brand)
+   const navigation=page.getByRole('navigation',{name:brand,exact:true}).getByRole('link',{name:'Renewals',exact:true})
    await navigation.focus();await expect(page.getByRole('tooltip')).toHaveText('Open Renewals')
    await navigation.blur();await navigation.hover();await expect(page.getByRole('tooltip')).toHaveText('Open Renewals')
    const customer=await scheduleFixture(product.h,{type:'customer',recurrence:'monthly'});await customer.confirm()

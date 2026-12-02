@@ -7,6 +7,7 @@ import { Tooltip } from './tooltip'
 // runs from any page: typing away from the board opens the board with the matches.
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
+import branding from '../branding.json'
 import type { LocketState } from './api'
 import { Avatar, Icon, type IconName } from './controls'
 import { plural, roleLabel, stamp } from './format'
@@ -51,11 +52,11 @@ export function Shell({ active, board, crumb, state, query, onQuery, onSignOut, 
     <SlotContext.Provider value={{ tools, agent }}>
       <div className="lk-app">
         <header className="lk-top">
-          <a className="lk-brand" href="#agreements"><img src="/brand/mark.svg" alt="" /><span data-rer-name>Locket</span></a>
+          <a className={branding.name.length > 14 ? 'lk-brand lk-brand-long' : 'lk-brand'} href="#agreements"><img src="/brand/mark.svg" alt="" /><span data-rer-name>{branding.name}</span></a>
           <div className="lk-crumb">{crumb}</div>
           <div className="lk-top-tools" ref={setTools} />
         </header>
-        <nav className="lk-rail" aria-label="Locket">
+        <nav className="lk-rail" aria-label={branding.name}>
           {sections.map(s => (
             <Tooltip key={s.id} label={'Open '+s.title}><a aria-label={s.title} href={`#${s.id}`} className={s.id === active ? 'lk-active' : undefined} aria-current={s.id === active ? 'page' : undefined}>
               <Icon name={s.icon} /><span>{s.title}</span>

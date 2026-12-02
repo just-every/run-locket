@@ -1,3 +1,5 @@
+import branding from '../branding.json'
+import { brandHtml } from './brand'
 import { reportSnapshot } from './report-snapshot'
 import { nextReport } from './report-schedule'
 import type { Bindings } from '../auth.server'
@@ -41,7 +43,7 @@ export async function runReports(env:Bindings,now:number){
         if(env.AUTH_LOCAL==='true'||(env as any).RER_DEMO==='1'){await finish('suppressed','Local/demo; no email sent');continue}
         if(!sender||!env.MAIL_FROM){await finish('rejected','Mail unavailable');continue}
         const content=r.format==='csv'?new TextEncoder().encode(reportCsv(out)):reportPdf(out)
-        const message={deliveryId:id,from:env.MAIL_FROM,to:[actor.email],subject:'Your scheduled Locket report',text:'Your report is attached. It contains only agreements you could access when generated. Provider acceptance does not confirm mailbox delivery.',html:'<p>Your scoped Locket report is attached.</p>',headers:{},attachments:[{filename:`locket-report.${r.format}`,contentType:r.format==='csv'?'text/csv':'application/pdf',content,disposition:'attachment'}]}
+        const message={deliveryId:id,from:env.MAIL_FROM,to:[actor.email],subject:`Your scheduled ${branding.name} report`,text:'Your report is attached. It contains only agreements you could access when generated. Provider acceptance does not confirm mailbox delivery.',html:`<p>Your scoped ${brandHtml} report is attached.</p>`,headers:{},attachments:[{filename:`locket-report.${r.format}`,contentType:r.format==='csv'?'text/csv':'application/pdf',content,disposition:'attachment'}]}
         sending=true
         const sent=await sender.send(message)
         await finish(sent.status==='development'?'suppressed':sent.status,sent.code??null,sent.providerMessageId)

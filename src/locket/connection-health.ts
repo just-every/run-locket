@@ -1,3 +1,5 @@
+import branding from '../branding.json'
+import { brandHtml } from './brand'
 import { pantryDestination, pantryServerMatches } from './accounting-destinations'
 import type { Bindings } from '../auth.server'
 import { operatorMail } from '../mail.server.mjs'
@@ -80,7 +82,7 @@ export async function alertConnectionFailure(env:Bindings,id:string){
   else if(!owner||!mail||!env.MAIL_FROM)status='rejected'
   else{
    const url=(env.AUTH_ORIGIN??'').replace(/\/$/,'')+'/app#connections'
-   const sent=await mail.send({deliveryId:row.incident_id,from:env.MAIL_FROM,to:[owner.email],subject:'A Locket connection needs attention',text:'A connection operation or check failed. Sign in to inspect its reason and affected agreements.\n\n'+url,html:'<p>A connection operation or check failed. Sign in to Locket to inspect it.</p>',headers:{}})
+   const sent=await mail.send({deliveryId:row.incident_id,from:env.MAIL_FROM,to:[owner.email],subject:`A ${branding.name} connection needs attention`,text:'A connection operation or check failed. Sign in to inspect its reason and affected agreements.\n\n'+url,html:`<p>A connection operation or check failed. Sign in to ${brandHtml} to inspect it.</p>`,headers:{}})
    status=sent.status==='development'?'suppressed':sent.status
   }
  }catch{}

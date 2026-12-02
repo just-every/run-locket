@@ -1,3 +1,4 @@
+import branding from '../branding.json'
 import { routeNotification, notificationOutcome } from './notification-dispatch'
 // RENEW-002 delivery: the hourly run sends each open deadline's latest due
 // reminder once, batches a digest person's reminders into one daily email,
@@ -45,10 +46,10 @@ function line(env: Bindings, r: ReminderRow) {
 function message(env: Bindings, r: ReminderRow, items: ReminderRow[]) {
   const html = (lines: string[]) => lines.map(l => `<p>${l.replaceAll('&', '&amp;').replaceAll('<', '&lt;')}</p>`).join('')
   let lines: string[], subject: string
-  if (r.kind === 'digest') { subject = `Your Locket deadlines today (${items.length})`; lines = ['Your daily digest of deadline reminders in Locket. Sign in to review each one.', ...items.map(i => line(env, i))] }
-  else if (r.kind === 'escalation' && r.subject_kind === 'obligation') { subject = 'Escalated overdue obligation in Locket'; lines = [`An obligation in Locket is ${-r.offset_days} days overdue and not marked done. You receive this as the agreement's ${r.recipient_reason}. Sign in to review it.`, link(env, r)] }
-  else if (r.kind === 'escalation') { subject = 'Escalated renewal deadline in Locket'; lines = [`A renewal notice deadline in Locket is ${r.offset_days} days away and no renewal decision is recorded. You receive this as the agreement's ${r.recipient_reason}. Sign in to decide.`, link(env, r)] }
-  else { subject = r.subject_kind === 'renewal' ? 'Renewal notice deadline in Locket' : r.offset_days < 0 ? 'Overdue obligation in Locket' : 'Obligation due in Locket'; lines = [...(r.kind === 'alternate' ? ['A reminder to someone else bounced, so Locket sends it to you as the alternate recipient.'] : []), `${line(env, r)}`, 'Sign in to Locket to review it.'] }
+  if (r.kind === 'digest') { subject = `Your ${branding.name} deadlines today (${items.length})`; lines = [`Your daily digest of deadline reminders in ${branding.name}. Sign in to review each one.`, ...items.map(i => line(env, i))] }
+  else if (r.kind === 'escalation' && r.subject_kind === 'obligation') { subject = `Escalated overdue obligation in ${branding.name}`; lines = [`An obligation in ${branding.name} is ${-r.offset_days} days overdue and not marked done. You receive this as the agreement's ${r.recipient_reason}. Sign in to review it.`, link(env, r)] }
+  else if (r.kind === 'escalation') { subject = `Escalated renewal deadline in ${branding.name}`; lines = [`A renewal notice deadline in ${branding.name} is ${r.offset_days} days away and no renewal decision is recorded. You receive this as the agreement's ${r.recipient_reason}. Sign in to decide.`, link(env, r)] }
+  else { subject = r.subject_kind === 'renewal' ? `Renewal notice deadline in ${branding.name}` : r.offset_days < 0 ? `Overdue obligation in ${branding.name}` : `Obligation due in ${branding.name}`; lines = [...(r.kind === 'alternate' ? [`A reminder to someone else bounced, so ${branding.name} sends it to you as the alternate recipient.`] : []), `${line(env, r)}`, `Sign in to ${branding.name} to review it.`] }
   return { subject, text: lines.join('\n\n'), html: html(lines) }
 }
 

@@ -1,3 +1,5 @@
+import branding from '../branding.json'
+import { brandHtml } from './brand'
 import type { Bindings } from '../auth.server'
 import { auditSql, guardSql, type Ctx } from './commands'
 import { auditInsert } from './audit'
@@ -45,7 +47,7 @@ export async function dispatchOutcomeReports(env:Bindings,now=Date.now()){
    const sender=installationMail(env)
    if(!sender||!env.MAIL_FROM){await finish('rejected');continue}
    const url=new URL('/app',new URL(env.AUTH_ORIGIN).origin);url.hash=`outcome-report/${d.month}`
-   const sent=await sender.send({deliveryId:d.id,from:env.MAIL_FROM,to:[person.email],subject:'Your monthly Locket report is ready',text:`Open Locket to view your monthly report: ${url.href}\nSign in to view only records you may currently access.`,html:`<p>Your monthly Locket report is ready. Sign in to view it.</p><p><a href="${url.href.replaceAll('&','&amp;').replaceAll('"','&quot;')}">Open Locket</a></p>`,headers:{}})
+   const sent=await sender.send({deliveryId:d.id,from:env.MAIL_FROM,to:[person.email],subject:`Your monthly ${branding.name} report is ready`,text:`Open ${branding.name} to view your monthly report: ${url.href}\nSign in to view only records you may currently access.`,html:`<p>Your monthly ${brandHtml} report is ready. Sign in to view it.</p><p><a href="${url.href.replaceAll('&','&amp;').replaceAll('"','&quot;')}">Open ${branding.name}</a></p>`,headers:{}})
    await finish(sent.status==='development'?'suppressed':sent.status,sent.providerMessageId)
   }catch{await finish(claimed?'uncertain':'cancelled')}
  }
