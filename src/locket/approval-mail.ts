@@ -1,3 +1,5 @@
+import branding from '../branding.json'
+import { brandHtml } from './brand'
 import { rulePendingSql } from './approval-rules'
 import { routeRoleSql } from './intake-route'
 import { routeNotification, notificationOutcome } from './notification-dispatch'
@@ -100,7 +102,7 @@ export async function dispatchApprovalMail(c: Ctx): Promise<unknown> {
   const sender = operatorMail(c.env)
   if (!sender || !c.env.MAIL_FROM) return finish('rejected', null, null, mailUnavailableCode(c.env))
   try {
-    const sent = await sender.send({ deliveryId: c.commandId, from: c.env.MAIL_FROM, to: [row.recipient_email], subject: 'Approval requested in Locket', text: `An agreement is ready for your review in Locket. Sign in to review the current version and record your decision.\n\n${row.review_url}`, html: `<p>An agreement is ready for your review in Locket. Sign in to review the current version and record your decision.</p><p><a href="${row.review_url.replaceAll('&', '&amp;').replaceAll('"', '&quot;')}">Review in Locket</a></p>`, headers: {} })
+    const sent = await sender.send({ deliveryId: c.commandId, from: c.env.MAIL_FROM, to: [row.recipient_email], subject: `Approval requested in ${branding.name}`, text: `An agreement is ready for your review in ${branding.name}. Sign in to review the current version and record your decision.\n\n${row.review_url}`, html: `<p>An agreement is ready for your review in ${brandHtml}. Sign in to review the current version and record your decision.</p><p><a href="${row.review_url.replaceAll('&', '&amp;').replaceAll('"', '&quot;')}">Review in ${brandHtml}</a></p>`, headers: {} })
     return finish(sent.status === 'development' ? 'suppressed' : sent.status, sent.provider, sent.providerMessageId, sent.code ?? null)
   } catch {
     return finish('uncertain', c.env.MAIL_PROVIDER ?? null, null, 'provider_outcome_unknown')

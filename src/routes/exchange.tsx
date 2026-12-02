@@ -1,4 +1,5 @@
 import { createFileRoute } from '@tanstack/react-router'
+import branding from '../branding.json'
 import { HydrationUnit } from '../base/hydration/unit'
 import { PublicExchange } from '../ui/exchange-public'
 import { workspaceBrand } from '../workspace-brand'
