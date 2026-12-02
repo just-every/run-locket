@@ -2436,7 +2436,7 @@
       "executable": false
     },
     "src/locket/notification-dispatch.ts": {
-      "sha256": "f908a6055a17c82aacf445e080f4a680bbe9e877234a856710115f28c88c0d56",
+      "sha256": "e961157e33303c34e68fa74f0573d26322519d4d5c8d1b74a77bc7e471a3843b",
       "executable": false
     },
     "src/locket/notification-events.ts": {

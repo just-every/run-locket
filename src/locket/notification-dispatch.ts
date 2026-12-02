@@ -82,9 +82,10 @@ function message(env: Bindings, delivery: Delivery, items: Candidate[]) {
     approval_reminder: `An approval reminder is waiting in ${branding.name}.`, signature: `A signature event is recorded in ${branding.name}.`,
     signature_event: `A signature event is recorded in ${branding.name}.`, deadline: `A deadline notification is waiting in ${branding.name}.`,
     overdue_obligation: `An obligation notification is waiting in ${branding.name}.`,
+    renewal_escalation: `A renewal counteroffer needs your review in ${branding.name}.`,
   }
   const lines = [delivery.kind === 'digest' ? `Your daily ${branding.name} notifications. Sign in to review them.` : `A notification is waiting in ${branding.name}. Sign in to review it.`,
-    ...items.flatMap(({ row }) => [row.event_key.startsWith('obligation-assignment:') ? `An obligation assignment is waiting in ${branding.name}.` : labels[row.kind] ?? `An agreement update is waiting in ${branding.name}.`, notificationLink(env, row)])]
+    ...items.flatMap(({ row }) => [row.event_key.startsWith('obligation-assignment:') ? `An obligation assignment is waiting in ${branding.name}.` : watchNotificationMessage(row.kind) ?? labels[row.kind] ?? `An agreement update is waiting in ${branding.name}.`, notificationLink(env, row)])]
   return { subject: delivery.kind === 'digest' ? `Your daily ${branding.name} notifications` : `New notification in ${branding.name}`, text: lines.join('\n\n'),
     html: lines.map(line => `<p>${line.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;')}</p>`).join('') }
 }
