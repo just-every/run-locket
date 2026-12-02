@@ -140,7 +140,7 @@
       "executable": false
     },
     "CHANGELOG.md": {
-      "sha256": "fd599992788d0753c66b01dbd393799d199ae28ea64aa32faed9384a1b726889",
+      "sha256": "fa68911b6c316c7e8d6ebb43310829a983a7e578dba4ed21d4f56bbab19e8de5",
       "executable": false
     },
     "CONTRACT.md": {
@@ -632,7 +632,7 @@
       "executable": false
     },
     "package.json": {
-      "sha256": "7a0f37a8c99b72e2071a576733e9e29b50e922d400ec3d645e4b6cbacef15131",
+      "sha256": "4d535c1a015bf642cfbb461a1ba151165bffd116d7eb58dff107150d6c71a349",
       "executable": false
     },
     "packaging.json": {
@@ -760,7 +760,7 @@
       "executable": false
     },
     "RELEASE.json": {
-      "sha256": "d448640d6d6c5dbed2b9d6907361efa4eaa0a261bacc23ceabfe5808d13e3c24",
+      "sha256": "a2fff0d59e723f1ffbd4ced30698b3a9c6553045361bfdcf43ce9491223db005",
       "executable": false
     },
     "rer-project.json": {
@@ -1596,7 +1596,7 @@
       "executable": false
     },
     "seed.json": {
-      "sha256": "3cda3f2e4a6d6203e7ed77ccc1dba32a141b7ceff1536506268379657cad5868",
+      "sha256": "adf3cbcc8eb273014b24aa173aeb0ae497d592021e29e75b2568e351620ed5b2",
       "executable": false
     },
     "src/agent-door/business.ts": {
