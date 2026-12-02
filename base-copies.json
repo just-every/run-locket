@@ -3453,7 +3453,6 @@
         "src/modules/operator-auth/accounts/index.mjs": "f6510c4c973812299256c9ecaf5a8e6736f874400eeddf1cba98ae548e754ebd",
         "src/modules/operator-auth/accounts/native.d.mts": "ab920e7d3d35119dec57cc80ade5e8e9144e0a7a5c79880dc2b2511c52544051",
         "src/modules/operator-auth/accounts/native.mjs": "ded4a19388082fc7792840de8bc203743b86e77e3e525f5acf3c894ea770cdf0",
-        "src/modules/operator-auth/accounts/oa.mjs": "84508f8c507d12d3df4cd0d683baa8bbd5a3b60522bd08d31cf49ebb92a72aa1",
         "src/modules/operator-auth/accounts/one-click.mjs": "54569eaa85085d6adc6877b832c9a651b003ecfa2f68949569e0e4fc21833416",
         "src/modules/operator-auth/accounts/owner-signin.mjs": "20a538bf6b343edc3209718174f63f7b2015d98f64c19fe5b5f878e02e83b3a0",
         "src/modules/operator-auth/accounts/provider-control.mjs": "4bb01cf08c3d7ebeb7eeb4068f11ba10d0c55e3f3bb7aeb336dfbf2b90e50efe",
@@ -3483,12 +3482,8 @@
         "src/modules/operator-auth/conformance/README.md": "e8701354df0890f30629c6f4d965ba2503f6a4ef9cc696f37f93038608d7cd26",
         "src/modules/operator-auth/crypto.mjs": "c9a843518d9223ec91698060bacd5a44cd0c4361adaa6b09c05be69f11a828b8",
         "src/modules/operator-auth/csp.mjs": "7cf7cca59410434708213945cb762f6a9fa302b5eaf7575b903ca3f171264d8d",
-        "src/modules/operator-auth/dev-admission.d.mts": "4fa20898bba75ecf5a09005fd4ea3ae520f8a43b4b2cca5ecb5069443cd72d1d",
-        "src/modules/operator-auth/dev-admission.mjs": "d8c59cea293b24364961dc0a9a1f2bfb615ffee73cd48507147f37b577cc0ef8",
-        "src/modules/operator-auth/dev-gate.mjs": "e92f9db391137f4860e7e9483bcfb8b837e2ed3548cffb85810c08f5b8d31b77",
         "src/modules/operator-auth/dev/cli-session.mjs": "dcce619ef8984d0cb10a629123a560602f870dcbefac6e4542effc5d377b9162",
         "src/modules/operator-auth/dev/index.d.mts": "7bd9b7a4082d367a8fb9f330906d97e647f05977491ebf3abbdd6940ff02821c",
-        "src/modules/operator-auth/dev/index.mjs": "fdf32e07f34130fd1a16ab0870bf8c73fb85c63575397e17d65a9761f9a8e2e3",
         "src/modules/operator-auth/dev/personas.mjs": "888afa951b9520376cd1b0cdbe13e75b002213c368be26652e514eca0ca2e485",
         "src/modules/operator-auth/dev/refusal.mjs": "8769e0122454322bc3ab1854d053b26f5ef82a3eb5576108955d30f571e34eed",
         "src/modules/operator-auth/dev/sign-in-as.d.mts": "e566a2c11c117ee408c3a4203326eecea4805478894f705a19f1c6edb08df992",
@@ -3549,7 +3544,17 @@
         "src/modules/operator-auth/service.mjs": "95223f5a274744470b1aeee735d9cc0a843d060f2f9579c4008816a476ba3d52",
         "src/modules/operator-auth/signin/index.d.mts": "9acad80108b974454b1473c761222ba7daaeceb13b7c9842107cbf1b15745c10",
         "src/modules/operator-auth/signin/index.mjs": "edb64847c2c6a15fd78893eb1cd2e5990bf43e7e89510d925a1f21dd7a66af13",
-        "src/modules/operator-auth/signin/one-click.mjs": "afb305c3055eb395e0d575f72c8c332dc56b2247848ba9940886dc1615eead40"
+        "src/modules/operator-auth/signin/one-click.mjs": "afb305c3055eb395e0d575f72c8c332dc56b2247848ba9940886dc1615eead40",
+        "src/modules/operator-auth/accounts/oa.mjs": "8d7f6cbf75b15b9926696778219386bb8b5b89ce788a1571055eef1a08e2e721",
+        "src/modules/operator-auth/dev-admission.d.mts": "a2ca09d933278f74ea89be9df8e901eb9e4f4d98039c4fe23a4ba294ae8f9377",
+        "src/modules/operator-auth/dev-admission.mjs": "f150b6ba28bdd7fc6fa233b9807577fead5850fd40ea103554079ec93c4d2399",
+        "src/modules/operator-auth/dev-gate-script.mjs": "2cefa49df99a8cce920ce1b585c6c6ff50c3ebd83019d4def131aea888a79e7a",
+        "src/modules/operator-auth/dev-gate.mjs": "18a0da501c3030cf2865a6e595a914c717114eae4a0d1e02d4d6153d871e63be",
+        "src/modules/operator-auth/dev/index.mjs": "24de7f32187b34ea0ad884a9b70d2d4390bd12e37eeb3520681293cf40a1b929",
+        "src/modules/operator-auth/dev/invited.mjs": "54f5f042c592924937eb1e47ca6d751b6ddb59b76dc0b1e74962dfb2c2727d42",
+        "src/modules/operator-auth/dev/persona-entry.mjs": "af6a25a73e3447dc5efe5f892171f7f1c630780a553d494420434312f2f617e6",
+        "src/modules/operator-auth/dev/persona-grant.mjs": "a53d87bf414dd56dbe574b6f5b84223561d73f635020ff1a3f0a5fc4c32f1266",
+        "src/modules/operator-auth/terminal-guidance.mjs": "43f302632eb951fe6dad47d32e5f35b5ba159067f0b1b3445a28960a1fb29487"
       },
       "modes": {
         "src/modules/operator-auth/accounts/adapter.mjs": "100644",
@@ -3566,7 +3571,6 @@
         "src/modules/operator-auth/accounts/index.mjs": "100644",
         "src/modules/operator-auth/accounts/native.d.mts": "100644",
         "src/modules/operator-auth/accounts/native.mjs": "100644",
-        "src/modules/operator-auth/accounts/oa.mjs": "100644",
         "src/modules/operator-auth/accounts/one-click.mjs": "100644",
         "src/modules/operator-auth/accounts/owner-signin.mjs": "100644",
         "src/modules/operator-auth/accounts/provider-control.mjs": "100644",
@@ -3596,12 +3600,8 @@
         "src/modules/operator-auth/conformance/README.md": "100644",
         "src/modules/operator-auth/crypto.mjs": "100644",
         "src/modules/operator-auth/csp.mjs": "100644",
-        "src/modules/operator-auth/dev-admission.d.mts": "100644",
-        "src/modules/operator-auth/dev-admission.mjs": "100644",
-        "src/modules/operator-auth/dev-gate.mjs": "100644",
         "src/modules/operator-auth/dev/cli-session.mjs": "100644",
         "src/modules/operator-auth/dev/index.d.mts": "100644",
-        "src/modules/operator-auth/dev/index.mjs": "100644",
         "src/modules/operator-auth/dev/personas.mjs": "100644",
         "src/modules/operator-auth/dev/refusal.mjs": "100644",
         "src/modules/operator-auth/dev/sign-in-as.d.mts": "100644",
@@ -3662,7 +3662,17 @@
         "src/modules/operator-auth/service.mjs": "100644",
         "src/modules/operator-auth/signin/index.d.mts": "100644",
         "src/modules/operator-auth/signin/index.mjs": "100644",
-        "src/modules/operator-auth/signin/one-click.mjs": "100644"
+        "src/modules/operator-auth/signin/one-click.mjs": "100644",
+        "src/modules/operator-auth/accounts/oa.mjs": "100644",
+        "src/modules/operator-auth/dev-admission.d.mts": "100644",
+        "src/modules/operator-auth/dev-admission.mjs": "100644",
+        "src/modules/operator-auth/dev-gate-script.mjs": "100644",
+        "src/modules/operator-auth/dev-gate.mjs": "100644",
+        "src/modules/operator-auth/dev/index.mjs": "100644",
+        "src/modules/operator-auth/dev/invited.mjs": "100644",
+        "src/modules/operator-auth/dev/persona-entry.mjs": "100644",
+        "src/modules/operator-auth/dev/persona-grant.mjs": "100644",
+        "src/modules/operator-auth/terminal-guidance.mjs": "100644"
       },
       "originFiles": [
         "modules/operator-auth/README.md",
@@ -3869,8 +3879,67 @@
         "modules/operator-auth/tests/vendor/axe-core/README.md",
         "modules/operator-auth/tests/vendor/axe-core/axe.min.js",
         "modules/operator-auth/tests/vendor/axe-core/provenance.json",
-        "modules/operator-auth/tests/worker.mjs"
-      ]
+        "modules/operator-auth/tests/worker.mjs",
+        "modules/operator-auth/dev-gate-script.mjs",
+        "modules/operator-auth/terminal-guidance.mjs",
+        "modules/operator-auth/dev/persona-entry.mjs",
+        "modules/operator-auth/dev/persona-grant.mjs",
+        "modules/operator-auth/dev/invited.mjs"
+      ],
+      "adapted": {
+        "src/modules/operator-auth/accounts/oa.mjs": "30f6f5e1a6efb3cd163220e8d6c9e70d0cf9355d",
+        "src/modules/operator-auth/dev-admission.d.mts": "30f6f5e1a6efb3cd163220e8d6c9e70d0cf9355d",
+        "src/modules/operator-auth/dev-admission.mjs": "30f6f5e1a6efb3cd163220e8d6c9e70d0cf9355d",
+        "src/modules/operator-auth/dev-gate-script.mjs": "30f6f5e1a6efb3cd163220e8d6c9e70d0cf9355d",
+        "src/modules/operator-auth/dev-gate.mjs": "30f6f5e1a6efb3cd163220e8d6c9e70d0cf9355d",
+        "src/modules/operator-auth/dev/index.mjs": "30f6f5e1a6efb3cd163220e8d6c9e70d0cf9355d",
+        "src/modules/operator-auth/dev/invited.mjs": "30f6f5e1a6efb3cd163220e8d6c9e70d0cf9355d",
+        "src/modules/operator-auth/dev/persona-entry.mjs": "30f6f5e1a6efb3cd163220e8d6c9e70d0cf9355d",
+        "src/modules/operator-auth/dev/persona-grant.mjs": "30f6f5e1a6efb3cd163220e8d6c9e70d0cf9355d",
+        "src/modules/operator-auth/terminal-guidance.mjs": "30f6f5e1a6efb3cd163220e8d6c9e70d0cf9355d"
+      },
+      "acknowledged": {
+        "src/modules/operator-auth/accounts/oa.mjs": {
+          "sha256": "8d7f6cbf75b15b9926696778219386bb8b5b89ce788a1571055eef1a08e2e721",
+          "mode": "100644"
+        },
+        "src/modules/operator-auth/dev-admission.d.mts": {
+          "sha256": "a2ca09d933278f74ea89be9df8e901eb9e4f4d98039c4fe23a4ba294ae8f9377",
+          "mode": "100644"
+        },
+        "src/modules/operator-auth/dev-admission.mjs": {
+          "sha256": "f150b6ba28bdd7fc6fa233b9807577fead5850fd40ea103554079ec93c4d2399",
+          "mode": "100644"
+        },
+        "src/modules/operator-auth/dev-gate-script.mjs": {
+          "sha256": "2cefa49df99a8cce920ce1b585c6c6ff50c3ebd83019d4def131aea888a79e7a",
+          "mode": "100644"
+        },
+        "src/modules/operator-auth/dev-gate.mjs": {
+          "sha256": "18a0da501c3030cf2865a6e595a914c717114eae4a0d1e02d4d6153d871e63be",
+          "mode": "100644"
+        },
+        "src/modules/operator-auth/dev/index.mjs": {
+          "sha256": "24de7f32187b34ea0ad884a9b70d2d4390bd12e37eeb3520681293cf40a1b929",
+          "mode": "100644"
+        },
+        "src/modules/operator-auth/dev/invited.mjs": {
+          "sha256": "54f5f042c592924937eb1e47ca6d751b6ddb59b76dc0b1e74962dfb2c2727d42",
+          "mode": "100644"
+        },
+        "src/modules/operator-auth/dev/persona-entry.mjs": {
+          "sha256": "af6a25a73e3447dc5efe5f892171f7f1c630780a553d494420434312f2f617e6",
+          "mode": "100644"
+        },
+        "src/modules/operator-auth/dev/persona-grant.mjs": {
+          "sha256": "a53d87bf414dd56dbe574b6f5b84223561d73f635020ff1a3f0a5fc4c32f1266",
+          "mode": "100644"
+        },
+        "src/modules/operator-auth/terminal-guidance.mjs": {
+          "sha256": "43f302632eb951fe6dad47d32e5f35b5ba159067f0b1b3445a28960a1fb29487",
+          "mode": "100644"
+        }
+      }
     },
     {
       "path": "src/modules/owner-claim",

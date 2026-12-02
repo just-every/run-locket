@@ -60,7 +60,9 @@ test('company setup preserves pre-existing customer metadata and stays out of a 
   t.after(() => Promise.all([app.close(), demo.close()]))
   const { owner } = app
   const existing = { name: 'Department', kind: 'text', agreementTypes: ['customer'], requiredStages: [], editRoles: ['owner'], options: [] }
-  assert.equal((await owner.request('/api/locket/commands', { ...none, method: 'POST', body: { type: 'field.save', commandId: 'existing-field', payload: existing } })).status, 200)
+  assert.equal((await owner.request('/api/locket/commands', {
+    ...none, method: 'POST', body: { type: 'field.save', commandId: crypto.randomUUID(), payload: existing },
+  })).status, 200)
   assert.deepEqual((await owner.state()).customFields.map(field => field.name), ['Department'])
   assert.equal((await demo.request('/')).status, 404)
   assert.equal(await demo.db.prepare('SELECT 1 FROM oa_first_run').first(), null)

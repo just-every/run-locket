@@ -10,7 +10,7 @@ const company = {
   offers: [{ name: 'Preventive maintenance', description: 'Private offer notes' }, { name: 'Emergency callouts' }],
 }
 const changed = { ...company, timeZone: 'America/Denver', offers: [{ name: 'Roof inspections' }] }
-const worker = {
+const worker: Parameters<typeof withCompany>[0] = {
   async fetch(request: Request, env: Bindings) {
     return await authResponse(request, env) ?? await locketResponse(request, env)
       ?? await companyLanding(request, env, company) ?? new Response('Not found', { status: 404 })
