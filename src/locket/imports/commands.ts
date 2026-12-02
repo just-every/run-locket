@@ -170,7 +170,7 @@ async function previewIronclad(c: Ctx, p: Record<string, unknown>) {
   context.reviewedFingerprint = plan.fingerprint
   const job = await createD1ImportJob(plan, context)
   const summary = { ...result.summary, fingerprint: plan.fingerprint, jobId: job.id, kitCounts: plan.counts }
-  return { allowed: may.imports, result: { batchId, counts: summary.counts, fingerprint: plan.fingerprint }, checks: result.checks,
+  return { allowed: may.imports, result: { batchId, counts: summary.counts, fingerprint: plan.fingerprint, receipt: summary.receipt }, checks: result.checks,
     writes: [sql('INSERT INTO lk_import_batches VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,1)', batchId, IRONCLAD, 'previewed', input.label, json(summary), plan.fingerprint, job.id, c.actor.id, c.now, null, null, null, null, null)],
     audit: [{ action: 'import.preview', summary: `Ironclad dry run ${input.label}: ${summary.counts.import} to import, ${summary.counts.duplicate} duplicates, ${summary.counts.missing} missing documents; mappings reviewed.` }] }
 }

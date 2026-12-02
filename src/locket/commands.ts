@@ -119,6 +119,7 @@ export async function runCommand(env: Bindings, actor: Actor, body: unknown, han
   const completed = async (result: unknown) => {
     result=await completeQuestionCommand(c,type,result)
     if (type.startsWith('import.') && type !== 'import.value.confirm') requireRole(c.actor, ['owner'], 'read import outcomes')
+    if (type.startsWith('import.ironclad.people.')) return result
     if(type==='import.value.confirm') {
       requireRole(c.actor,['owner','counsel','approver'],'read imported metadata decisions')
       await visibleAgreement(c,payload.agreementId)

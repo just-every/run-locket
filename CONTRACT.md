@@ -779,9 +779,11 @@ The kit reads Ironclad's three documented outputs, alone or together:
 
 A dry run maps each Ironclad record type to a Locket agreement type and each property to a Locket field or custom field (`REPO-005`). The mapping is shown and editable, and every unmapped property is listed for a person to create as a custom field or skip. Ironclad's parent and child linked records become agreement families (`REPO-008`) with their relation. Every document is matched to its record and kept byte-for-byte with its digest. Files without a record and records without a file are listed. Each imported item keeps its Ironclad record ID, and its workflow ID where it came from a workflow, and is searchable by them. Signed records import as executed agreements with imported execution records, and dates and values come in as proposed terms (`TERMS-001`). The Lifecycle preset's properties (agreement date, expiration date, auto-renewal type, renewal term length and number of renewals) map onto `RENEW-007`'s renewal terms, so an Ironclad record whose expiration date is past arrives at its current term once confirmed. Apply, undo and journal follow `MOVE-001`. Workflows still in progress move under `MOVE-006`, and clickwrap acceptances under `MOVE-007`.
 
-*Acceptance:* a journey uses a fixture built from Ironclad's documented export columns, Records API JSON and an attachments ZIP. It holds 50 records, including two parent MSAs with three child order forms and one amendment. The dry run shows the type and property mappings and lists three unmapped properties. After applying, the families are linked with their relations, documents download with matching digests, and each agreement is found by its Ironclad record ID. Proposed terms are confirmed on two, and an unused batch is undone. The same fixture imported through the API path (a Records API fake whose attachment job reports pending, then ready) gives the same result. An authorized real export and a live run against an Ironclad sandbox's API are recorded before the clause is accepted.
+*Acceptance:* a journey uses a fixture built from Ironclad's documented export columns, Records API JSON and an attachments ZIP. It holds 50 records, including two parent MSAs with three child order forms and one amendment. The dry run shows the type and property mappings and lists three unmapped properties. After applying, the families are linked with their relations, documents download with matching digests, and each agreement is found by its Ironclad record ID. Proposed terms are confirmed on two, and an unused batch is undone. The same fixture imported through the API path (a Records API fake whose attachment job reports pending, then ready) gives the same result. The file cutover test accounts for each repository row, original file and SCIM user when replayed through the agent's file runner, and checks five agreements under both owner and viewer access. An authorized real export and a live run against an Ironclad sandbox's API are recorded before the clause is accepted.
 
-*Status:* missing. Only the DocuSign kit exists.
+The file cutover also accepts a complete saved Ironclad SCIM Users ListResponse through an owner-reviewed native command. It preserves active and inactive member state, name and email, assigns least-privilege viewer access, and sends no invitation. It reports duplicate, conflicting and unmapped rows or fields, preserves existing accounts, and returns the same receipt on replay. Repository previews report per-row and per-file outcomes, and the file runner defaults to restricted agreements pending access review.
+
+*Status:* partial. The local repository, attachment and people cutover through documented export shapes is covered by `tests/api/ironclad-cutover.test.mjs`. An authorized customer export and a live Ironclad sandbox run remain unverified. Source access rules, active workflows and Clickwrap histories are outside this repository and people file cutover.
 
 #### MOVE-003 — Icertis and Agiloft move-in.
 Each kit follows `MOVE-002`'s pattern: named sources, a reviewed dry run with an editable mapping, apply, undo and journal as `MOVE-001`.
@@ -1222,8 +1224,8 @@ REPO-005 and INTAKE-002 updated 22 October 2026 with named public-door evidence 
 | Clauses | Done | Partial | Missing | Total |
 | --- | ---: | ---: | ---: | ---: |
 | Published | 19 | 0 | 0 | 19 |
-| Target and push further | 45 | 33 | 17 | 95 |
-| All | 64 | 33 | 17 | 114 |
+| Target and push further | 45 | 34 | 16 | 95 |
+| All | 64 | 34 | 16 | 114 |
 
 | Clause | Title | Kind | Status | Evidence | Gap |
 | --- | --- | --- | --- | --- | --- |
@@ -1313,7 +1315,7 @@ REPO-005 and INTAKE-002 updated 22 October 2026 with named public-door evidence 
 | `REPORT-003` | Portfolio dashboard | target | done | `src/locket/portfolio.ts`; `src/locket/lifecycle.ts`; `tests/api/portfolio.test.mjs`; `tests/browser/portfolio.spec.ts` |  |
 | `MOBILE-001` | Phone-width web app | target | done | `tests/browser/journey.spec.ts`; `tests/browser/mobile-approval.spec.ts`; `tests/api/approval-mail.test.mjs`; `src/locket/approval-mail.ts` |  |
 | `MOBILE-002` | iOS and Android apps | target | missing |  | No native apps exist |
-| `MOVE-002` | Ironclad move-in | target | missing | `tests/api/ironclad-move-in.test.mjs`; `tests/browser/ironclad-move-in.spec.ts` | Only the DocuSign kit exists |
+| `MOVE-002` | Ironclad move-in | target | partial | `tests/api/ironclad-cutover.test.mjs`; `tests/api/ironclad-move-in.test.mjs`; `tests/browser/ironclad-move-in.spec.ts` | Authorized customer export and live Ironclad sandbox unverified. Source access rules, in-flight workflows and Clickwrap need separate migration. |
 | `MOVE-003` | Icertis and Agiloft move-in | target | missing | `tests/api/enterprise-move-in.test.mjs`; `tests/browser/enterprise-move-in.spec.ts`; `tests/fixtures/enterprise-move-in/README.md` | No Icertis or Agiloft kit exists |
 | `MOVE-004` | SpotDraft and Juro move-in | target | missing |  | No SpotDraft or Juro kit exists |
 | `MOVE-005` | PandaDoc and Adobe Acrobat Sign archives | target | missing |  | Only the DocuSign kit exists |

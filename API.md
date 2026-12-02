@@ -860,3 +860,25 @@ See [IMPORT.md](IMPORT.md) for complete payloads, bounded resumable apply/undo,
 private API profiles, source compatibility limits and absent live evidence.
 
 The owner archive additionally returns `importJournal` entries `{batchId,kit,jobId,originals}`. Retained originals include their source name, kind, SHA-256, size and `original:{status:"retained",base64}`. This covers metadata, orphan files and API responses before apply and after undo as well as applied batches.
+
+### Ironclad file cutover
+
+These commands use the authenticated owner session at `POST /api/locket/commands`.
+
+- `import.preview` with `kit:"ironclad-records"` also accepts `restricted:true`
+  to apply the ordinary restricted-agreement visibility rules. The result
+  includes `receipt` with record and physical-file input/planned/uncarried
+  counts, per-row and per-file reasons, missing attachment references and
+  fields retained only in the source journal. Apply the same reviewed
+  fingerprint with `import.apply`.
+- `import.ironclad.people.preview {manifest:{filename,base64}}` validates the
+  complete Ironclad SCIM Users ListResponse and returns `{fingerprint,counts,rows}`.
+  Counts include input, planned, already carried and reported uncarried people.
+  Rows identify source rows, existing operator IDs, reasons and unmapped fields.
+- `import.ironclad.people.apply {manifest,fingerprint,consent:true}` rechecks
+  the reviewed input and destination and atomically provisions the planned
+  operators. The receipt returns the new operator IDs and creation count.
+  The same command ID recovers the original receipt, and a fresh review
+  reports already-carried people. Current role and active state are never
+  overwritten. No tokens, sessions or notifications are created by these
+  commands.

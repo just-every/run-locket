@@ -62,14 +62,16 @@ export function CustomFieldInputs({ state, fields, values = {}, stage, stored = 
     const hint = [field.help_text, stages.length ? `Required at: ${stages.map(s => statusLabel[s] ?? words(s)).join(', ')}.` : ''].filter(Boolean).join(' ')
     const raw = values[field.id]
     const selected = raw == null ? '' : field.kind === 'money' && stored ? decimalDollars(Number(raw)) : String(raw)
+    const multiline = field.kind === 'text' && /[\r\n]/.test(selected)
     const common = { name: `custom.${field.id}`, defaultValue: selected, required }
-    if (!editable || (!proposal && !mayEditField(state, field))) return <div className="lk-field" key={field.id}><strong>{field.name}</strong><span>{customValueLabel(state, field, raw, stored)}</span>{hint && <small>{hint}</small>}<small>Your role cannot edit this field.</small></div>
+    if (!editable || (!proposal && !mayEditField(state, field))) return <div className="lk-field" key={field.id}><strong>{field.name}</strong><span style={multiline ? { whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' } : undefined}>{customValueLabel(state, field, raw, stored)}</span>{hint && <small>{hint}</small>}<small>Your role cannot edit this field.</small></div>
     const choices = field.kind === 'yes_no' ? [{ id: 'true', label: 'Yes' }, { id: 'false', label: 'No' }]
       : field.kind === 'pick_list' ? parse<string[]>(field.options).map(option => ({ id: option, label: option }))
       : field.kind === 'person' ? state.operators.filter(o => o.status === 'active' && o.role !== 'agent').map(o => ({ id: o.id, label: o.name }))
       : field.kind === 'counterparty' ? state.parties.filter(p => !p.merged_into).map(p => ({ id: p.id, label: p.name })) : null
     return <Field key={field.id} label={`${field.name}${field.kind === 'money' ? ' (USD)' : ''}${required ? ' *' : ''}`} hint={hint || undefined}>
       {choices ? <select {...common}><option value="">Not set</option>{selected && !choices.some(choice => choice.id === selected) && <option value={selected} disabled>Previously selected value</option>}{choices.map(choice => <option key={choice.id} value={choice.id}>{choice.label}</option>)}</select>
+        : multiline ? <textarea {...common} rows={5} />
         : <input {...common} type={field.kind === 'date' ? 'date' : field.kind === 'number' ? 'number' : 'text'} step={field.kind === 'number' ? 'any' : undefined} inputMode={['number', 'money'].includes(field.kind) ? 'decimal' : undefined} pattern={field.kind === 'money' ? '[0-9]+([.][0-9]{1,2})?' : undefined} />}
     </Field>
   })}</>

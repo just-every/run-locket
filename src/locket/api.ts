@@ -79,6 +79,7 @@ import { executionHandlers } from './execution'
 import { signatureHandlers } from './signature-workspace'
 import { importHandlers } from './imports/commands'
 import { ironcladApiHandlers } from './imports/ironclad-api'
+import { ironcladPeopleHandlers } from './imports/ironclad-people'
 import { libraryHandlers } from './library'
 import { emailNotice } from './notice-mail'
 import { prepareLetter } from './notice-letters'
@@ -138,6 +139,7 @@ export const handlers: Record<string, Handler> = {
   ...proposalHandlers,
   ...peopleHandlers,
   ...importHandlers,
+  ...ironcladPeopleHandlers,
   ...ironcladApiHandlers,
 }
 

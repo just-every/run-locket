@@ -234,3 +234,72 @@ signed-document `citation:{quote,page}`. The confirmed term preserves both that
 citation and the imported metadata source, so family governing choices cite the
 actual document rather than an unchecked export cell. The Terms screen requests
 these words and page before confirmation. Existing DocuSign behavior is retained.
+
+## Ironclad cutover from files
+
+Use a Dashboard metadata CSV and the corresponding bulk-download attachments ZIP for repository records. Preserve the original files. A saved Records API list with a reported count must contain the full selection. A repeated identical metadata row is reported once per extra row. Conflicting rows for the same record ID stop review. Cancelled and unfinished workflows, missing originals and unsupported files appear in the receipt. Shared supporting files can be carried on distinct agreements. Repeated primary documents and existing record IDs remain duplicate candidates for review.
+
+For people, save the complete JSON response from Ironclad's
+[List all Users](https://developer.ironcladapp.com/reference/retrieve-all-users)
+SCIM endpoint. Request the full roster if it fits in one response (maximum 1,000).
+Supply the `ListResponse` including `totalResults`, `startIndex` and `Resources`.
+Locket refuses partial responses. Each person needs an Ironclad `id`, email
+`userName`, `displayName` and boolean `active`. Usernames use Locket's usual
+lowercase email normalization. Membership is active or inactive immediately
+and uses the existing installation sign-in method. Import generates zero
+invitations, links, or messages. Role defaults to viewer. Group grants, other
+SCIM fields, and local identity or email conflicts are reported for the owner.
+Existing accounts and roles are preserved. An active member inherits the
+installation's existing viewer access. Review that access before applying the
+roster.
+
+Use the owner-authorized native HTTP commands or the file runner below. The
+company agent needs a current owner session from the installation. Supply the
+session Cookie header value through a private file. The runner sends it only
+to the explicit installation origin and follows no redirects.
+
+```sh
+node scripts/move-in-ironclad.mjs preview ORIGIN COOKIE_FILE INPUT_JSON REVIEW_JSON
+node scripts/move-in-ironclad.mjs apply   ORIGIN COOKIE_FILE INPUT_JSON REVIEW_JSON
+```
+
+A sample input file with paths relative to itself follows. `records` or
+`people` can be omitted for an independent move. Set `entityId` when required
+and use `mapping` and `relations` as in `import.preview`.
+
+```json
+{
+  "records": {
+    "label": "Repository at cutover",
+    "metadata": "repository.csv",
+    "attachments": "attachments.zip",
+    "mapping": { "types": { "Master Services Agreement": "supplier" }, "properties": {} }
+  },
+  "people": "users.json"
+}
+```
+
+The runner defaults to restricted agreements so adding the roster does not
+publish agreements whose old access rules are unavailable. Review visibility
+and grant verified access through the native agreement controls. The owner may
+set `records.restricted` to false for a reviewed workspace-wide archive. Treat
+the input and review files as private. Preview creates the review exclusively
+and prints the planned totals and exceptions. Apply pins the files, mappings
+and reviewed fingerprint, applies the repository first and then provisions the
+roster. It reports each completed stage. Retry the same review after an
+interruption to resume or recover its receipt. If the roster has changed,
+review it independently against the current destination. Back up the
+installation before apply. Repository undo follows the import-kit rules above.
+Restore the pre-import installation to roll back roster provisioning.
+
+Repository-link URLs and explicitly skipped metadata stay in the source
+journal. The receipt identifies these fields by row. It also gives a reason
+for each uncarried row and physical file and lists missing attachment
+references separately. Dashboard exports do not recreate document history
+outside the files supplied, approval authority, or external customer session
+credentials. A native record's main document and terms remain marked as
+imported and subject to the existing evidence review.
+
+The [cutover fixture](tests/fixtures/ironclad-cutover/README.md) exercises the
+documented file formats using synthetic content. The detailed source-to-target
+mapping is in [the migration procedure](tools/ironclad-cutover.md).

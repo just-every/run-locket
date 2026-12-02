@@ -116,7 +116,7 @@
       "executable": false
     },
     "ACCEPTANCE.md": {
-      "sha256": "2e3577670b4544fd8c69316f7013ee31c86246eaddc9479dcd64637caab19b3c",
+      "sha256": "203fae391fcd04472f017bd3804d26c7c56c7da5bc5544ae9451e30abba0080d",
       "executable": false
     },
     "agent-surface.json": {
@@ -132,7 +132,7 @@
       "executable": false
     },
     "API.md": {
-      "sha256": "c7e1f9854db543bc0a185524eec6828c3252c5e1f07bb60681b9cb80ebd529f5",
+      "sha256": "f6cedba02646f37d05a5f3c2f8e4f080f7001acd0632373e37c3124153a3c922",
       "executable": false
     },
     "base-copies.json": {
@@ -144,7 +144,7 @@
       "executable": false
     },
     "CONTRACT.md": {
-      "sha256": "3f8f574c053bfe2477f49858172570dd307c6e6f106077edbb67649144d40ce5",
+      "sha256": "ab2573ca6338c0618de749fe91fdfe6407b2fe1a0d8109de9be372efa58b3e73",
       "executable": false
     },
     "DEMO.md": {
@@ -176,7 +176,7 @@
       "executable": false
     },
     "docs/CLAIMS.md": {
-      "sha256": "cc3d06ecb83f294f48d221344ca4c91a0a7819e384b11918e866ba3158cd72c5",
+      "sha256": "6ae245cff59b8a18545bcc77ad3f76dc554e53b3799e1a47d4d08281c064e3b2",
       "executable": false
     },
     "docs/getting-started.md": {
@@ -224,7 +224,7 @@
       "executable": false
     },
     "IMPORT.md": {
-      "sha256": "ec7cd3e9534993f432aa92e96d1b3b89011701750a4505882be0ca63292c4857",
+      "sha256": "33046f03a897afdaa52538f4e68196f48e113c4bbf6501aa99f562e80d0d7595",
       "executable": false
     },
     "LICENSE": {
@@ -232,7 +232,7 @@
       "executable": false
     },
     "management/integration/deployment-spec.json": {
-      "sha256": "84742e8f81c673bf08b1895484af6381a09aaf07df723249a307feae28b0c7f1",
+      "sha256": "7ae9673f5601d56a7fb8d69edecdfb67fb68d28d853dcf784311a52d2fb9cc12",
       "executable": false
     },
     "migrations/core/0001_owner.sql": {
@@ -617,6 +617,10 @@
     },
     "migrations/core/0099_business_retired.sql": {
       "sha256": "1bfc79bfe6432e03a4eba9843ab10fae6a501e7ac5b9fd98caf42054c9f36c0c",
+      "executable": false
+    },
+    "migrations/core/0100_ironclad_people.sql": {
+      "sha256": "0e6ac4cc71627b5397a80a0fd89ca812eececf62dc270fe10e3857f9f294115d",
       "executable": false
     },
     "ONBOARDING.md": {
@@ -1523,6 +1527,10 @@
       "sha256": "590a0cdc406567d7887957834bdec9778ea42d4e71451aee5cda8a776e783726",
       "executable": false
     },
+    "scripts/move-in-ironclad.mjs": {
+      "sha256": "5a5e0509083b0029f74f5981894c98c6b1dd80611668035c0924acd52a577bf9",
+      "executable": false
+    },
     "scripts/operations-config.mjs": {
       "sha256": "decbd8619e40c741708b49639d54282bd19edc4581a782b240d96a423ad47f01",
       "executable": false
@@ -1896,7 +1904,7 @@
       "executable": false
     },
     "src/locket/api.ts": {
-      "sha256": "10c1de5195b5d6301ad3374adc1ff9d971620fe6472d644514958f3313fa8f46",
+      "sha256": "491e057e60a79d5ada3031ec463f3b35b37435af414c6eb3a7f7b6608998064e",
       "executable": false
     },
     "src/locket/approval-channel-automatic.ts": {
@@ -1996,7 +2004,7 @@
       "executable": false
     },
     "src/locket/commands.ts": {
-      "sha256": "c678346259160f8e2dd745048ed1bbb6f091877b396f5cfb9abf187e8cc052cf",
+      "sha256": "2e9ff6e7beccb98a3e2142babb74af7c809c00e63fb4df96f9dec194c27c48bd",
       "executable": false
     },
     "src/locket/comment-threads.ts": {
@@ -2188,7 +2196,7 @@
       "executable": false
     },
     "src/locket/imports/commands.ts": {
-      "sha256": "164150dfafae895d6fe274b37e16334777ca081195a6014f289988c36e69b950",
+      "sha256": "2fa1e6b67d1ef3b580510088bd60d6b6b37acf181072aee4b7ea0eadddcbee1e",
       "executable": false
     },
     "src/locket/imports/csv.ts": {
@@ -2211,12 +2219,16 @@
       "sha256": "383ac3272088b957acc3eff9783e18917952f9fa1b419ce2a008429fcf57bc44",
       "executable": false
     },
+    "src/locket/imports/ironclad-people.ts": {
+      "sha256": "2b9ec19f3dd086a0fa4825cd2a2651c26d883c7a9b5c3a475961a2eda416f39a",
+      "executable": false
+    },
     "src/locket/imports/ironclad-plan.ts": {
-      "sha256": "75d9a6c61afd64532407ab2041810c084d9d5ba76ed883f1dbe264ab339f48cf",
+      "sha256": "6e19d05765d5652d41a97add6234f2b4a56a6a6452f79c23f8571b30ae0842a3",
       "executable": false
     },
     "src/locket/imports/ironclad.ts": {
-      "sha256": "f01087d6a11942bf5b6ae3e4c09b07526da147109bc36e9007cdeb5d7f4f73fc",
+      "sha256": "567c7dcba1a63a24d60aba3cc3eac5ab51e0757898db800ace7e3a94e8e68bf2",
       "executable": false
     },
     "src/locket/imports/spreadsheet.ts": {
@@ -5320,7 +5332,7 @@
       "executable": false
     },
     "src/ui/custom-field-values.tsx": {
-      "sha256": "f33344b083f54e73908a53f0a569039bf7afcaae7552a4bcc0085b8909b52a4f",
+      "sha256": "948503c3c47a1523365ecc92a3a860dafa74a6955f47a22b173a695e21c48f01",
       "executable": false
     },
     "src/ui/deadline-reminders.tsx": {
@@ -5843,6 +5855,10 @@
       "sha256": "bd59719afdab97d505bdbf28d45256af7ecfe890ad6ab29cd0e27339752982ca",
       "executable": false
     },
+    "tests/api/ironclad-cutover.test.mjs": {
+      "sha256": "a49428b2e44e1d10164132ea10de3b40d534b8cc6328ef4bb0732b476a565340",
+      "executable": false
+    },
     "tests/api/ironclad-inheritance-journey.mjs": {
       "sha256": "61aa222f59271a8cb2b96f71ca699dcc8213d3bca0b2b75597553035f4a84b47",
       "executable": false
@@ -6124,7 +6140,7 @@
       "executable": false
     },
     "tests/browser/ironclad-move-in.spec.ts": {
-      "sha256": "bdc43e4560022810376b19cb59648df48d2b940323e8210fac5ecb00f3d1ef4e",
+      "sha256": "d73d29d4102110e3a9a9d7bf08169a945ea32e8461d84190e9f000d6a9fa53f3",
       "executable": false
     },
     "tests/browser/journey.spec.ts": {
@@ -6319,6 +6335,22 @@
       "sha256": "9f1ee61cacfeb49dda8b36d98462e69be7b4c2bcb2ba333168437fbe345f343d",
       "executable": false
     },
+    "tests/fixtures/ironclad-cutover/attachments.zip": {
+      "sha256": "607949b6626f2cc247080454891e566b9fd6b52bb1f051ec154876cf4a4ccd69",
+      "executable": false
+    },
+    "tests/fixtures/ironclad-cutover/README.md": {
+      "sha256": "c91fafc0f133bbc86d367ff607d55ebba5863ffc545bcce9b5fc6f54707a6a06",
+      "executable": false
+    },
+    "tests/fixtures/ironclad-cutover/repository.csv": {
+      "sha256": "b92300d50436b291c754dd624a5c5f9a8bcddfb41a876f50149b19e3356a9873",
+      "executable": false
+    },
+    "tests/fixtures/ironclad-cutover/users.json": {
+      "sha256": "badcbab439acf5f834f0753618cffb4fa8bf7ce660eccd332fa579a275ad9748",
+      "executable": false
+    },
     "tests/fixtures/ironclad/archive.mjs": {
       "sha256": "260e5f00b2c736b456d6ec661c214d32fc7ca222f7dd8e8beedb5afdc8204def",
       "executable": false
@@ -6341,6 +6373,10 @@
     },
     "tests/runtime.mjs": {
       "sha256": "689485b4646178d972541da157290cec0916b3577fd65fed7885b3d894cbd059",
+      "executable": false
+    },
+    "tools/ironclad-cutover.md": {
+      "sha256": "2eabdd371a46a3437f1f6a4d2228faa6957afeadaa0f11d65e65d6b00d73971a",
       "executable": false
     },
     "tsconfig.json": {

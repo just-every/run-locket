@@ -9,6 +9,8 @@ test('MOVE-002 owner reviews editable Ironclad mappings, imports fifty originals
   test.setTimeout(300_000)
   const p=await productPage(page,{width:1440,bindings:{TEST_NOW:String(Date.parse('2026-10-29T12:00:00Z'))}})
   const fixture=ironcladArchive()
+  const businessUnit='Operations, North America\nEscalations go to counsel after quarter end.'
+  const metadata=fixture.csv.replace('"Operations"', `"${businessUnit}"`)
   const output=process.env.LOCKET_SCREENSHOTS
   const capture=async(name:string)=>{
     if(!output)return
@@ -25,7 +27,7 @@ test('MOVE-002 owner reviews editable Ironclad mappings, imports fifty originals
     await page.goto(p.origin+'/app#imports')
     await page.getByLabel('Move-in kit',{exact:true}).selectOption('ironclad-records')
     await page.getByLabel('Batch name',{exact:true}).fill('Ironclad cutover review')
-    await page.getByLabel('Repository metadata',{exact:true}).setInputFiles({name:'records.csv',mimeType:'text/csv',buffer:Buffer.from(fixture.csv)})
+    await page.getByLabel('Repository metadata',{exact:true}).setInputFiles({name:'records.csv',mimeType:'text/csv',buffer:Buffer.from(metadata)})
     await page.getByLabel('Attachments ZIP',{exact:true}).setInputFiles({name:'attachments.zip',mimeType:'application/zip',buffer:fixture.archive})
     await page.getByRole('button',{name:'Inspect Ironclad source',exact:true}).click()
     const mapping=page.getByRole('region',{name:'Ironclad mapping',exact:true})
@@ -50,6 +52,9 @@ test('MOVE-002 owner reviews editable Ironclad mappings, imports fifty originals
     }
     await expect.poll(async()=> (await p.state()).agreements.length).toBe(50)
     let s=await p.state()
+    const original=s.agreements.find((a:any)=>a.title===fixture.records[0].name)
+    await page.goto(p.origin+`/app#agreement/${original.id}/details`)
+    await expect(page.getByLabel('Business Unit',{exact:true})).toHaveValue(businessUnit)
     const root=s.agreements.find((a:any)=>a.type==='supplier')
     const end=s.terms.find((t:any)=>t.agreement_id===root.id&&t.key==='end_date')
     await page.goto(p.origin+`/app#agreement/${root.id}/terms`)

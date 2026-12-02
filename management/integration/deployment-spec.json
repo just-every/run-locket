@@ -582,6 +582,12 @@
       "name": "0099_business_retired.sql",
       "sha256": "1bfc79bfe6432e03a4eba9843ab10fae6a501e7ac5b9fd98caf42054c9f36c0c",
       "sql": "-- Value-free tombstones of people erased from the installation: domain-separated SHA-256 digests of the roster\n-- address and the Business member id, with the invite number they had. Never a name, address or id.\nCREATE TABLE bs_retired (\n  digest TEXT PRIMARY KEY,\n  invite INTEGER NOT NULL CHECK(invite >= 0),\n  erasure_id TEXT NOT NULL\n);\n"
+    },
+    {
+      "binding": "DB",
+      "name": "0100_ironclad_people.sql",
+      "sha256": "0e6ac4cc71627b5397a80a0fd89ca812eececf62dc270fe10e3857f9f294115d",
+      "sql": "-- Source identities prevent retries from adopting or overwriting a local operator.\nCREATE TABLE lk_ironclad_people (\n  source_id TEXT PRIMARY KEY,\n  operator_id TEXT NOT NULL UNIQUE REFERENCES oa_operators(id) ON DELETE CASCADE\n);\n"
     }
   ],
   "compatibilityDate": "2026-09-08",
