@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.8 — 2026-12-04
+
+- Run Locket on rer 0.2.190. Company setup answers populate a branded agreement contact page and can set the initial workspace time zone and customer offering choices.
+- Discover the shared MCP door through the generated tool registry, including scopes for agreement reads, draft requests and proposals. The seed inherits Base's instructions for setup, verification, adaptation and upgrades.
+- Upgrades from 0.1.7 carry eleven forward migrations for intake, review, lifecycle webhooks, calendar data and renewal workflows. The full list is in `RELEASE.json`.
+
 ## 0.1.7 — 2026-12-02
 
 Signed-in shell shows your company's name: the workspace wordmark, rail, browser titles and staff mail and chat read the name rer setup saves, not Locket.

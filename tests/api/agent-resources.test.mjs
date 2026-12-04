@@ -6,7 +6,7 @@ import { accessToken, autonomousPolicy, policyEnvelope, seconds, signJws } from 
 import { agreementResourceJourney } from '../agent-door/native-journey.mjs'
 import { installation } from './harness.mjs'
 
-test('BASE-AGENT-003 follows agreement links with the current sponsor’s record and field access', async t => {
+test('the agent door challenges anonymous discovery, lists its declared tools and scopes agreement links to the sponsor', async t => {
   const issuer = 'https://synthetic-business.example.test', installationId = randomUUID(), kid = randomUUID()
   const { publicKey, privateKey } = await webcrypto.subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, true, ['sign', 'verify'])
   const keys = { [kid]: await webcrypto.subtle.exportKey('jwk', publicKey) }
@@ -19,6 +19,9 @@ test('BASE-AGENT-003 follows agreement links with the current sponsor’s record
   }) })
   t.after(() => h.close())
   const context = { origin: h.origin, signer: { issuer, installationId, kid, privateKey }, business: 'resource-test', surface, revision: 0, seq: 0 }
+  const anonymous = await h.request('/mcp', { method: 'POST', body: { jsonrpc: '2.0', id: 1, method: 'tools/list' } })
+  assert.equal(anonymous.status, 401)
+  assert.equal(anonymous.headers.get('www-authenticate'), `Bearer resource_metadata="${h.origin}/.well-known/oauth-protected-resource/mcp"`)
   const iat = seconds()
   const settings = await signJws(privateKey, kid, 'rer-business-settings+jwt', {
     v: 1, iss: issuer, aud: h.origin, sub: installationId, business: context.business, email: owner.email, owner_id: owner.sub,
@@ -47,6 +50,11 @@ test('BASE-AGENT-003 follows agreement links with the current sponsor’s record
     }
   }
 
+  const scopes = [...new Set(surface.tools.map(tool => tool.scope))].join(' ')
+  const full = await agent(owner, { scope: scopes })
+  const listed = await full('tools/list')
+  assert.equal(listed.status, 200)
+  assert.deepEqual(listed.body.result.tools.map(tool => tool.name).sort(), surface.tools.map(tool => tool.name).sort())
   const mcpAsViewer = await agent(colleague, { scope: 'locket:read' }, '2026-07-28')
   const { id, uri } = await agreementResourceJourney({
     mcpAsOwner: await agent(owner, { scope: 'locket:read locket:write' }),

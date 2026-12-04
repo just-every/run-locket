@@ -1,8 +1,20 @@
 {
-  "version": "0.1.7",
-  "publicReleaseNotes": "Signed-in shell shows your company's name: the workspace wordmark, rail, browser titles and staff mail and chat read the name rer setup saves, not Locket. No database migrations are added in this release.",
-  "previousVersion": "0.1.6",
-  "migrations": [],
+  "version": "0.1.8",
+  "publicReleaseNotes": "Locket runs on rer 0.2.190. Company setup can publish a branded agreement contact page and initialize agreement request choices and a time zone. The generated MCP registry documents the tools and scopes. Agents inherit Base’s setup, adaptation and update instructions.",
+  "previousVersion": "0.1.7",
+  "migrations": [
+    "0100_email_intake.sql",
+    "0100_family_analysis_mode.sql",
+    "0100_lifecycle_webhooks.sql",
+    "0100_local_playbook_review.sql",
+    "0100_orbit_deal_sources.sql",
+    "0100_personal_calendars.sql",
+    "0100_renewal_negotiation.sql",
+    "0100_request_watches.sql",
+    "0100_signer_corrections.sql",
+    "0101_renewal_opening_offers.sql",
+    "0101_revoke_inactive_calendars.sql"
+  ],
   "breaking": false,
-  "agentUpdateInstructions": "Adopt v0.1.7 using the normal rer upgrade and retain existing configuration, customizations and the migration ledger. A customization that hand-wired the company name into src/ui/shell.tsx can be dropped: the shell now reads src/branding.json."
+  "agentUpdateInstructions": "Merge v0.1.8 into the company branch, preserving company content, branding, provider settings and the migration ledger. Back up the installation, then rehearse the eleven forward migrations on restored data. Verify owner sign-in, company content if configured, and the scoped agent door before updating the deployment."
 }

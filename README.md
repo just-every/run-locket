@@ -101,7 +101,7 @@ rer describe
 `rer verify` runs the full build, runtime, API and portability checks, then
 checks the production output, including Chromium hydration of public pages.
 For quick feedback during an edit, run `pnpm typecheck` and the tests that
-exercise your change. See [verification coverage](VERIFY-WORKFLOW.md).
+exercise your change. The [verification plan](verification.json) lists the suite.
 
 Reset is destructive local cleanup. Import requires an empty destination and
 explicit confirmation. Use `rer describe` to inspect the
@@ -127,6 +127,16 @@ decide whether an agreement is valid.
 
 ## Adapt Locket
 
+Run `rer setup --answers PATH --non-interactive` with a private answers file
+containing `OWNER_EMAIL` and a `company` object. Use the company's name and
+time zone, and optionally add `about`, public contact details and `offers`
+(objects with a `name`). The installed home at `/` displays the company's
+description and contact links for agreement requests. After the native owner
+claim, staff can open the workspace at `/app`. A supported US time zone sets
+the initial agreement defaults, and offers can populate an optional
+**Service or product** field on new customer requests. Saved owner settings
+and customer fields take precedence.
+
 Configure the installed app's brand, make your own agreement fields searchable
 and exportable, and publish an intake workflow for your business. Start with
 the [adaptation guide](docs/adapt-a-business.md) and the
@@ -137,6 +147,9 @@ or run the [Saltmarsh Outdoor Co. example](examples/saltmarsh-outdoor/README.md)
 Use [the backup and upgrade guide](docs/backup-and-restore.md) to
 rehearse recovering the adapted data and source together.
 
+Use the [agent door registry](docs/agents.md) to discover the company's
+declared MCP tools and their scopes.
+
 ## Edition notes
 
 Private HTTP routes and Start functions must authorize native sessions inside
@@ -146,9 +159,10 @@ Unknown documents and missing assets return real 404s. Keep Queue/Cron handlers
 and named Worker exports in `src/server.ts`; the dispatcher only selects HTTP
 ownership.
 
-An installed instance's `/` is the Lobby, served by `src/server.ts` from
-`src/base/lobby.ts` with `GET /setup/state`: Sign in, or Finish setup until the
-owner confirms first-run setup. `src/identity.ts` holds its edition identity
+An installed instance's `/` serves the company agreement contact page when
+company setup supplies content. Installations without company content use the
+Lobby and manual first-run confirmation. `GET /setup/state` reports the native
+owner claim. `src/identity.ts` holds the edition identity
 (the name from `src/branding.json`, its purpose, tagline, sign-in route and the
 run-locket.com origin from `deploy-site.json`). The public run site and
 homepage arrive with their own round; see `HOMEPAGE-VARIANTS.md`.

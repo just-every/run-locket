@@ -41,8 +41,9 @@ with exit 3 and a message naming the field.
 - **The run site.** A seed that declares a run site also prints `RER_SITE URL`
   after the ready lines: its static marketing homepage, `/run` and docs, built
   from edition identity and served on the first free port above the app's. The
-  app itself (`RER_READY`) is the installed instance: its `/` is the Lobby, with
-  Sign in, or Finish setup until the owner confirms first-run setup.
+  app itself (`RER_READY`) is the installed instance. Its `/` shows the company
+  agreement contact page when company setup supplies content. Otherwise the
+  Lobby offers sign-in or first-run setup.
   `rer build --site` writes the same site to its declared folder and names it;
   `rer deploy --site --dry-run` prints the site Worker, custom domains and www
   redirect it would create, with no provider request.
@@ -121,9 +122,10 @@ Tini installed so exited child processes are reaped. For browser checks, unset
 an inherited `NODE_PATH` before using the checkout's Playwright.
 
 After `RER_READY`, a seed with dev identity prints `RER_SIGNED_IN EMAIL`
-and `RER_OPEN URL`: open that URL on this computer and the app opens signed in
-as the owner, at `/setup` until first-run is finished. Legacy `rer dev --login`
-uses the same automatic sign-in. Treat `RER_OPEN` as a credential; do not share it.
+and `RER_OPEN URL`. Open that URL on this computer to sign in as the owner.
+Company setup completes first run after the native owner claim. For other
+installations, the owner first confirms setup at `/setup`. Legacy
+`rer dev --login` uses the same automatic sign-in. Keep `RER_OPEN` private.
 Until first-run completion is stored durably, app routes send the signed-in owner
 to `/setup`; signed-out visitors sign in and return there. Once complete,
 `/setup` opens the app or settings.
@@ -159,8 +161,12 @@ Missing non-interactive setup answers exit 3 and name the manifest fields.
 Read `rer-setup.json` and pass a private, mode-0600 JSON object keyed by those
 names using `rer setup --answers .env.setup-answers.json --non-interactive`.
 The runner takes a relative path inside the checkout. Use a gitignored filename.
-An example payload is `{"OWNER_EMAIL":"owner@example.com"}`. Secret values stay in
-private inputs and never go in command arguments. A setup rerun with the saved
+An example payload is `{"OWNER_EMAIL":"owner@example.com"}`. Keep secret values
+in private inputs and out of command arguments. Add a `company` object with
+the name, time zone and any approved public description and contact details.
+Use `offers` to supply named products or services for the customer request
+pick list. Company answers write source files, so keep private material out of
+the company object. A setup rerun with the saved
 owner and origin preserves existing owner/data and exact private settings.
 Conflicting saved identity or origin reports an actionable recovery path.
 Review reset's exact removal inventory before confirmation; export domain data
