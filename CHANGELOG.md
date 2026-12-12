@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.1.8 — 2026-12-12
+
+Business can verify the active owner after setup and revoke a single agent token. Locket retains the owner's first-run review. Installer grant issuance stays closed.
+
+This release adds Orbit and repository imports, playbook drafting, renewal briefs and negotiation, request watches, paper execution scans and reconciliation of returned signing packets.
+
+Upgrade with rer 0.2.241. Back up first and apply all 14 new migrations in order before switching Workers. A synthetic restore retained the counterparty through the three Base migrations. A second round trip retained an active token denial and excluded installer grants. An older archive was refused on a target with a newer denial.
+
+Keep the forward schema, migration ledger, bindings and data during recovery. Keep revocation enforcement active until all denied tokens expire before returning to an older Worker.
+
+<!-- hosted-d1-upgrade -->
+
 ## 0.1.7 — 2026-12-02
 
 Signed-in shell shows your company's name: the workspace wordmark, rail, browser titles and staff mail and chat read the name rer setup saves, not Locket.

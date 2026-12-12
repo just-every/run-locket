@@ -10,7 +10,7 @@ preserving product checks, package pins and the stable `verify` aggregate.
 | Branch push, Verify dispatch | Push shards, unless qualified reuse or light coverage applies |
 | Monday and Thursday schedule, Nightly acceptance dispatch | Browser acceptance and standalone journeys |
 
-Branch pushes are the sole automatic commit trigger for verification. Main's
+Release tags beginning with `v` trigger Verify and Nightly acceptance. Main's
 concurrency key contains its run ID, so main runs cannot replace one another.
 Other branch refs cancel superseded runs. Verify and Nightly acceptance can
 also be dispatched manually.

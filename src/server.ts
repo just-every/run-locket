@@ -1,3 +1,5 @@
+import { ACCESS_REVOCATION_PATH } from './modules/agent-access-revocation/index.ts'
+import { INSTALLER_GRANT_PATH } from './modules/agent-door/index.ts'
 import { locketAgentDoor } from './agent-door/index.server'
 import { businessSettings } from './agent-door/business'
 import { runPdfRenditions } from './locket/pdf-renditions'
@@ -52,7 +54,7 @@ export default withDemo({
       const business = await businessSettings(runtimeBindings(env)).handle(request)
       if (business) return business
     }
-    if (path === '/mcp' || path === '/api/rer/agent-policy' || path === '/api/rer/agent-decisions' || path === '/agents' || path.startsWith('/agents/') || ['/.well-known/oauth-protected-resource', '/.well-known/oauth-protected-resource/mcp'].includes(path)) {
+    if (path === '/mcp' || path === '/api/rer/agent-policy' || path === '/api/rer/agent-decisions' || path === ACCESS_REVOCATION_PATH || path === INSTALLER_GRANT_PATH || path === '/agents' || path.startsWith('/agents/') || ['/.well-known/oauth-protected-resource', '/.well-known/oauth-protected-resource/mcp'].includes(path)) {
       const agent = await (await locketAgentDoor(env)).handle(request)
       if (agent) return agent
     }

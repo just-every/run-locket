@@ -1,8 +1,23 @@
 {
-  "version": "0.1.7",
-  "publicReleaseNotes": "Signed-in shell shows your company's name: the workspace wordmark, rail, browser titles and staff mail and chat read the name rer setup saves, not Locket. No database migrations are added in this release.",
-  "previousVersion": "0.1.6",
-  "migrations": [],
+  "version": "0.1.8",
+  "publicReleaseNotes": "Business can verify the active installation owner and revoke individual agent access tokens. Installer grant issuance stays disabled. Locket adds Orbit and repository imports, playbook drafting, renewal negotiation, request watches, paper execution scans and returned signing packet reconciliation.",
+  "previousVersion": "0.1.7",
+  "migrations": [
+    "0100_email_intake.sql",
+    "0100_family_analysis_mode.sql",
+    "0100_lifecycle_webhooks.sql",
+    "0100_local_playbook_review.sql",
+    "0100_orbit_deal_sources.sql",
+    "0100_personal_calendars.sql",
+    "0100_renewal_negotiation.sql",
+    "0100_request_watches.sql",
+    "0100_signer_corrections.sql",
+    "0101_renewal_opening_offers.sql",
+    "0101_revoke_inactive_calendars.sql",
+    "0102_agent_installer_grants.sql",
+    "0103_agent_access_revocations.sql",
+    "0104_owner_mail_proof.sql"
+  ],
   "breaking": false,
-  "agentUpdateInstructions": "Adopt v0.1.7 using the normal rer upgrade and retain existing configuration, customizations and the migration ledger. A customization that hand-wired the company name into src/ui/shell.tsx can be dropped: the shell now reads src/branding.json."
+  "agentUpdateInstructions": "Save a backup and apply all pending migrations before switching Workers. Preserve settings, the migration ledger and active token denials. Keep revocation enforcement in service until the last denied token expires, including during recovery."
 }
