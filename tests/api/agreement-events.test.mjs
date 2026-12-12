@@ -80,7 +80,15 @@ test('BASE-AGENT-010 authenticated MCP replays agreement events under current sp
   const first = await list({ limit: 1 })
   assert.equal(first.events[0].uri, `locket://agreements/${baseline.id}`)
   assert.equal(first.cursor, first.events[0].id)
-  assert.deepEqual(await call(eventsOnly, 'locket.events.list', {}), { events: [], cursor: null })
+  // Hidden events advance the scan without returning a record, event ID or payload.
+  const hiddenPage = page => {
+    assert.deepEqual(page, { events: [], cursor: page.cursor })
+    assert.match(page.cursor, /^checkpoint:[0-9]+$/)
+    return page.cursor
+  }
+  const scopeCursor = hiddenPage(await call(eventsOnly, 'locket.events.list', {}))
+  assert.notEqual(scopeCursor, first.events[0].id)
+  assert.deepEqual(await call(eventsOnly, 'locket.events.list', { after: scopeCursor }), { events: [], cursor: scopeCursor })
   const after = first.cursor
 
   const recipientEmail = 'external-contact@example.test'
@@ -89,7 +97,9 @@ test('BASE-AGENT-010 authenticated MCP replays agreement events under current sp
   const createdRequest = await create()
   const { id } = createdRequest
   assert.deepEqual(await create(), createdRequest)
-  assert.deepEqual(await list({ after }), { events: [], cursor: after })
+  const restrictedCursor = hiddenPage(await list({ after }))
+  assert.notEqual(restrictedCursor, scopeCursor)
+  assert.deepEqual(await list({ after: restrictedCursor }), { events: [], cursor: restrictedCursor })
 
   const row = async () => (await h.owner.state()).agreements.find(agreement => agreement.id === id)
   const access = grant => h.owner.command('access.set', { agreementId: id, operatorId: sponsor.id, grant })
@@ -140,6 +150,8 @@ test('BASE-AGENT-010 authenticated MCP replays agreement events under current sp
     ['request.created', `locket://agreements/${publicEnd.id}`],
   ])
   const [created, uploaded, declined, changed, decided, returnedEvent, last] = replay.events
+  assert.notEqual(restrictedCursor, created.id)
+  assert.deepEqual(await list({ after: restrictedCursor }), { events: replay.events.slice(1), cursor: last.id })
   assert.equal(new Set(replay.events.map(event => event.id)).size, replay.events.length)
   assert.ok(replay.events.every(event => Number.isFinite(Date.parse(event.at))))
   assert.equal(created.actor.kind, 'agent')
@@ -170,4 +182,5 @@ test('BASE-AGENT-010 authenticated MCP replays agreement events under current sp
   const visible = { events: [last], cursor: last.id }
   assert.deepEqual(await list({ after }), visible)
   assert.deepEqual(await list({ after: created.id }), visible)
+  assert.deepEqual(await list({ after: restrictedCursor }), visible)
 })

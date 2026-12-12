@@ -6060,7 +6060,7 @@
       "executable": false
     },
     "tests/api/agreement-events.test.mjs": {
-      "sha256": "0640c5972d14aea448f8fa27d99a19a7408877793511960941edce7c4a380975",
+      "sha256": "06fff9a4f409d8bcdbcf4b7cc13aba0f6392fbddc69fba79dfd5e6986c9e16f4",
       "executable": false
     },
     "tests/api/agreement-summary-fixture.mjs": {
@@ -6228,7 +6228,7 @@
       "executable": false
     },
     "tests/api/mail-off.test.mjs": {
-      "sha256": "2568376eece0e363c431a45425a4159bbacf204346edb0a509cac496979b54de",
+      "sha256": "7a938a5c718d8b65547e20f94adb0f7e6d32a5a187983ec7b71b42d9b40cf060",
       "executable": false
     },
     "tests/api/model-settings-fixture.mjs": {
