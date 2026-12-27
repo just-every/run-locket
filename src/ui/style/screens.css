@@ -69,23 +69,22 @@
 .lk-app .lk-board-foot small { font-size: 12px; }
 
 /* Renewals: the calendar band and the dated list. */
-.lk-band { padding: 16px 22px 22px; margin-bottom: 16px; border: 1px solid var(--lk-rule); border-radius: 14px; background: var(--lk-surface); box-shadow: var(--lk-shadow); }
-.lk-band-months { display: flex; }
-.lk-band-range { display: none; }
-.lk-band-months span { flex: 1; padding: 0 0 8px 8px; border-left: 1px solid var(--lk-rule); font-size: 12.5px; font-weight: 600; color: var(--lk-ink-2); }
-.lk-band-track { position: relative; height: 46px; border-radius: 10px; background: repeating-linear-gradient(90deg, var(--lk-tint) 0 1px, transparent 1px 12px), var(--lk-tint); }
-.lk-band-today { position: absolute; top: -6px; bottom: -6px; width: 2px; background: var(--lk-ink); }
-.lk-band-today small { position: absolute; top: 100%; left: 50%; transform: translateX(-50%); margin-top: 2px; font-size: 11.5px; font-weight: 600; color: var(--lk-ink); white-space: nowrap; }
-.lk-pin { position: absolute; top: 50%; width: 16px; height: 16px; margin: -8px 0 0 -8px; border-radius: 50%; background: var(--lk-surface); border: 3px solid var(--lk-claret); }
-.lk-pin-decided { border-color: var(--lk-good); }
-.lk-pin-active { width: 22px; height: 22px; margin: -11px 0 0 -11px; background: var(--lk-gradient); border: 3px solid #fff; box-shadow: 0 0 0 1px var(--lk-claret); }
+.lk-band { padding: 16px 22px; margin-bottom: 16px; border: 1px solid var(--lk-rule); border-radius: 14px; background: var(--lk-surface); box-shadow: var(--lk-shadow); overflow-wrap: anywhere; }
+.lk-band-months { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; list-style: none; padding: 0; margin: 12px 0 0; }
+.lk-band-months li { border-left: 1px solid var(--lk-rule); padding-left: 10px; font-size: 13px; color: var(--lk-ink-2); }
+.lk-band-months strong { color: var(--lk-ink); }
+.lk-band-dates { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 4px; margin-top: 4px; }
+.lk-pin { padding: 2px 7px; border-radius: 6px; color: var(--lk-claret); background: var(--lk-tint); font-weight: 600; }
+.lk-pin-decided { color: var(--lk-good-ink); background: var(--lk-good-bg); }
+.lk-pin-active { box-shadow: inset 0 0 0 1px currentColor; }
 .lk-renewal-list { display: grid; gap: 10px; }
 .lk-renewal { border: 1px solid var(--lk-rule); border-radius: 14px; background: var(--lk-surface); box-shadow: 0 1px 2px rgb(17 17 17 / .03); }
 .lk-renewal.lk-open { box-shadow: var(--lk-shadow); border-color: #D6D9E0; }
 .lk-renewal-row { display: grid; grid-template-columns: 210px minmax(0, 1fr) auto; gap: 18px; align-items: center; padding: 14px 18px; }
 .lk-deadline { display: block; font: 700 17px/1.25 var(--lk-font-heading); letter-spacing: -.01em; }
 .lk-deadline small { font-weight: 400; font-family: var(--lk-font); }
-.lk-renewal-title { min-width: 0; font-size: 15.5px; }
+.lk-renewal-title { min-width: 0; font-size: 15.5px; overflow-wrap: anywhere; }
+.lk-date-correction { overflow-wrap: anywhere; }
 .lk-steps { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr); gap: 14px; padding: 0 18px 18px; }
 .lk-step { margin: 0; padding: 16px 18px; background: #FCFCFD; }
 .lk-app .lk-step > h3 { margin: 0 0 6px; font-size: 16px; }

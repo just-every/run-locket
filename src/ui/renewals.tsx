@@ -1,4 +1,4 @@
-import { PersonalDeadlineCalendar, RenewalCalendars, RenewalHistory } from './renewal-history'
+import { dateCorrections, deadlineDistance, PersonalDeadlineCalendar, RenewalCalendars, RenewalHistory } from './renewal-history'
 import { FamilyBlock } from './family-analysis'
 import { RenewalBrief } from './renewal-brief'
 import { NoticeAgentSource } from './notice-agent'
@@ -12,13 +12,22 @@ import { useState } from 'react'
 import { type LocketState, type Row } from './api'
 import type { Locket } from './app'
 import { Badge, Empty, Field, Form, value, When } from './controls'
-import { can, clock, day, daysUntil, deadline, partyName, personName } from './format'
+import { addMonths, localDate, type Lifecycle } from '../locket/lifecycle'
+import { can, clock, day, deadline, partyName, personName, plural } from './format'
 
 const capital = (word: string) => word[0].toUpperCase() + word.slice(1)
 
 export function Renewals({ state, locket, selectedAgreementId }: { state: LocketState; locket: Locket; selectedAgreementId?: string }) {
-  const renewals = state.renewals.filter(r=>r.deadline_at > 0).sort((a, b) => a.deadline_at - b.deadline_at)
-  const [selected, setSelected] = useState(renewals.find(r=>r.agreement_id===selectedAgreementId)?.id ?? renewals[0]?.id ?? '')
+  // The saved view and portfolio evaluate the current term at the read time.
+  // The stored renewal can still describe yesterday's term until reconciliation.
+  const records = new Map(state.renewals.map(r => [r.agreement_id, r]))
+  const corrections = dateCorrections(state.terms)
+  const renewals = state.agreements.flatMap(a => {
+    const r = records.get(a.id), term = state.portfolio.lifecycle[a.id]
+    return r && term?.deadline ? [{ a, r, term, due: term.deadline }] : []
+  }).sort((x, y) => x.due.at - y.due.at || x.a.id.localeCompare(y.a.id, 'en-US'))
+  const [chosen, setSelected] = useState(selectedAgreementId ?? renewals[0]?.a.id)
+  const selected = renewals.find(({ a }) => a.id === chosen)?.a.id ?? renewals[0]?.a.id
   return (
     <div className="lk-renewals">
       <div className="lk-titlebar"><div><h1>Renewals</h1><a href="#obligations">My obligations</a><p className="lk-muted">Notice deadlines from confirmed terms, decisions, and notices approved and sent. A prepared or approved notice is not a sent notice.</p></div></div>
@@ -27,20 +36,23 @@ export function Renewals({ state, locket, selectedAgreementId }: { state: Locket
       {state.actor.role !== 'agent' && <PersonalDeadlineCalendar state={state} locket={locket} />}
       <RenewalCalendars state={state} locket={locket} />
       {state.agreements.filter(a=>state.portfolio.lifecycle[a.id]?.renewalType==='evergreen').map(a=><RenewalHistory key={a.id} state={state} a={a} locket={locket}/>)}
-      {renewals.length === 0 ? <section className="lk-panel"><Empty>No renewals yet. Confirm an end date and notice period on an executed agreement.</Empty></section> : (
+      {renewals.length === 0 ? <section className="lk-panel"><Empty>{state.renewals.length ? 'No current notice deadlines.' : 'No renewals yet. Confirm an end date and notice period on an executed agreement.'}</Empty></section> : (
         <>
-          <Band state={state} renewals={renewals} selected={selected} />
+          <Band now={state.now} renewals={renewals} selected={selected} />
           <ol className="lk-renewal-list">
-            {renewals.map(r => {
-              const a = state.agreements.find(x => x.id === r.agreement_id)!, days = daysUntil(r.deadline_at, state.now, r.timezone), open = r.id === selected
+            {renewals.map(({ a, r, term, due }) => {
+              const { days } = due, open = a.id === selected
+              const changes = corrections.get(a.id)
               const decision = r.decision ? <Badge value="approved" label={capital(r.decision)} /> : days <= 30 ? <Badge value="undetermined" label="Decide soon" /> : <Badge value="draft" label="Open" />
               return (
-                <li key={r.id} className={`lk-renewal${open ? ' lk-open' : ''}`}>
+                <li key={a.id} className={`lk-renewal${open ? ' lk-open' : ''}`}>
                   <div className="lk-renewal-row">
-                    <span className="lk-deadline">{deadline(r.deadline_at, r.timezone).split(',').slice(0, 2).join(',')}<small>{days < 0 ? `${-days} days overdue` : `in ${days} days`} · by {clock(r.deadline_at, r.timezone)}</small></span>
+                    <time className="lk-deadline" dateTime={new Date(due.at).toISOString()}>{day(due.date)}<small>{deadlineDistance(days)} · by {clock(due.at, a.timezone)}</small></time>
                     <span className="lk-renewal-title">
-                      <button type="button" className="lk-linklike" aria-expanded={open} onClick={() => setSelected(r.id)}>{a.title}</button>
-                      <small>{partyName(state, a.party_id)} · {a.reference} · term ends {day(r.end_date)}{r.auto_renew ? ', auto-renews' : ''} · {r.notice_days} days' notice</small>
+                      <button type="button" className="lk-linklike" aria-expanded={open} aria-describedby={`renewal-${a.id}`} onClick={() => setSelected(a.id)}>{a.title}</button>
+                      <small id={`renewal-${a.id}`}>{a.reference} · {partyName(state, a.party_id)} · term ends {day(term.end)}{term.renewalType === 'auto_renew' ? ', auto-renews' : ''} · {r.notice_days === 1 ? "1 day's" : `${r.notice_days} days'`} notice
+                        {!open && changes && <> · <strong>{changes.length === 1 ? `${changes[0].label} changed` : 'Date corrections recorded'}</strong> · Open for details</>}
+                      </small>
                     </span>
                     {decision}
                   </div>
@@ -56,25 +68,54 @@ export function Renewals({ state, locket, selectedAgreementId }: { state: Locket
   )
 }
 
-/** The coming months with every notice deadline pinned where it falls. */
-function Band({ state, renewals, selected }: { state: LocketState; renewals: Row[]; selected: string }) {
-  const start = new Date(state.now), first = Date.UTC(start.getUTCFullYear(), start.getUTCMonth(), 1)
-  const lastDeadline = Math.max(...renewals.map(r => r.deadline_at))
-  const months: number[] = []
-  for (let m = 0; m < 12 && (months.length < 4 || Date.UTC(start.getUTCFullYear(), start.getUTCMonth() + m, 1) <= lastDeadline); m++) months.push(Date.UTC(start.getUTCFullYear(), start.getUTCMonth() + m, 1))
-  const end = Date.UTC(new Date(months.at(-1)!).getUTCFullYear(), new Date(months.at(-1)!).getUTCMonth() + 1, 1)
-  const at = (ms: number) => `${Math.min(100, Math.max(0, ((ms - first) / (end - first)) * 100))}%`
+type DatedRenewal = { a: Row; r: Row; due: NonNullable<Lifecycle['deadline']> }
+
+/** An instant determines queue order, but the agreement's calendar date determines its month. */
+function Band({ now, renewals, selected }: { now: number; renewals: DatedRenewal[]; selected: string }) {
+  const zones = new Set(renewals.map(({ a }) => a.timezone))
+  const first = [...zones].map(zone => localDate(now, zone)).sort()[0].slice(0, 7)
+  const byMonth = new Map<string, DatedRenewal[]>()
+  for (const entry of renewals) {
+    const month = entry.due.date.slice(0, 7)
+    if (!byMonth.has(month)) byMonth.set(month, [])
+    byMonth.get(month)!.push(entry)
+  }
+  const last = [...byMonth.keys()].sort().at(-1)!
+  const months: string[] = []
+  for (let i = 0; i < 12; i++) {
+    const month = addMonths(first + '-01', i).slice(0, 7)
+    if (i >= 4 && month > last) break
+    months.push(month)
+  }
+  const earlier = renewals.filter(({ due }) => due.date.slice(0, 7) < first).length
+  const later = renewals.filter(({ due }) => due.date.slice(0, 7) > months.at(-1)!).length
+  const next = renewals.find(({ r }) => !r.decision)
+  const heading = new Intl.DateTimeFormat('en-US', { year: 'numeric', month: 'short', timeZone: 'UTC' })
+  const monthDay = new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' })
   return (
     <section className="lk-band" aria-label="Notice deadlines by month">
-      <p className="lk-band-range">{[months[0], months.at(-1)!].map(m => new Date(m).toLocaleDateString('en-US', { month: 'short', year: 'numeric', timeZone: 'UTC' })).join(' – ')}</p>
-      <div className="lk-band-months">{months.map(m => <span key={m}>{new Date(m).toLocaleDateString('en-US', { month: 'short', timeZone: 'UTC' })}<span className="lk-band-year"> {new Date(m).getUTCFullYear()}</span></span>)}</div>
-      <div className="lk-band-track">
-        <span className="lk-band-today" style={{ left: at(state.now) }}><small>Today</small></span>
-        {renewals.filter(r => r.deadline_at < end).map(r => {
-          const a = state.agreements.find(x => x.id === r.agreement_id)
-          return <span key={r.id} className={`lk-pin${r.id === selected ? ' lk-pin-active' : ''}${r.decision ? ' lk-pin-decided' : ''}`} style={{ left: at(r.deadline_at) }} title={`${a?.title}: notice by ${deadline(r.deadline_at, r.timezone)}`} aria-hidden="true" />
+      {next && <p><strong>{next.due.at < now ? 'Oldest overdue deadline' : 'Next open deadline'} · {next.a.reference}</strong> · {next.a.title} · {deadline(next.due.at, next.a.timezone)}</p>}
+      <p className="lk-muted">{plural(renewals.length, 'deadline')} total · Dates, including “today”, use each agreement’s time zone
+        {earlier > 0 && <> · {earlier} before this range</>}{later > 0 && <> · {later} after this range</>}
+      </p>
+      <ol className="lk-band-months">
+        {months.map(month => {
+          const entries = byMonth.get(month) ?? []
+          return <li key={month}>
+            <strong><time dateTime={month}>{heading.format(new Date(month + '-01T00:00:00Z'))}</time></strong> · {plural(entries.length, 'deadline')}
+            <div className="lk-band-dates">
+              {entries.map(({ a, r, due }) => {
+                const label = `${a.reference} · ${a.title} · ${deadline(due.at, a.timezone)}`
+                return <time key={a.id} dateTime={due.date} title={label} aria-label={label}
+                  className={`lk-pin${a.id === selected ? ' lk-pin-active' : ''}${r.decision ? ' lk-pin-decided' : ''}`}>
+                  {monthDay.format(Date.parse(due.date))} · {a.reference}
+                  {due.days === 0 && <small>Today · {clock(due.at, a.timezone)}</small>}
+                </time>
+              })}
+            </div>
+          </li>
         })}
-      </div>
+      </ol>
     </section>
   )
 }

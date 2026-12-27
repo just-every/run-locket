@@ -2,25 +2,70 @@ import { useState } from 'react'
 import { fetchJson, type LocketState, type Row } from './api'
 import type { Locket } from './app'
 import { Badge, Field, Form, value, When } from './controls'
-import { can, day, deadline, personName } from './format'
+import { addDays } from '../locket/dates'
+import { can, day, deadline, personName, plural, termLabel, termValue } from './format'
 export interface RenewalLifecycleWorkspace {
  renewalHistory:Row[];renewalGenerations:Row[];renewalSettings:Row[];renewalTerminations:Row[]
  calendarConnections:Row[];calendarEvents:Row[]
  personalCalendarEnabled:boolean
 }
+export function deadlineDistance(days: number) {
+  if (days < 0) return `${plural(-days, 'day')} overdue`
+  return days === 0 ? 'Due today' : `${plural(days, 'day')} left`
+}
+
+const dateInputs = ['effective_date', 'end_date', 'initial_term_months', 'renewal_term_months', 'notice_days']
+
+// Pair confirmed corrections by their source IDs, never by title, date or
+// position in the history. A proposal can carry a reason before confirmation.
+export function dateCorrections(terms: Row[]) {
+  const earlier = new Map(terms.filter(t => t.status === 'superseded').map(t => [t.id, t]))
+  const changes = new Map<string, { term: Row; previous: Row; label: string }[]>()
+  for (const term of terms) {
+    if (term.status !== 'confirmed' || !dateInputs.includes(term.key)) continue
+    const previous = earlier.get(term.supersedes_id)
+    if (!previous || previous.agreement_id !== term.agreement_id || previous.key !== term.key || previous.value === term.value) continue
+    const list = changes.get(term.agreement_id) ?? []
+    list.push({ term, previous, label: termLabel[term.key] })
+    changes.set(term.agreement_id, list)
+  }
+  return changes
+}
+
+// For a fixed term there is no committed roll-forward row. The snapshot
+// retains the inputs, but not the business-day setting in effect at the time.
+function EarlierDate({ sources }: { sources: Row[] }) {
+  const values = new Map(sources.map(t => [t.key, t.value]))
+  const type = values.get('renewal_type') ?? (values.get('auto_renew') === 'yes' ? 'auto_renew' : 'fixed')
+  const end = values.get('end_date'), days = values.get('notice_days')
+  if (type !== 'fixed' || !end || days == null) return null
+  const date = addDays(end, -Number(days))
+  return <p>Earlier calculation · <time dateTime={date}>{day(date)}</time> before any business-day adjustment ({day(end)} minus {plural(Number(days), 'day')}).</p>
+}
+
 export function RenewalHistory({state,a,locket}:{state:LocketState;a:Row;locket:Locket}) {
  const s=state as LocketState&RenewalLifecycleWorkspace,current=state.portfolio.lifecycle[a.id]
  if(!current)return null
- const generations=s.renewalGenerations.filter(g=>g.agreement_id===a.id),r=state.renewals.find(r=>r.agreement_id===a.id)
+ const generations=s.renewalGenerations.filter(g=>g.agreement_id===a.id)
+   .sort((x,y)=>Number(!!x.superseded_at)-Number(!!y.superseded_at)||y.created_at-x.created_at)
+   .map(g=>({id:g.id,created_at:g.created_at,superseded_at:g.superseded_at,sources:JSON.parse(g.sources) as Row[]}))
+ const r=state.renewals.find(r=>r.agreement_id===a.id)
+ const repeats=current.renewalType==='auto_renew'||current.renewalType==='optional'
+ const changes=dateCorrections(state.terms.filter(t=>t.agreement_id===a.id)).get(a.id)
  return <section className="lk-panel" aria-label="Current term and renewal history">
   <h2>Current term and renewal history</h2>
-  <p><Badge value={current.status}/>{' '}{current.renewalType.replaceAll('_',' ')} · term {current.term}{current.remaining!==null?` · ${current.remaining} renewals remaining`:' · unlimited renewals'}</p>
-  <p>{day(current.start)} – {current.end?day(current.end):'Continues until notice'}{current.deadline&&<> · notice by {deadline(current.deadline.at,a.timezone)} ({current.deadline.days} days left)</>}</p>
+  <p><Badge value={current.status}/>{' '}{a.reference} · {current.renewalType.replaceAll('_',' ')} · term {current.term}{repeats && (current.remaining!==null?` · ${plural(current.remaining,'renewal')} remaining`:' · unlimited renewals')}</p>
+  <p>{day(current.start)} – {current.end?day(current.end):'Continues until notice'}{current.deadline&&<> · notice by <time dateTime={new Date(current.deadline.at).toISOString()}>{deadline(current.deadline.at,a.timezone)}</time> ({deadlineDistance(current.deadline.days)})</>}</p>
+  {changes?.map(({term,previous,label})=><p key={term.id} className="lk-date-correction">
+    <strong>{label} changed</strong> from {termValue(term.key, previous.value)} to {termValue(term.key, term.value)}.
+    <small>{term.reason ? `Recorded reason · ${term.reason}` : 'No correction reason recorded.'}</small>
+  </p>)}
   {current.terminationUnsent&&<p role="alert">Termination decided, notice not recorded by the deadline. Owner or counsel must record the notice with evidence or confirm that the agreement renewed.</p>}
   {current.review&&<p>Anniversary review: {day(current.review.date)}. Review opens {deadline(current.review.dueAt,a.timezone)}.</p>}
   {can(state,'owner')&&current.renewalType==='evergreen'&&<Form busy={locket.busy} submit="Save anniversary review" onSubmit={data=>void locket.run('renewal.review.configure',{agreementId:a.id,version:a.version,leadDays:Number(value(data,'leadDays'))})}><Field label="Days before each anniversary"><input name="leadDays" type="number" min="0" max="365" defaultValue={r?.evergreen_lead_days??30} required/></Field></Form>}
   {generations.map(g=><details key={g.id} open={!g.superseded_at} className="lk-disclosure"><summary>{g.superseded_at?'Superseded derivation':'Current derivation'} · <When at={g.created_at}/></summary>
-   <p>Confirmed source terms: {JSON.parse(g.sources).map((t:Row)=>`${t.key.replaceAll('_',' ')}: ${t.value===''?'unlimited':t.value}`).join('; ')}</p>
+   {g.superseded_at && <EarlierDate sources={g.sources} />}
+   <p>Confirmed source terms: {g.sources.map(t=>`${t.key.replaceAll('_',' ')}: ${t.value===''?'unlimited':t.value}`).join('; ')}</p>
    <ol>{s.renewalHistory.filter(h=>h.generation_id===g.id).sort((x,y)=>x.term_number-y.term_number).map(h=><li key={h.id}>Term {h.term_number}: {day(h.start_date)} – {day(h.end_date)}; {h.deadline_at?<>notice deadline {deadline(h.deadline_at,a.timezone)}; </>:null}renewal committed with {h.decision??'no decision'}{h.decided_by?` by ${personName(state,h.decided_by)}`:''}. {h.derived_at_import?'Derived at import. ':''}Derived <When at={h.derived_at}/>.</li>)}</ol>
   </details>)}
   {s.renewalTerminations.filter(t=>t.agreement_id===a.id).map(t=><p key={t.id}>{t.resolution.replaceAll('_',' ')}{t.effective_date?` effective ${day(t.effective_date)}`:''} recorded by {personName(state,t.recorded_by)}: {t.reason}</p>)}

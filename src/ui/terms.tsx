@@ -12,7 +12,7 @@ import type { LocketState, Row } from './api'
 import type { Locket } from './app'
 import { Badge, Empty, Field, Form, Person, value, When } from './controls'
 import { DeadlineReminderLog } from './deadline-reminders'
-import { can, currentVersion, day, deadline, parse, personName, renewalOf, termLabel, words } from './format'
+import { can, currentVersion, day, deadline, parse, personName, termLabel, words } from './format'
 import { usJurisdictions } from '../locket/us-defaults'
 import { fileToPayload } from './api'
 import { RiskLabel } from './counterparty'
@@ -77,7 +77,7 @@ export function Terms({ state, a, locket, reviewId }: { state: LocketState; a: R
   const spotDraftOriginal = state.artifacts.find(f => f.agreement_id === a.id && f.version_id === a.current_version_id && f.source_system === 'spotdraft-report' && f.role === 'original')
   const spotDraftNeedsDocument = Boolean(spotDraftReport && !spotDraftOriginal)
   const obligations = state.obligations.filter(o => o.agreement_id === a.id)
-  const renewal = renewalOf(state, a.id)
+  const due = state.portfolio.lifecycle[a.id]?.deadline
   const confirmer = can(state, 'owner', 'counsel', 'approver')
   const canPropose = can(state, 'owner', 'counsel', 'approver', 'requester')
   const people = state.operators.filter(o => o.status === 'active' && o.role !== 'agent')
@@ -103,7 +103,7 @@ export function Terms({ state, a, locket, reviewId }: { state: LocketState; a: R
       {a.type==='supplier'&&<ServiceLevels state={state} a={a} locket={locket} />}
       {a.type==='supplier'&&<ServicePerformance state={state} agreement={a} locket={locket} />}
       <section className="lk-panel">
-        <div className="lk-panel-head"><h2>Terms</h2>{renewal && renewal.deadline_at > 0 && <span className="lk-muted">Notice deadline <span className="lk-nowrap">{deadline(renewal.deadline_at, renewal.timezone)}</span></span>}</div>
+        <div className="lk-panel-head"><h2>Terms</h2>{due && <span className="lk-muted">Notice deadline <time dateTime={new Date(due.at).toISOString()}>{deadline(due.at, a.timezone)}</time></span>}</div>
         {!hasEvidence && !metadataOnly && <p><a href={`#agreement/${a.id}/versions`}>Attach the original document</a> before confirming terms.</p>}
         {metadataOnly && <p className="lk-muted">This Icertis CSV import has no original document. Its terms are proposals.</p>}
         {spotDraftNeedsDocument && <p className="lk-muted">SpotDraft report terms need the original agreement on file before confirmation.</p>}

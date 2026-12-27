@@ -45,8 +45,8 @@ export function Register({ state, locket, query, portfolioFilter = '' }: { state
     <div className="lk-register">
       <div className="lk-titlebar">
         <div>
-          <h1>{tile ? tile.label : 'Agreements'}</h1>
-          <p className="lk-muted">{hits ? `${rows.length} of ${state.agreements.length} match “${query.trim()}”` : `${tile ? rows.length : state.agreements.length} agreements you can access, by stage.`}</p>
+          <h1>{tile && !viewOpen ? tile.label : 'Agreements'}</h1>
+          {!viewOpen && <p className="lk-muted">{hits ? `${rows.length} of ${state.agreements.length} match “${query.trim()}”` : `${tile ? rows.length : state.agreements.length} agreements you can access, by stage.`}</p>}
         </div>
         {can(state, 'owner', 'counsel', 'approver', 'requester') && (
           <div className="lk-actions">
@@ -61,7 +61,7 @@ export function Register({ state, locket, query, portfolioFilter = '' }: { state
       <details className="lk-disclosure"><summary>Bulk repository actions</summary><RepositoryBulk state={state} locket={locket} rows={status ? rows.filter(a => columns.find(c => c.id === status)?.statuses.includes(a.status)) : rows} /></details>
       {state.fieldAccess.documentsWithheld&&<p className="lk-note">Some fields and unredacted documents are hidden from your role.</p>}
       <SavedViews state={state} locket={locket} query={query} onActive={setViewOpen} />
-      {tile && <p><a href="#portfolio">Back to portfolio</a> · <a href="#agreements">Clear portfolio filter</a> · {rows.length} agreements · {money(rows.reduce((sum, a) => sum + (a.value_cents ?? 0), 0))} USD</p>}
+      {tile && !viewOpen && <p><a href="#portfolio">Back to portfolio</a> · <a href="#agreements">Clear portfolio filter</a> · {rows.length} agreements · {money(rows.reduce((sum, a) => sum + (a.value_cents ?? 0), 0))} USD</p>}
       {!viewOpen && <>
       <div className="lk-filters" role="group" aria-label="Stage">
         {columns.map(c => (

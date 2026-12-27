@@ -33,7 +33,7 @@ export function SavedViews({ state, locket, query, onActive }: { state: LocketSt
   const repositoryFields = repositoryFieldsFor(state.customFields).filter(f=>!state.fieldAccess.hidden.includes(f.id))
   const [selectedId, setSelectedId] = useState('')
   const [name, setName] = useState('')
-  const [definition, setDefinition] = useState<ViewDefinition>(() => blank(query))
+  const [definition, setDraft] = useState<ViewDefinition>(() => blank(query))
   const [sharedGroups,setSharedGroups]=useState<string[]>([])
   const [sharedRoles, setSharedRoles] = useState<string[]>([])
   const [editing, setEditing] = useState(false)
@@ -60,10 +60,24 @@ export function SavedViews({ state, locket, query, onActive }: { state: LocketSt
     return () => { current = false }
   }, [request, state, revision])
 
+  // Results and their CSV belong to the applied definition. Changing views
+  // or editing a bound must retire both, even while a read is in flight.
+  function setDefinition(next: ViewDefinition) {
+    setDraft(next)
+    setRequest('')
+    setResults(null)
+    setError('')
+  }
   function choose(id: string) {
     setSelectedId(id); setError('')
     const view = views.find(item => item.id === id)
     setName(view?.name ?? ''); setDefinition(view ? structuredClone(view.definition) : blank(query)); setSharedRoles(view ? [...view.shared_roles] : []);setSharedGroups(view?[...view.shared_groups]:[])
+  }
+  function openSaved() {
+    if (!selected) return
+    choose(selected.id)
+    setRequest(`viewId=${encodeURIComponent(selected.id)}`)
+    setRevision(value => value + 1)
   }
   function preview() {
     if (!definition.columns.length) { setError('Choose at least one result column.'); return }
@@ -110,7 +124,7 @@ export function SavedViews({ state, locket, query, onActive }: { state: LocketSt
         </optgroup>)}
       </select></Field>
       <div className="lk-actions" style={wrap}>
-        <button type="button" disabled={!selected} onClick={() => { setError(''); setRequest(`viewId=${encodeURIComponent(selectedId)}`); setRevision(value => value + 1) }}>Open saved view</button>
+        <button type="button" disabled={!selected} onClick={openSaved}>Open saved view</button>
         <button type="button" disabled={!selected} onClick={() => setEditing(true)}>View definition</button>
         <button type="button" onClick={() => { choose(''); setEditing(true) }}>New view</button>
         {selected && human && <button type="button" disabled={disabled} onClick={() => void command('view.pin', { viewId: selected.id, pinned: !selected.pinned })}>{selected.pinned ? 'Unpin view' : 'Pin view'}</button>}
@@ -157,7 +171,7 @@ export function SavedViews({ state, locket, query, onActive }: { state: LocketSt
         <button type="button" disabled={loading || exporting || !results} onClick={() => void exportCsv()}>{exporting ? 'Exporting CSV…' : 'Export view CSV'}</button>
       </div>
       {loading && <p role="status">Loading repository view…</p>}
-      {results && <RepositoryResults results={results} />}
+      {results && <RepositoryResults results={results} repositoryFields={repositoryFields} />}
     </div>}
   </section>
 }
@@ -201,17 +215,29 @@ function ColumnEditor({ definition, onChange, repositoryFields }: { definition: 
   </fieldset>
 }
 
-function RepositoryResults({ results }: { results: Results }) {
+function RepositoryResults({ results, repositoryFields }: { results: Results; repositoryFields: RepositoryField[] }) {
   const cell: CSSProperties = { overflowWrap: 'anywhere', whiteSpace: 'normal', padding: 8, verticalAlign: 'top' }
+  const dates = repositoryFields.filter(field => field.kind === 'date' && results.definition.filters.some(f => f.field === field.id))
+  const hasTitle = results.columns.some(column => column.id === 'title')
   return <div aria-label="Repository view results">
     <h3>{results.name ?? 'View preview'}</h3>
+    {dates.map(field => {
+      const bounds = results.definition.filters.filter(f => f.field === field.id)
+      const zone = field.id === 'notice_deadline' ? ' · each agreement’s time zone' : ['created_at', 'updated_at'].includes(field.id) ? ' · UTC' : ''
+      return <p key={field.id} className="lk-muted">
+        <strong>{field.label}</strong> {bounds.map(f => `${f.operator === 'gte' ? 'on or after' : f.operator === 'lte' ? 'on or before' : 'on'} ${f.value}`).join(' and ')}{zone}
+      </p>
+    })}
     <p role="status">{results.rows.length} {results.rows.length === 1 ? 'agreement' : 'agreements'} you can access.</p>
     {!results.rows.length ? <p className="lk-empty">No accessible agreements match this view.</p> : <><p className="lk-muted">Results in the selected column order</p><table aria-label="Saved view results" className="lk-table" style={{ width: '100%', tableLayout: 'fixed', borderCollapse: 'collapse' }}>
       <thead><tr>{results.columns.map(column => <th scope="col" key={column.id} style={cell}>{column.label}</th>)}</tr></thead>
       <tbody>{results.rows.map(row => <tr key={row.id}>{results.columns.map(column => {
         const value = row.values[column.id]
         const display = value == null ? '—' : column.kind === 'money' ? usd.format(Number(value) / 100) : String(value)
-        return <td key={column.id} data-label={column.label} style={cell}>{column.id === 'title' ? <a href={`#agreement/${row.id}`}>{display}</a> : display}</td>
+        const link = column.id === 'title' || (!hasTitle && column.id === 'reference')
+        return <td key={column.id} data-label={column.label} style={column.id === 'timezone' ? { ...cell, gridColumn: '1 / -1' } : cell}>
+          {link ? <a href={`#agreement/${row.id}`}>{display}</a> : display}
+        </td>
       })}</tr>)}</tbody>
     </table>{results.rows.filter(row => row.matches.length).map(row => <section key={row.id}><h4>{String(row.values.title ?? row.id)}</h4><PassageLinks agreementId={row.id} matches={row.matches} /></section>)}</>}
   </div>
