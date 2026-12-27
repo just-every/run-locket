@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.1.9 — 2026-12-27
+
+Renewals explains why a deadline moved: the corrected date, its previous value and the recorded reason stay with the right agreement. Upcoming deadlines are listed by month in each agreement’s own time zone, with overdue ones first. Changing a saved view clears its old results, so an export always matches what is on screen.
+
+Keep rer 0.2.241 and your settings. No migrations.
+
+To go back, serve v0.1.8 again on the same data and settings. Agreements, corrections, reasons, renewal history and saved views stay. The correction notes and the monthly list go away until you return. On v0.1.8, open a changed saved view again before you export it.
+
 ## 0.1.8 — 2026-12-12
 
 Business can verify the active owner after setup and revoke a single agent token. Locket retains the owner's first-run review. Installer grant issuance stays closed.
